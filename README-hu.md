@@ -20,7 +20,7 @@
 </div>
 
 <div align="center">
-<strong>Nulla fokon kovácsolva, bitekben kiélezve. (零度锻造，比特成锋)</strong>
+<strong>Nulla fokon kovácsolva, bitekben kiélezve.</strong>
 </div>
 
 ## Közzététel

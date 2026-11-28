@@ -77,7 +77,6 @@ namespace Frostnux {
 				return false;
 			});
 
-		// 鼠标释放：结束选择
 		dispatcher.Dispatch<MouseButtonReleasedEvent>([this](MouseButtonReleasedEvent& e)
 			{
 				if (e.GetMouseButton() == GLFW_MOUSE_BUTTON_LEFT && m_IsSelecting)

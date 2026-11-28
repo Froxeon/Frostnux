@@ -46,6 +46,9 @@ namespace Frostnux {
 		virtual void Maximize() = 0;
 		virtual bool IsMaximized() const = 0;
 
+		virtual float GetContentScaleX() const = 0;
+		virtual float GetContentScaleY() const = 0;
+
 		static Window* Create(const WindowProps& props = WindowProps());
 	};
 }

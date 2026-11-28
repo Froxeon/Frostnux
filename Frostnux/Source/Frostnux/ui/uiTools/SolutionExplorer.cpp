@@ -234,24 +234,24 @@ namespace Frostnux {
 
 		auto sortTreeRecursive = [](auto&& self, Node& node) -> void
 			{
-			for (auto& child : node.children)
-			{
-				self(self, child);
-			}
-
-			std::sort(node.children.begin(), node.children.end(), [](const Node& a, const Node& b)
+				for (auto& child : node.children)
 				{
-				if (a.kind != b.kind)
-				{
-					return static_cast<int>(a.kind) < static_cast<int>(b.kind);
+					self(self, child);
 				}
 
-				std::string aName = a.name;
-				std::string bName = b.name;
-				std::transform(aName.begin(), aName.end(), aName.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-				std::transform(bName.begin(), bName.end(), bName.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-				return aName < bName;
-				});
+				std::sort(node.children.begin(), node.children.end(), [](const Node& a, const Node& b)
+					{
+						if (a.kind != b.kind)
+						{
+							return static_cast<int>(a.kind) < static_cast<int>(b.kind);
+						}
+
+						std::string aName = a.name;
+						std::string bName = b.name;
+						std::transform(aName.begin(), aName.end(), aName.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+						std::transform(bName.begin(), bName.end(), bName.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+						return aName < bName;
+					});
 			};
 
 		sortTreeRecursive(sortTreeRecursive, m_Root);
@@ -357,18 +357,13 @@ namespace Frostnux {
 	bool SolutionExplorer::OnEvent(Event& event)
 	{
 		if (!IsVisible()) return false;
-		if (uiWindow::OnEvent(event)) return true;
 
 		EventDispatcher dispatcher(event);
 
-		dispatcher.Dispatch<KeyPressedEvent>([this](KeyPressedEvent& e)
+		if (dispatcher.Dispatch<KeyPressedEvent>([this](KeyPressedEvent& e)
 			{
 				if (e.GetKeyCode() == FX_KEY_DELETE)
 				{
-					auto* win = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
-					double mx, my;
-					glfwGetCursorPos(win, &mx, &my);
-
 					if (m_SelectNode)
 					{
 						DeleteSelectedNode();
@@ -376,16 +371,16 @@ namespace Frostnux {
 					}
 				}
 				return false;
-			});
+			}))
+			return true;
 
-
-		dispatcher.Dispatch<MouseScrolledEvent>([this](MouseScrolledEvent& e)
+		if (dispatcher.Dispatch<MouseScrolledEvent>([this](MouseScrolledEvent& e)
 			{
 				float mx = e.GetMouseX(), my = e.GetMouseY();
 				float contentX = GetX();
-				float contentY = GetY() + 30;
+				float contentY = GetY() + 40;
 				float contentW = GetWidth();
-				float contentH = GetHeight() - 30;
+				float contentH = GetHeight() - 40;
 
 				if (!(mx >= contentX && mx <= contentX + contentW &&
 					my >= contentY && my <= contentY + contentH))
@@ -398,17 +393,18 @@ namespace Frostnux {
 				if (m_ScrollY < 0) m_ScrollY = 0;
 				if (m_ScrollY > maxScroll) m_ScrollY = maxScroll;
 				return true;
-			});
+			}))
+			return true;
 
-		dispatcher.Dispatch<MouseButtonPressedEvent>([this](MouseButtonPressedEvent& e)
+		if (dispatcher.Dispatch<MouseButtonPressedEvent>([this](MouseButtonPressedEvent& e)
 			{
 				if (e.GetMouseButton() == GLFW_MOUSE_BUTTON_RIGHT)
 				{
 					float mx = e.GetMouseX(), my = e.GetMouseY();
 					float contentX = GetX();
-					float contentY = GetY() + 30;
+					float contentY = GetY() + 40;
 					float contentW = GetWidth();
-					float contentH = GetHeight() - 30;
+					float contentH = GetHeight() - 40;
 
 					if (mx < contentX || mx > contentX + contentW || my < contentY || my > contentY + contentH)
 						return false;
@@ -590,7 +586,6 @@ namespace Frostnux {
 									menuItems.push_back(removeDepItem);
 								}
 							}
-
 						}
 						else
 						{
@@ -598,9 +593,7 @@ namespace Frostnux {
 							deleteFolderItem.label = j.value("Delete Folder", "Delete Folder");
 							deleteFolderItem.onClick = [this, dirPath, j]()
 								{
-									uiMessageBox::Get().Open(
-										j.value("Delete Folder", "Delete Folder"),
-										j.value("Delete Folder Desc", "Are you sure you want to delete this folder and all its contents? This action cannot be undone."),
+									uiMessageBox::Get().Open(j.value("Delete Folder", "Delete Folder"), j.value("Delete Folder Desc", "Are you sure you want to delete this folder and all its contents? This action cannot be undone."),
 										[this, dirPath]()
 										{
 											std::error_code ec;
@@ -668,9 +661,9 @@ namespace Frostnux {
 
 				float mx = e.GetMouseX(), my = e.GetMouseY();
 				float contentX = GetX();
-				float contentY = GetY() + 30;
+				float contentY = GetY() + 40;
 				float contentW = GetWidth();
-				float contentH = GetHeight() - 30;
+				float contentH = GetHeight() - 40;
 
 				if (mx < contentX || mx > contentX + contentW || my < contentY || my > contentY + contentH)
 					return false;
@@ -703,8 +696,7 @@ namespace Frostnux {
 
 				if (IsFolderLike(*clickedNode))
 				{
-					bool doubleClick = (m_LastClickedNode == clickedNode &&
-						(currentTime - m_LastClickTime) < 0.5f);
+					bool doubleClick = (m_LastClickedNode == clickedNode && (currentTime - m_LastClickTime) < 0.5f);
 
 					if (isOnTriangle || doubleClick)
 					{
@@ -735,19 +727,20 @@ namespace Frostnux {
 					m_LastClickedNode = clickedNode;
 					m_LastClickTime = currentTime;
 					m_SelectNode = clickedNode;
-
+					FX_CORE_INFO("CLICK file node=[{}] fullPath=[{}] exists={}", clickedNode->name, clickedNode->fullPath, std::filesystem::exists(clickedNode->fullPath));
 					if (m_Properties && !clickedNode->fullPath.empty())
 						m_Properties->SetFileProperties(clickedNode->fullPath);
 					return true;
 				}
-			});
+			}))
+			return true;
 
-		dispatcher.Dispatch<MouseMovedEvent>([this](MouseMovedEvent& e)
+		if (dispatcher.Dispatch<MouseMovedEvent>([this](MouseMovedEvent& e)
 			{
 				if (m_IsDraggingScrollbar)
 				{
-					float contentY = GetY() + 30;
-					float contentH = GetHeight() - 30;
+					float contentY = GetY() + 40;
+					float contentH = GetHeight() - 40;
 					float maxScroll = std::max(0.0f, m_TotalHeight - contentH);
 					float deltaY = e.GetY() - m_DragStartY;
 					float ratio = deltaY / contentH;
@@ -759,9 +752,9 @@ namespace Frostnux {
 
 				float mx = e.GetX(), my = e.GetY();
 				float contentX = GetX();
-				float contentY = GetY() + 30;
+				float contentY = GetY() + 40;
 				float contentW = GetWidth();
-				float contentH = GetHeight() - 30;
+				float contentH = GetHeight() - 40;
 
 				if (mx < contentX || mx > contentX + contentW || my < contentY || my > contentY + contentH)
 				{
@@ -783,14 +776,18 @@ namespace Frostnux {
 					}
 				}
 				return false;
-			});
+			}))
+			return true;
 
-		dispatcher.Dispatch<MouseButtonReleasedEvent>([this](MouseButtonReleasedEvent& e)
+		if (dispatcher.Dispatch<MouseButtonReleasedEvent>([this](MouseButtonReleasedEvent& e)
 			{
 				if (e.GetMouseButton() == GLFW_MOUSE_BUTTON_LEFT)
 					m_IsDraggingScrollbar = false;
 				return false;
-			});
+			}))
+			return true;
+
+		if (uiWindow::OnEvent(event)) return true;
 
 		return false;
 	}
@@ -838,64 +835,6 @@ namespace Frostnux {
 				CalcTreeHeight(c, total);
 	}
 
-	//void SolutionExplorer::DrawNode(const Node& node, int depth, float& y, float x, float width)
-	//{
-	//	float indent = depth * 16.0f;
-	//	float iconSize = 16.0f;
-	//	float textX = x + indent + iconSize + 4;
-
-	//	if (y + m_LineHeight < GetY() + 30 || y > GetY() + GetHeight())
-	//	{
-	//		y += m_LineHeight;
-	//		if (IsFolderLike(node) && node.expanded)
-	//			for (const auto& c : node.children)
-	//				DrawNode(c, depth + 1, y, x, width);
-	//		return;
-	//	}
-
-	//	if (&node == m_HoveredNode)
-	//	{
-	//		if (ThemeManager::IsDarkTheme())
-	//			Renderer2D::DrawQuad(x, y, width, m_LineHeight, 0.2f, 0.2f, 0.2f, 0.5f);
-	//		else
-	//			Renderer2D::DrawQuad(x, y, width, m_LineHeight, 0.8f, 0.8f, 0.8f, 0.5f);
-	//	}
-
-	//	if (&node == m_SelectNode)
-	//	{
-	//		Renderer2D::DrawQuad(x, y, width, m_LineHeight, 0.5f, 0.5f, 0.5f, 0.5f);
-
-	//		float r = 0.7f, g = 0.7f, b = 0.7f, a = 1.0f;
-	//		float thickness = 1.0f;
-
-	//		Renderer2D::DrawLine(x, y, x + width, y, thickness, r, g, b, a);
-	//		Renderer2D::DrawLine(x + width, y, x + width, y + m_LineHeight, thickness, r, g, b, a);
-	//		Renderer2D::DrawLine(x + width, y + m_LineHeight, x, y + m_LineHeight, thickness, r, g, b, a);
-	//		Renderer2D::DrawLine(x, y + m_LineHeight, x, y, thickness, r, g, b, a);
-	//	}
-
-	//	float iconX = x + indent;
-	//	float iconY = y + (m_LineHeight - iconSize) / 2;
-
-	//	if (IsFolderLike(node))
-	//		DrawFolderIcon(iconX, iconY, node.expanded);
-	//	else
-	//		DrawFileIcon(iconX, iconY, node.fullPath);
-
-	//	if (TextRenderer::Get().IsInitialized())
-	//	{
-	//		if (ThemeManager::IsDarkTheme())
-	//			TextRenderer::Get().DrawTextUTF8(node.name, textX + m_LineHeight, y + 2, 0.9f, 0.9f, 0.9f, 1.0f);
-	//		else
-	//			TextRenderer::Get().DrawTextUTF8(node.name, textX + m_LineHeight, y + 2, 0.1f, 0.1f, 0.1f, 1.0f);
-	//	}
-
-	//	y += m_LineHeight;
-
-	//	if (IsFolderLike(node) && node.expanded)
-	//		for (const auto& c : node.children)
-	//			DrawNode(c, depth + 1, y, x, width);
-	//}
 	void SolutionExplorer::DrawNode(const Node& node, int depth, float& y, float x, float width)
 	{
 		float indent = depth * 16.0f;

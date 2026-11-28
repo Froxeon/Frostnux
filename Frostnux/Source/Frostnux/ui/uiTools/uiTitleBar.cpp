@@ -343,7 +343,16 @@ namespace Frostnux
 		nlohmann::json j;
 		file >> j;
 
-		Renderer2D::DrawQuad(0.0f, 0.0f, width, 40.0f, std::min(r + 0.01f, 1.0f), std::min(g + 0.01f, 1.0f), std::min(b + 0.03f, 1.0f), 1.0f);
+		const int	kSteps = 8;
+		const float	kH = 40.0f;
+		for (int i = 0; i < kSteps; ++i)
+		{
+			const float t = static_cast<float>(i) / kSteps;
+			const float y = t * kH;
+			const float h = (kH / kSteps + 1.0f) * uiLayer::GetDpiScale();
+			const float dim = 1.0f - t * 0.25f;
+			Renderer2D::DrawQuad(0.0f, y, width, h, std::min((r + 0.015f) * dim, 1.0f), std::min((g + 0.020f) * dim, 1.0f), std::min((b + 0.045f) * dim, 1.0f), 1.0f);
+		}
 
 		if (m_Logo && m_Logo->IsLoaded())
 		{
@@ -509,8 +518,9 @@ namespace Frostnux
 
 	void uiTitleBar::UpdateWindowButtonsPosition(int windowWidth)
 	{
-		float btnWidth = 45.0f;
-		float btnHeight = 45.0f;
+		const float s = uiLayer::GetDpiScale();
+		float btnWidth = 45.0f * s;
+		float btnHeight = 45.0f * s;
 		float y = 0;
 		float rightMargin = 0;
 		float startX = windowWidth - 3 * btnWidth - rightMargin;

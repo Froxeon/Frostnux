@@ -20,6 +20,25 @@
 #include "Input.h"
 #include "Frostnux/Managers/SettingsManager.h"
 
+#ifdef FX_PLATFORM_WINDOWS
+#include <windows.h>
+#include <shellscalingapi.h>
+#pragma comment(lib, "shcore.lib")
+
+static void EnableHighDpiAwareness()
+{
+	HMODULE user32 = LoadLibraryW(L"user32.dll");
+	if (user32)
+	{
+		using Fn = BOOL(WINAPI*)(DPI_AWARENESS_CONTEXT);
+		auto fn = reinterpret_cast<Fn>(GetProcAddress(user32, "SetProcessDpiAwarenessContext"));
+		if (fn && fn(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2))
+			return;
+	}
+	SetProcessDpiAwareness(PROCESS_PER_MONITOR_DPI_AWARE);
+}
+#endif
+
 namespace Frostnux {
 
 #define BIND_EVENT_FN(x) std::bind(&Application::x, this, std::placeholders::_1)
@@ -31,6 +50,10 @@ namespace Frostnux {
 	{
 		FX_CORE_ASSERT(!s_Instance, "Application already exists!");
 		s_Instance = this;
+
+#ifdef FX_PLATFORM_WINDOWS
+		EnableHighDpiAwareness();
+#endif
 
 		auto& settings = SettingsManager::Get().GetSettings();
 

@@ -57,6 +57,7 @@ namespace Frostnux {
 		glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6);
 		glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_COMPAT_PROFILE);
 		glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
+		glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
 
 		m_CursorArrow = glfwCreateStandardCursor(GLFW_ARROW_CURSOR);
 		m_CursorHResize = glfwCreateStandardCursor(GLFW_HRESIZE_CURSOR);
@@ -442,6 +443,20 @@ namespace Frostnux {
 	bool WindowsWindow::IsMaximized() const
 	{
 		return glfwGetWindowAttrib(m_Window, GLFW_MAXIMIZED) == GLFW_TRUE;
+	}
+
+	float WindowsWindow::GetContentScaleX() const
+	{
+		float xs = 1.0f, ys = 1.0f;
+		glfwGetWindowContentScale(static_cast<GLFWwindow*>(m_Window), &xs, &ys);
+		return xs;
+	}
+
+	float WindowsWindow::GetContentScaleY() const
+	{
+		float xs = 1.0f, ys = 1.0f;
+		glfwGetWindowContentScale(static_cast<GLFWwindow*>(m_Window), &xs, &ys);
+		return ys;
 	}
 
 }

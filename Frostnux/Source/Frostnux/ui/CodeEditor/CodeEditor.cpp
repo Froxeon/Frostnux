@@ -1279,11 +1279,19 @@ namespace Frostnux {
 			const float w = titleW + kPadLeft + kPadRight + m_CloseButtonXOffset;
 			Color bg;
 			if (i == m_Active)
+			{
 				bg = m_Theme.tabActive;
+				m_Renderer->drawRect(tx, m_vpY, w, 2.0f, { 0.0f, 0.9f, 1.0f, 1.0f });
+				m_Renderer->drawRect(tx, m_vpY + 2.0f, w, 2.0f, { 0.0f, 0.9f, 1.0f, 0.25f });
+			}
 			else if (i == hoveredTab)
+			{
 				bg = { m_Theme.tabActive.r * 0.7f, m_Theme.tabActive.g * 0.7f, m_Theme.tabActive.b * 0.7f, m_Theme.tabActive.a };
+			}
 			else
+			{
 				bg = m_Theme.tabBg;
+			}
 
 			m_Renderer->drawRect(tx, m_vpY, w, m_TabBarH, bg);
 
@@ -1385,11 +1393,11 @@ namespace Frostnux {
 
 				if (s > cursor)
 				{
-					const auto chunk = text.substr(cursor, s - cursor);
+					const auto chunk = text.substr(cursor, static_cast<std::basic_string_view<char32_t, std::char_traits<char32_t>>::size_type>(s) - cursor);
 					m_Renderer->drawText(chunk, x, y, m_CharScale, m_Theme.text);
 					x += m_Renderer->measureText(chunk, m_CharScale);
 				}
-				const auto chunk = text.substr(s, e - s);
+				const auto chunk = text.substr(s, static_cast<std::basic_string_view<char32_t, std::char_traits<char32_t>>::size_type>(e) - s);
 				m_Renderer->drawText(chunk, x, y, m_CharScale, m_Theme.of(tok.type), m_Theme.fontOf(tok.type));
 				x += m_Renderer->measureText(chunk, m_CharScale);
 				cursor = e;
@@ -1440,7 +1448,17 @@ namespace Frostnux {
 
 			const std::u32string num = utf8_to_u32(std::to_string(line + 1));
 			const float w = m_Renderer->measureText(num, m_CharScale);
-			m_Renderer->drawText(num, m_vpX + m_GutterWidth - w - 8.0f, y, m_CharScale, m_Theme.gutterText);
+			const bool isCurrentLine = (line == t.selection.active().line);
+
+			if (isCurrentLine)
+			{
+				const Color neonCyan{ 0.0f, 0.9f, 1.0f, 1.0f };
+				m_Renderer->drawText(num, m_vpX + m_GutterWidth - w - 8.0f, y, m_CharScale, neonCyan);
+			}
+			else
+			{
+				m_Renderer->drawText(num, m_vpX + m_GutterWidth - w - 8.0f, y, m_CharScale, m_Theme.gutterText);
+			}
 		}
 	}
 
@@ -1448,13 +1466,19 @@ namespace Frostnux {
 	{
 		if (!m_CursorVisible) return;
 		const Position c = t.selection.active();
-		const float y = textY + static_cast<float>(c.line) * m_LineHeight
-			- static_cast<float>(t.scrollY);
+		const float y = textY + static_cast<float>(c.line) * m_LineHeight - static_cast<float>(t.scrollY);
 		if (y + m_LineHeight < textY)	return;
 		if (y > textY + textH)			return;
 
 		const float x = textX + colToX(t, c.line, c.col) - static_cast<float>(t.scrollX);
-		m_Renderer->drawRect(x, y, 2.0f, m_LineHeight, m_Theme.cursor);
+
+		const float cursorW = 2.0f * m_DpiScale;
+		for (int i = 3; i >= 1; --i)
+		{
+			const Color glow{ 0.0f, 0.9f, 1.0f, 0.08f };
+			m_Renderer->drawRect(x - i * 1.5f * m_DpiScale, y, cursorW + i * 3.0f * m_DpiScale, m_LineHeight, glow);
+		}
+		m_Renderer->drawRect(x, y, cursorW, m_LineHeight, m_Theme.cursor);
 	}
 
 	void CodeEditor::drawScrollBars(Tab& t)
@@ -3067,31 +3091,31 @@ namespace Frostnux {
 		if (ThemeManager::IsDarkTheme())
 		{
 			// ================= Dark =================
-			m_Theme.bg = { 0.118f, 0.118f, 0.118f, 1.0f };
-			m_Theme.text = { 0.830f, 0.830f, 0.830f, 1.0f };
+			m_Theme.bg = { 0.055f, 0.070f, 0.105f, 1.0f };
+			m_Theme.text = { 0.850f, 0.900f, 0.960f, 1.0f };
 
-			m_Theme.control = { 0.780f, 0.440f, 0.850f, 1.0f };
-			m_Theme.keyword = { 0.340f, 0.610f, 1.000f, 1.0f };
-			m_Theme.type = { 0.300f, 0.790f, 0.780f, 1.0f };
-			m_Theme.function = { 0.860f, 0.860f, 0.660f, 1.0f };
-			m_Theme.number = { 0.710f, 0.800f, 0.660f, 1.0f };
-			m_Theme.string = { 0.810f, 0.430f, 0.360f, 1.0f };
-			m_Theme.comment = { 0.340f, 0.620f, 0.340f, 1.0f };
-			m_Theme.preproc = { 0.610f, 0.500f, 0.400f, 1.0f };
-			m_Theme.macro = { 0.740f, 0.600f, 0.530f, 1.0f };
+			m_Theme.control = { 0.950f, 0.400f, 0.680f, 1.0f };
+			m_Theme.keyword = { 0.380f, 0.700f, 1.000f, 1.0f };
+			m_Theme.type = { 0.380f, 0.700f, 1.000f, 1.0f };
+			m_Theme.function = { 0.780f, 0.880f, 1.000f, 1.0f };
+			m_Theme.number = { 0.980f, 0.720f, 0.420f, 1.0f };
+			m_Theme.string = { 0.580f, 0.950f, 0.620f, 1.0f };
+			m_Theme.comment = { 0.380f, 0.480f, 0.460f, 1.0f };
+			m_Theme.preproc = { 0.720f, 0.580f, 0.950f, 1.0f };
+			m_Theme.macro = { 0.980f, 0.620f, 0.850f, 1.0f };
 
-			m_Theme.cursor = { 0.900f, 0.900f, 0.900f, 1.0f };
-			m_Theme.selection = { 0.150f, 0.310f, 0.470f, 1.0f };
-			m_Theme.currentLine = { 1.000f, 1.000f, 1.000f, 0.05f };
+			m_Theme.cursor = { 0.000f, 0.900f, 1.000f, 1.0f };
+			m_Theme.selection = { 0.180f, 0.380f, 0.580f, 0.65f };
+			m_Theme.currentLine = { 0.000f, 0.650f, 0.900f, 0.055f };
 
-			m_Theme.gutterBg = { 0.118f, 0.118f, 0.118f, 1.0f };
-			m_Theme.gutterText = { 0.500f, 0.500f, 0.500f, 1.0f };
+			m_Theme.gutterBg = { 0.042f, 0.052f, 0.080f, 1.0f };
+			m_Theme.gutterText = { 0.320f, 0.400f, 0.540f, 1.0f };
 
-			m_Theme.tabBg = { 0.150f, 0.150f, 0.150f, 1.0f };
-			m_Theme.tabActive = { 0.118f, 0.118f, 0.118f, 1.0f };
+			m_Theme.tabBg = { 0.070f, 0.085f, 0.125f, 1.0f };
+			m_Theme.tabActive = { 0.110f, 0.140f, 0.200f, 1.0f };
 
-			m_Theme.scrollTrack = { 0.118f, 0.118f, 0.118f, 1.0f };
-			m_Theme.scrollThumb = { 0.300f, 0.300f, 0.300f, 1.0f };
+			m_Theme.scrollTrack = { 0.055f, 0.070f, 0.105f, 1.0f };
+			m_Theme.scrollThumb = { 0.240f, 0.340f, 0.480f, 1.0f };
 		}
 		else
 		{
@@ -3122,6 +3146,18 @@ namespace Frostnux {
 			m_Theme.scrollTrack = { 0.960f, 0.960f, 0.960f, 1.0f };
 			m_Theme.scrollThumb = { 0.600f, 0.600f, 0.600f, 1.0f };
 		}
+	}
+
+	void CodeEditor::SetDpiScale(float scale)
+	{
+		m_DpiScale = std::max(1.0f, scale);
+
+		m_TabBarH = 30.0f * m_DpiScale;
+		m_GutterWidth = 60.0f * m_DpiScale;
+		m_ScrollBarSize = 14.0f * m_DpiScale;
+		m_CloseButtonXOffset = 20.0f * m_DpiScale;
+
+		FX_CORE_INFO("CodeEditor DPI scale applied: {}", m_DpiScale);
 	}
 
 }

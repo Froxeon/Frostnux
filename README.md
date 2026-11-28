@@ -20,7 +20,7 @@
 </div>
 
 <div align="center">
-<strong>Forged at zero. Bladed in bits. (零度锻造，比特成锋)</strong>
+<strong>Forged at zero. Bladed in bits.</strong>
 </div>
 
 ## Contributing

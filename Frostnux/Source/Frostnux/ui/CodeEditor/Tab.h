@@ -75,8 +75,8 @@ namespace Frostnux {
 			value_ = std::clamp(v, 0.0, maxScroll());
 			updateThumb();
 		}
-		[[nodiscard]] double value()     const { return value_; }
-		[[nodiscard]] double maxScroll() const { return std::max(0.0, content_ - viewport_); }
+		[[nodiscard]] double value()		const { return value_; }
+		[[nodiscard]] double maxScroll()	const { return std::max(0.0, content_ - viewport_); }
 
 		void layout(double x, double y, double w, double h)
 		{
@@ -123,12 +123,12 @@ namespace Frostnux {
 
 		void onMouseUp() { dragging_ = false; }
 
-		[[nodiscard]] double trackX()   const { return trackX_; }
-		[[nodiscard]] double trackY()   const { return trackY_; }
-		[[nodiscard]] double trackW()   const { return trackW_; }
-		[[nodiscard]] double trackH()   const { return trackH_; }
-		[[nodiscard]] double thumbPos() const { return thumbPos_; }
-		[[nodiscard]] double thumbLen() const { return thumbLen_; }
+		[[nodiscard]] double trackX()	const { return trackX_; }
+		[[nodiscard]] double trackY()	const { return trackY_; }
+		[[nodiscard]] double trackW()	const { return trackW_; }
+		[[nodiscard]] double trackH()	const { return trackH_; }
+		[[nodiscard]] double thumbPos()	const { return thumbPos_; }
+		[[nodiscard]] double thumbLen()	const { return thumbLen_; }
 	private:
 		void updateThumb()
 		{

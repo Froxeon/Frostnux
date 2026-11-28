@@ -3,8 +3,8 @@
 namespace Frostnux
 {
 
-	static std::string s_MainVersion = "2026.4";
-	static std::string s_DetailedVersion = "2026.4.1";
+	static std::string s_MainVersion = "2027-Alpha";
+	static std::string s_DetailedVersion = "2027.1-Alpha";
 	static float s_FontSize = 24.0f;
 	static bool s_FontLoaded = false;
 

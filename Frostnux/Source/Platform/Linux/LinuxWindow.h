@@ -33,6 +33,9 @@ namespace Frostnux {
 		void Maximize() override;
 
 		bool IsMaximized() const override;
+
+		float GetContentScaleX() const override;
+		float GetContentScaleY() const override;
 	private:
 		void Init(const WindowProps& props);
 		void Shutdown();

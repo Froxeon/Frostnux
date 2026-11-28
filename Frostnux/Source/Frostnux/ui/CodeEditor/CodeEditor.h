@@ -107,6 +107,8 @@ namespace Frostnux {
 		void doCopy(Tab& t);
 		void doCut(Tab& t);
 		void doPaste(Tab& t);
+
+		void SetDpiScale(float scale);
 	private:
 		std::function<std::string()>			m_GetClipboard;
 		std::function<void(const std::string&)>	m_SetClipboard;
@@ -118,6 +120,7 @@ namespace Frostnux {
 		Theme m_LastAppliedTheme = Theme::Dark;
 
 		float m_CloseButtonXOffset = 20.0f;
+		float m_DpiScale = 1.0f;
 
 		std::vector<std::unique_ptr<Tab>> m_Tabs;
 		int m_Active = -1;

@@ -5,6 +5,7 @@
 #include "Frostnux/Core/Log.h"
 #include "TextRenderer.h"
 #include "Frostnux/Managers/Theme.h"
+#include "../uiLayer.h"
 
 namespace Frostnux
 {
@@ -58,12 +59,24 @@ namespace Frostnux
 	void uiStatusBar::DrawText()
 	{
 		Application &app = Application::Get();
+		m_Height = 35.0f * uiLayer::GetDpiScale();
 		float width = (int)app.GetWindow().GetWidth();
 		float height = (int)app.GetWindow().GetHeight();
 		float y = height - m_Height;
+
+		auto [r, g, b] = ThemeManager::GetBGColor();
+		const int kSteps = 6;
+		for (int i = 0; i < kSteps; ++i)
+		{
+			const float t = static_cast<float>(i) / kSteps;
+			const float segY = y + t * m_Height;
+			const float segH = m_Height / kSteps + 1.0f;
+			const float dim = 1.0f - t * 0.15f;
+			Renderer2D::DrawQuad(0.0f, segY, width, segH, std::min((r + 0.01f) * dim, 1.0f), std::min((g + 0.01f) * dim, 1.0f), std::min((b + 0.03f) * dim, 1.0f), 1.0f);
+		}
+
 		float textY = y + (m_Height - TextRenderer::Get().GetTextHeight()) / 2;
 
-		float r, g, b;
 		if (ThemeManager::IsDarkTheme())
 		{
 			r = g = b = 0.85f;

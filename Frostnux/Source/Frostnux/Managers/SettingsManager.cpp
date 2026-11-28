@@ -35,7 +35,6 @@ namespace Frostnux {
 		if (!file.is_open())
 		{
 			FX_CORE_WARN("Global settings not found at '{}', using defaults.", m_Path);
-			//Save();
 		}
 		else
 		{

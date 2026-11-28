@@ -424,4 +424,18 @@ namespace Frostnux {
 		return glfwGetWindowAttrib(m_Window, GLFW_MAXIMIZED) == GLFW_TRUE;
 	}
 
+	float LinuxWindow::GetContentScaleX() const
+	{
+		float xs = 1.0f, ys = 1.0f;
+		glfwGetWindowContentScale(static_cast<GLFWwindow*>(m_Window), &xs, &ys);
+		return xs;
+	}
+
+	float LinuxWindow::GetContentScaleY() const
+	{
+		float xs = 1.0f, ys = 1.0f;
+		glfwGetWindowContentScale(static_cast<GLFWwindow*>(m_Window), &xs, &ys);
+		return ys;
+	}
+
 }

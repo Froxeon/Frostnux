@@ -42,8 +42,7 @@ namespace Frostnux
 				const auto bundledAr = bundledBin / "ar.exe";
 				tc.archiver = std::filesystem::exists(bundledAr, ec) ? bundledAr : bundledBin / "ar.exe";
 
-				const auto libexec = root / "Resources" / "Compilers" / "libexec"
-					/ "gcc" / "x86_64-w64-mingw32";
+				const auto libexec = root / "Resources" / "Compilers" / "libexec" / "gcc" / "x86_64-w64-mingw32";
 				if (std::filesystem::exists(libexec, ec))
 				{
 					for (auto it = std::filesystem::directory_iterator(libexec, ec);
@@ -99,11 +98,41 @@ namespace Frostnux
 
 		const char* KindToStr(ProjectKind k)
 		{
-			switch (k) {
+			switch (k)
+			{
 			case ProjectKind::StaticLib:	return "static lib";
 			case ProjectKind::DynamicLib:	return "dynamic lib";
 			default:						return "console app";
 			}
+		}
+
+		uint64_t GetFileTimestamp(const std::filesystem::path& p)
+		{
+			std::error_code ec;
+			if (!std::filesystem::exists(p, ec)) return 0;
+			auto time = std::filesystem::last_write_time(p, ec);
+			if (ec) return 0;
+			return time.time_since_epoch().count();
+		}
+
+		uint64_t GetLatestHeaderTimestamp(Project* proj)
+		{
+			uint64_t latest = 0;
+			std::error_code ec;
+			auto base = proj->Directory();
+			for (auto it = std::filesystem::recursive_directory_iterator(base, ec); !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec))
+			{
+				if (it->is_regular_file())
+				{
+					auto ext = it->path().extension().string();
+					if (ext == ".h" || ext == ".hpp" || ext == ".hxx")
+					{
+						uint64_t t = GetFileTimestamp(it->path());
+						if (t > latest) latest = t;
+					}
+				}
+			}
+			return latest;
 		}
 
 	}
@@ -127,12 +156,22 @@ namespace Frostnux
 
 	uiLayer::~uiLayer()
 	{
+		if (m_BuildThread.joinable())
+			m_BuildThread.join();
+
+		if (m_Debugger)
+		{
+			m_Debugger->Shutdown();
+			m_Debugger.reset();
+		}
+
 		for (auto* win : m_Windows)
 			delete win;
 		m_Windows.clear();
 		if (m_TitleBar) delete m_TitleBar;
 		if (m_StatusBar) delete m_StatusBar;
 		if (m_ShortcutBar) delete m_ShortcutBar;
+		FontManager::Get().UnloadAll();
 	}
 
 	void uiLayer::LoadSolution(const std::string& path)
@@ -233,7 +272,7 @@ namespace Frostnux
 
 		m_Editor.SetDpiScale(s_DpiScale);
 		DockSystem::Get().SetDpiScale(uiLayer::GetDpiScale());
-		DockSystem::Get().Initialize(0.0f, 130.0f, width, height - 165.0f);
+		DockSystem::Get().Initialize(0.0f, 130.0f, (float)width, (float)height - 165.0f);
 
 		m_Properties = new PropertiesWindow(j.value("Properties", "Properties"));
 		m_SolutionExplorer = new SolutionExplorer(j.value("SolutionExplorer", "Solution Explorer"), &m_Solution, m_Properties);
@@ -244,23 +283,61 @@ namespace Frostnux
 			});
 		m_OutputPanel = new OutputPanel(j.value("Output", "Output"));
 
+		m_Debugger = CreateDebugger();
+
+		m_DebugPanel = new DebugPanel(j.value("Debug", "Debug"), m_Debugger.get());
+
+		m_Debugger->OnStopped = [this](const MI::Frame& f)
+			{
+				std::lock_guard<std::mutex> g(m_DebugEventMutex);
+				m_DebugEventQueue.push({ DebugEvent::Type::Stopped, f });
+			};
+		m_Debugger->OnRunning = [this]()
+			{
+				std::lock_guard<std::mutex> g(m_DebugEventMutex);
+				m_DebugEventQueue.push({ DebugEvent::Type::Running,{} });
+			};
+		m_Debugger->OnExited = [this]()
+			{
+				std::lock_guard<std::mutex> g(m_DebugEventMutex);
+				m_DebugEventQueue.push({ DebugEvent::Type::Exited,{} });
+			};
+		m_Debugger->OnError = [this](const std::string& msg)
+			{
+				std::lock_guard<std::mutex> g(m_DebugEventMutex);
+				m_DebugEventQueue.push({ DebugEvent::Type::Error,{}, msg });
+			};
+		m_DebugPanel->OnFrameClicked = [this](const MI::Frame& f)
+			{
+				if (f.fullname.empty() || f.line <= 0) return;
+				m_Editor.GotoLocation(f.fullname, f.line);
+			};
+		m_Debugger->OnOutput = [this](const std::string& s) { QueueOutput(s); };
+
+		m_ProjectSettingsWindow = new ProjectSettingsWindow(j.value("Properties", "Properties"));
+		m_ProjectSettingsWindow->SetVisible(false);
+
+		m_Windows.push_back(m_ProjectSettingsWindow);
 		m_Windows.push_back(m_OutputPanel);
 		m_Windows.push_back(m_SolutionExplorer);
 		m_Windows.push_back(m_Properties);
+		m_Windows.push_back(m_DebugPanel);
 
 		auto& dock = DockSystem::Get();
 		dock.RegisterWindow("Solution Explorer", m_SolutionExplorer);
 		dock.RegisterWindow("Properties", m_Properties);
 		dock.RegisterWindow("Output", m_OutputPanel);
+		dock.RegisterWindow("Debug", m_DebugPanel);
 
 		const std::filesystem::path layoutPath = std::filesystem::current_path() / "Resources" / "layout.json";
 		bool loaded = dock.LoadLayout(layoutPath);
 
 		if (!loaded)
 		{
-			dock.DockWindow(m_OutputPanel, DockRegion::Bottom);
 			dock.DockWindow(m_SolutionExplorer, DockRegion::Left);
 			dock.DockWindow(m_Properties, DockRegion::Right);
+			dock.DockWindow(m_OutputPanel, DockRegion::Bottom);
+			dock.DockWindow(m_DebugPanel, DockRegion::Bottom);
 		}
 
 		for (auto* win : m_Windows)
@@ -436,6 +513,12 @@ namespace Frostnux
 		if (m_BuildThread.joinable())
 			m_BuildThread.join();
 
+		if (m_Debugger)
+		{
+			m_Debugger->Shutdown();
+			m_Debugger.reset();
+		}
+
 		SettingsManager::Get().SaveProject();
 		SettingsManager::Get().Save();
 
@@ -443,15 +526,29 @@ namespace Frostnux
 
 		for (auto* win : m_Windows)
 			win->OnDetach();
-		m_TitleBar->OnDetach();
-		m_StatusBar->OnDetach();
-		m_ShortcutBar->OnDetach();
+		if (m_TitleBar) m_TitleBar->OnDetach();
+		if (m_StatusBar) m_StatusBar->OnDetach();
+		if (m_ShortcutBar) m_ShortcutBar->OnDetach();
 		FontManager::Get().UnloadAll();
 	}
 
 	void uiLayer::OnUpdate(float deltaTime)
 	{
+		if (m_StatusBar)
+		{
+			if (m_IsBuilding)
+			{
+				float p = m_BuildProgress.load();
+				m_StatusBar->SetProgress(p);
+			}
+			else if (m_BuildProgress.load() < 0.0f)
+			{
+				m_StatusBar->SetProgress(-1.0f);
+			}
+		}
+
 		FlushOutputQueue();
+		FlushDebugQueue();
 
 		std::string langCode = LanguageManager::GetLanguageCode();
 		bool isDark = ThemeManager::IsDarkTheme();
@@ -521,86 +618,317 @@ namespace Frostnux
 		Renderer2D::End();
 	}
 
+	//bool uiLayer::OnEvent(Event& event)
+	//{
+	//	const auto etype = event.GetEventType();
+
+	//	if (uiMessageBox::Get().IsOpen())
+	//	{
+	//		if (uiMessageBox::Get().OnEvent(event)) return true;
+	//	}
+
+	//	if (PopupMenu::Get().HandleEvent(&event)) return true;
+	//	if (TextInputDialog::Get().OnEvent(event)) return true;
+
+	//	if (etype == EventType::KeyPressed)
+	//	{
+	//		KeyPressedEvent& e = (KeyPressedEvent&)event;
+	//		const int key = e.GetKeyCode();
+	//		const int mods = e.GetMods();
+	//		const bool ctrl = (mods & FX_KEY_CONTROL) != 0;
+	//		const bool shift = (mods & FX_KEY_SHIFT) != 0;
+
+	//		if (key == FX_KEY_F7) { BuildSolution(); return true; }
+	//		if (key == FX_KEY_F9)
+	//		{
+	//			if (Tab* t = m_Editor.activeTab(); t && !t->path.empty())
+	//			{
+	//				int line = t->selection.active().line + 1;
+	//				m_Editor.ToggleBreakpoint(t->path, line);
+	//				SyncBreakpointsToGdb();
+	//			}
+	//			return true;
+	//		}
+	//		if (key == FX_KEY_F5 && !shift) { StartOrContinueDebug();  return true; }
+	//		if (key == FX_KEY_F5 && shift) { if (m_Debugger) m_Debugger->Stop(); return true; }
+	//		if (key == FX_KEY_F10) { if (m_Debugger) m_Debugger->StepOver(); return true; }
+	//		if (key == FX_KEY_F11 && !shift) { if (m_Debugger) m_Debugger->StepInto(); return true; }
+	//		if (key == FX_KEY_F11 && shift) { if (m_Debugger) m_Debugger->StepOut();  return true; }
+	//		if (ctrl && key == FX_KEY_S)
+	//		{
+	//			if (shift) m_Editor.SaveActiveTab(true);
+	//			else m_Editor.SaveActiveTab(false);
+	//			return true;
+	//		}
+	//		if (ctrl && key == FX_KEY_F5) { RunLastBuild(); return true; }
+	//	}
+
+	//	const bool isMouse = (etype == EventType::MouseMoved || etype == EventType::MouseButtonPressed || etype == EventType::MouseButtonReleased || etype == EventType::MouseScrolled);
+
+	//	if (isMouse)
+	//	{
+	//		float wmx = 0.0f, wmy = 0.0f;
+	//		if (etype == EventType::MouseButtonPressed)
+	//		{
+	//			auto& pe = static_cast<MouseButtonPressedEvent&>(event);
+	//			wmx = pe.GetMouseX(); wmy = pe.GetMouseY();
+	//		}
+	//		else if (etype == EventType::MouseButtonReleased)
+	//		{
+	//			auto& re = static_cast<MouseButtonReleasedEvent&>(event);
+	//			wmx = re.GetMouseX(); wmy = re.GetMouseY();
+	//		}
+	//		else if (etype == EventType::MouseMoved)
+	//		{
+	//			auto& me = static_cast<MouseMovedEvent&>(event);
+	//			wmx = me.GetX(); wmy = me.GetY();
+	//		}
+	//		else
+	//		{
+	//			double mx, my;
+	//			glfwGetCursorPos(static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow()), &mx, &my);
+	//			wmx = (float)mx; wmy = (float)my;
+	//		}
+
+	//		if (m_CapturedWindow && (etype == EventType::MouseMoved || etype == EventType::MouseButtonReleased))
+	//		{
+	//			if (m_CapturedWindow->OnEvent(event))
+	//			{
+	//				if (etype == EventType::MouseButtonReleased) m_CapturedWindow = nullptr;
+	//				return true;
+	//			}
+	//		}
+
+	//		const auto& floats = DockSystem::Get().GetFloatingWindows();
+	//		for (auto it = floats.rbegin(); it != floats.rend(); ++it)
+	//		{
+	//			uiWindow* win = *it;
+	//			if (!win || !win->IsVisible()) continue;
+	//			if (wmx >= win->m_RectX && wmx <= win->m_RectX + win->m_RectWidth && wmy >= win->m_RectY && wmy <= win->m_RectY + win->m_RectHeight)
+	//			{
+	//				if (win->OnEvent(event))
+	//				{
+	//					if (etype == EventType::MouseButtonPressed) m_CapturedWindow = win;
+	//					return true;
+	//				}
+	//			}
+	//		}
+
+	//		for (auto it = m_Windows.rbegin(); it != m_Windows.rend(); ++it)
+	//		{
+	//			uiWindow* win = *it;
+	//			if (!win || !win->IsVisible()) continue;
+	//			if (wmx >= win->m_RectX && wmx <= win->m_RectX + win->m_RectWidth && wmy >= win->m_RectY && wmy <= win->m_RectY + win->m_RectHeight)
+	//			{
+	//				if (win->OnEvent(event))
+	//				{
+	//					if (etype == EventType::MouseButtonPressed) m_CapturedWindow = win;
+	//					return true;
+	//				}
+	//			}
+	//		}
+
+	//		if (DockSystem::Get().OnEvent(event)) return true;
+	//		if (DockSystem::Get().HandleSplitterEvent(event)) return true;
+	//	}
+	//	else
+	//	{
+	//		if (DockSystem::Get().OnEvent(event)) return true;
+	//		if (DockSystem::Get().HandleSplitterEvent(event)) return true;
+	//	}
+
+	//	if (etype == EventType::KeyPressed || etype == EventType::Char)
+	//	{
+	//		auto* focused = DockSystem::Get().GetFocusedWindow();
+	//		if (focused && focused->IsVisible())
+	//		{
+	//			if (focused->OnEvent(event)) return true;
+	//		}
+	//		else if (m_Editor.tabCount() > 0)
+	//		{
+	//			if (m_Editor.OnEvent(event)) return true;
+	//		}
+	//	}
+
+	//	MouseCircle::Get().OnEvent(event);
+
+	//	if (m_TitleBar && m_TitleBar->OnEvent(event)) return true;
+	//	if (m_ShortcutBar && m_ShortcutBar->OnEvent(event)) return true;
+
+	//	if (isMouse && !DockSystem::Get().IsDragging())
+	//	{
+	//		float mmx = 0.0f, mmy = 0.0f;
+	//		if (etype == EventType::MouseButtonPressed) { auto& pe = static_cast<MouseButtonPressedEvent&>(event); mmx = pe.GetMouseX(); mmy = pe.GetMouseY(); }
+	//		else if (etype == EventType::MouseButtonReleased) { auto& re = static_cast<MouseButtonReleasedEvent&>(event); mmx = re.GetMouseX(); mmy = re.GetMouseY(); }
+	//		else if (etype == EventType::MouseMoved) { auto& me = static_cast<MouseMovedEvent&>(event); mmx = me.GetX(); mmy = me.GetY(); }
+	//		else { double mx, my; glfwGetCursorPos(static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow()), &mx, &my); mmx = (float)mx; mmy = (float)my; }
+
+	//		auto& dock = DockSystem::Get();
+	//		if (mmx >= dock.GetCenterX() && mmx <= dock.GetCenterX() + dock.GetCenterW() && mmy >= dock.GetCenterY() && mmy <= dock.GetCenterY() + dock.GetCenterH())
+	//		{
+	//			if ((m_Editor.tabCount() > 0) ? m_Editor.OnEvent(event) : m_WelcomePage.OnEvent(event)) return true;
+	//		}
+	//	}
+
+	//	EventDispatcher dispatcher(event);
+	//	dispatcher.Dispatch<WindowResizeEvent>([this](WindowResizeEvent& e)
+	//		{
+	//			DockSystem::Get().Initialize(0.0f, 130.0f, (float)e.GetWidth(), (float)e.GetHeight() - 160.0f);
+	//			return false;
+	//		});
+
+	//	return false;
+	//}
+
 	bool uiLayer::OnEvent(Event& event)
 	{
 		const auto etype = event.GetEventType();
-		const bool isPress = (etype == EventType::MouseButtonPressed || etype == EventType::KeyPressed);
 
-		//if (uiMessageBox::Get().IsOpen())
-		//{
-		//	if (uiMessageBox::Get().OnEvent(event))
-		//	{
-		//		return true;
-		//	}
-		//}
+		{
+			EventDispatcher dispatcher(event);
+			dispatcher.Dispatch<WindowResizeEvent>([this](WindowResizeEvent& e)
+				{
+					DockSystem::Get().Initialize(0.0f, 130.0f, (float)e.GetWidth(), (float)e.GetHeight() - 160.0f);
+					return false;
+				});
+		}
 
-		//if (DockSystem::Get().IsDragging())
-		//{
-		//	uiWindow* dragWin = DockSystem::Get().GetDraggingWindow();
-		//	if (dragWin && dragWin->OnEvent(event))
-		//	{
-		//		return true;
-		//	}
-		//}
-
-		//if (DockSystem::Get().OnEvent(event))
-		//{
-		//	return true;
-		//}
-		//if (DockSystem::Get().HandleSplitterEvent(event))
-		//{
-		//	return true;
-		//}
 		if (uiMessageBox::Get().IsOpen())
 		{
-			if (uiMessageBox::Get().OnEvent(event))
-			{
-				return true;
-			}
-		}
-
-		{
-			const bool isMouseEvent = (etype == EventType::MouseMoved || etype == EventType::MouseButtonPressed || etype == EventType::MouseButtonReleased || etype == EventType::MouseScrolled);
-
-			if (isMouseEvent && DockSystem::Get().IsDragging())
-			{
-				DockSystem::Get().OnEvent(event);
-				return true;
-			}
-		}
-
-		if (DockSystem::Get().OnEvent(event))
-		{
+			uiMessageBox::Get().OnEvent(event);
 			return true;
 		}
-		if (DockSystem::Get().HandleSplitterEvent(event))
-		{
-			return true;
-		}
+
+		if (PopupMenu::Get().HandleEvent(&event)) return true;
+		if (TextInputDialog::Get().OnEvent(event)) return true;
 
 		if (etype == EventType::KeyPressed)
 		{
 			KeyPressedEvent& e = (KeyPressedEvent&)event;
+			const int key = e.GetKeyCode();
+			const int mods = e.GetMods();
+			const bool ctrl = (mods & FX_KEY_CONTROL) != 0;
+			const bool shift = (mods & FX_KEY_SHIFT) != 0;
 
-			if (DockSystem::Get().HandleGlobalShortcut(e))
+			if (ctrl && key == FX_KEY_F5) { RunLastBuild(); return true; }
+			if (key == FX_KEY_F7) { BuildSolution(); return true; }
+			if (key == FX_KEY_F9)
 			{
+				if (Tab* t = m_Editor.activeTab(); t && !t->path.empty())
+				{
+					int line = t->selection.active().line + 1;
+					m_Editor.ToggleBreakpoint(t->path, line);
+					SyncBreakpointsToGdb();
+				}
 				return true;
 			}
-
-			const int	key = e.GetKeyCode();
-			const int	mods = e.GetMods();
-			const bool	ctrl = (mods & FX_KEY_CONTROL) != 0;
-			const bool	shift = (mods & FX_KEY_SHIFT) != 0;
-
-			if (key == FX_KEY_F7) { BuildSolution(); return true; }
-			if (key == FX_KEY_F5) { RunLastBuild();  return true; }
-
+			if (key == FX_KEY_F5 && !shift) { StartOrContinueDebug(); return true; }
+			if (key == FX_KEY_F5 && shift) { if (m_Debugger) m_Debugger->Stop(); return true; }
+			if (key == FX_KEY_F10) { if (m_Debugger) m_Debugger->StepOver(); return true; }
+			if (key == FX_KEY_F11 && !shift) { if (m_Debugger) m_Debugger->StepInto(); return true; }
+			if (key == FX_KEY_F11 && shift) { if (m_Debugger) m_Debugger->StepOut(); return true; }
 			if (ctrl && key == FX_KEY_S)
 			{
-				if (shift)	m_Editor.SaveActiveTab(true);
-				else		m_Editor.SaveActiveTab(false);
+				if (shift) m_Editor.SaveActiveTab(true);
+				else m_Editor.SaveActiveTab(false);
 				return true;
 			}
+		}
+
+		const bool isMouse = (etype == EventType::MouseMoved || etype == EventType::MouseButtonPressed || etype == EventType::MouseButtonReleased || etype == EventType::MouseScrolled);
+
+		auto isWindowAlive = [this](uiWindow* w) -> bool
+			{
+				if (!w) return false;
+				for (auto* x : m_Windows) if (x == w) return true;
+				for (auto* x : DockSystem::Get().GetFloatingWindows()) if (x == w) return true;
+				return false;
+			};
+
+		if (isMouse)
+		{
+			float wmx = 0.0f, wmy = 0.0f;
+			if (etype == EventType::MouseButtonPressed)
+			{
+				auto& pe = static_cast<MouseButtonPressedEvent&>(event);
+				wmx = pe.GetMouseX(); wmy = pe.GetMouseY();
+			}
+			else if (etype == EventType::MouseButtonReleased)
+			{
+				auto& re = static_cast<MouseButtonReleasedEvent&>(event);
+				wmx = re.GetMouseX(); wmy = re.GetMouseY();
+			}
+			else if (etype == EventType::MouseMoved)
+			{
+				auto& me = static_cast<MouseMovedEvent&>(event);
+				wmx = me.GetX(); wmy = me.GetY();
+			}
+			else
+			{
+				double mx, my;
+				glfwGetCursorPos(static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow()), &mx, &my);
+				wmx = (float)mx; wmy = (float)my;
+			}
+
+			if (m_CapturedWindow && (etype == EventType::MouseMoved || etype == EventType::MouseButtonReleased))
+			{
+				if (!isWindowAlive(m_CapturedWindow))
+				{
+					m_CapturedWindow = nullptr;
+				}
+				else
+				{
+					m_CapturedWindow->OnEvent(event);
+					if (etype == EventType::MouseButtonReleased)
+						m_CapturedWindow = nullptr;
+					return true;
+				}
+			}
+
+			const auto& floatsRef = DockSystem::Get().GetFloatingWindows();
+			std::vector<uiWindow*> floats(floatsRef.begin(), floatsRef.end());
+
+			std::unordered_set<uiWindow*> floatingSet;
+			floatingSet.reserve(floats.size());
+			for (auto* w : floats) floatingSet.insert(w);
+
+			for (auto it = floats.rbegin(); it != floats.rend(); ++it)
+			{
+				uiWindow* win = *it;
+				if (!win || !win->IsVisible()) continue;
+
+				if (wmx >= win->m_RectX && wmx <= win->m_RectX + win->m_RectWidth && wmy >= win->m_RectY && wmy <= win->m_RectY + win->m_RectHeight)
+				{
+					win->OnEvent(event);
+					if (etype == EventType::MouseButtonPressed)
+						m_CapturedWindow = win;
+					return true;
+				}
+			}
+
+			std::vector<uiWindow*> windowsSnapshot(m_Windows.begin(), m_Windows.end());
+			for (auto it = windowsSnapshot.rbegin(); it != windowsSnapshot.rend(); ++it)
+			{
+				uiWindow* win = *it;
+				if (!win || !win->IsVisible()) continue;
+				if (floatingSet.count(win)) continue;
+
+				if (wmx >= win->m_RectX && wmx <= win->m_RectX + win->m_RectWidth && wmy >= win->m_RectY && wmy <= win->m_RectY + win->m_RectHeight)
+				{
+					win->OnEvent(event);
+					if (etype == EventType::MouseButtonPressed)
+						m_CapturedWindow = win;
+					return true;
+				}
+			}
+
+			if (DockSystem::Get().OnEvent(event)) return true;
+			if (DockSystem::Get().HandleSplitterEvent(event)) return true;
+		}
+		else
+		{
+			if (DockSystem::Get().OnEvent(event)) return true;
+			if (DockSystem::Get().HandleSplitterEvent(event)) return true;
 		}
 
 		if (etype == EventType::KeyPressed || etype == EventType::Char)
@@ -610,177 +938,46 @@ namespace Frostnux
 			{
 				if (focused->OnEvent(event)) return true;
 			}
-			else if (m_Editor.tabCount() > 0)
-			{
-				if (m_Editor.OnEvent(event)) return true;
-			}
-		}
-
-		if (PopupMenu::Get().HandleEvent(&event))
-		{
-			return true;
-		}
-		if (TextInputDialog::Get().OnEvent(event))
-		{
-			return true;
+			if (m_Editor.tabCount() > 0 && m_Editor.OnEvent(event)) return true;
 		}
 
 		MouseCircle::Get().OnEvent(event);
 
-		if (m_TitleBar && m_TitleBar->OnEvent(event))
-		{
-			return true;
-		}
-		if (m_ShortcutBar && m_ShortcutBar->OnEvent(event))
-		{
-			return true;
-		}
+		if (m_TitleBar && m_TitleBar->OnEvent(event)) return true;
+		if (m_ShortcutBar && m_ShortcutBar->OnEvent(event)) return true;
 
+		if (isMouse && !DockSystem::Get().IsDragging())
 		{
-			const bool isMouse = (etype == EventType::MouseMoved || etype == EventType::MouseButtonPressed || etype == EventType::MouseButtonReleased || etype == EventType::MouseScrolled);
-
-			if (isMouse)
+			float mmx = 0.0f, mmy = 0.0f;
+			if (etype == EventType::MouseButtonPressed)
 			{
-				float wmx = 0.0f, wmy = 0.0f;
-				if (etype == EventType::MouseButtonPressed)
-				{
-					auto& pe = static_cast<MouseButtonPressedEvent&>(event);
-					wmx = pe.GetMouseX(); wmy = pe.GetMouseY();
-				}
-				else if (etype == EventType::MouseButtonReleased)
-				{
-					auto& re = static_cast<MouseButtonReleasedEvent&>(event);
-					wmx = re.GetMouseX(); wmy = re.GetMouseY();
-				}
-				else if (etype == EventType::MouseMoved)
-				{
-					auto& me = static_cast<MouseMovedEvent&>(event);
-					wmx = me.GetX(); wmy = me.GetY();
-				}
-				else
-				{
-					double mx, my;
-					glfwGetCursorPos(static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow()), &mx, &my);
-					wmx = (float)mx; wmy = (float)my;
-				}
-
-				const auto& floats = DockSystem::Get().GetFloatingWindows();
-				for (auto it = floats.rbegin(); it != floats.rend(); ++it)
-				{
-					uiWindow* win = *it;
-					if (!win || !win->IsVisible()) continue;
-
-					const bool inside = wmx >= win->m_RectX && wmx <= win->m_RectX + win->m_RectWidth && wmy >= win->m_RectY && wmy <= win->m_RectY + win->m_RectHeight;
-					if (!inside) continue;
-
-					if (win->OnEvent(event))
-					{
-						return true;
-					}
-				}
+				auto& pe = static_cast<MouseButtonPressedEvent&>(event);
+				mmx = pe.GetMouseX(); mmy = pe.GetMouseY();
 			}
-		}
-
-		{
-			const bool isMouse = (etype == EventType::MouseMoved || etype == EventType::MouseButtonPressed || etype == EventType::MouseButtonReleased || etype == EventType::MouseScrolled);
-
-			float wmx = 0.0f, wmy = 0.0f;
-			if (isMouse)
+			else if (etype == EventType::MouseButtonReleased)
 			{
-				if (etype == EventType::MouseButtonPressed)
-				{
-					auto& pe = static_cast<MouseButtonPressedEvent&>(event);
-					wmx = pe.GetMouseX(); wmy = pe.GetMouseY();
-				}
-				else if (etype == EventType::MouseButtonReleased)
-				{
-					auto& re = static_cast<MouseButtonReleasedEvent&>(event);
-					wmx = re.GetMouseX(); wmy = re.GetMouseY();
-				}
-				else if (etype == EventType::MouseMoved)
-				{
-					auto& me = static_cast<MouseMovedEvent&>(event);
-					wmx = me.GetX(); wmy = me.GetY();
-				}
-				else
-				{
-					double mx, my;
-					glfwGetCursorPos(static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow()), &mx, &my);
-					wmx = (float)mx; wmy = (float)my;
-				}
+				auto& re = static_cast<MouseButtonReleasedEvent&>(event);
+				mmx = re.GetMouseX(); mmy = re.GetMouseY();
+			}
+			else if (etype == EventType::MouseMoved)
+			{
+				auto& me = static_cast<MouseMovedEvent&>(event);
+				mmx = me.GetX(); mmy = me.GetY();
+			}
+			else
+			{
+				double mx, my;
+				glfwGetCursorPos(static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow()), &mx, &my);
+				mmx = (float)mx; mmy = (float)my;
 			}
 
-			for (auto* win : m_Windows)
+			auto& dock = DockSystem::Get();
+			if (mmx >= dock.GetCenterX() && mmx <= dock.GetCenterX() + dock.GetCenterW() && mmy >= dock.GetCenterY() && mmy <= dock.GetCenterY() + dock.GetCenterH())
 			{
-				if (!win) continue;
-
-				if (isMouse)
-				{
-					const bool inside = win->IsVisible() && wmx >= win->m_RectX && wmx <= win->m_RectX + win->m_RectWidth && wmy >= win->m_RectY && wmy <= win->m_RectY + win->m_RectHeight;
-					if (!inside)
-					{
-						continue;
-					}
-				}
-
-				if (win->OnEvent(event))
-				{
+				if ((m_Editor.tabCount() > 0) ? m_Editor.OnEvent(event) : m_WelcomePage.OnEvent(event))
 					return true;
-				}
 			}
 		}
-
-		{
-			const bool isMouse = (etype == EventType::MouseMoved || etype == EventType::MouseButtonPressed || etype == EventType::MouseButtonReleased || etype == EventType::MouseScrolled);
-
-			if (isMouse && !DockSystem::Get().IsDragging())
-			{
-				float mmx = 0.0f, mmy = 0.0f;
-				if (etype == EventType::MouseButtonPressed)
-				{
-					auto& pe = static_cast<MouseButtonPressedEvent&>(event);
-					mmx = pe.GetMouseX(); mmy = pe.GetMouseY();
-				}
-				else if (etype == EventType::MouseButtonReleased)
-				{
-					auto& re = static_cast<MouseButtonReleasedEvent&>(event);
-					mmx = re.GetMouseX(); mmy = re.GetMouseY();
-				}
-				else if (etype == EventType::MouseMoved)
-				{
-					auto& me = static_cast<MouseMovedEvent&>(event);
-					mmx = me.GetX(); mmy = me.GetY();
-				}
-				else
-				{
-					double mx, my;
-					glfwGetCursorPos(static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow()), &mx, &my);
-					mmx = (float)mx; mmy = (float)my;
-				}
-
-				auto& dock = DockSystem::Get();
-				const float cx = dock.GetCenterX(), cy = dock.GetCenterY();
-				const float cw = dock.GetCenterW(), ch = dock.GetCenterH();
-
-				if (mmx >= cx && mmx <= cx + cw && mmy >= cy && mmy <= cy + ch)
-				{
-					const bool consumed = (m_Editor.tabCount() > 0) ? m_Editor.OnEvent(event) : m_WelcomePage.OnEvent(event);
-					if (consumed)
-					{
-						return true;
-					}
-				}
-			}
-		}
-
-		EventDispatcher dispatcher(event);
-		dispatcher.Dispatch<WindowResizeEvent>([this](WindowResizeEvent& e)
-			{
-				int width = e.GetWidth();
-				int height = e.GetHeight();
-				DockSystem::Get().Initialize(0.0f, 130.0f, (float)width, (float)height - 160.0f);
-				return false;
-			});
 
 		return false;
 	}
@@ -880,13 +1077,366 @@ namespace Frostnux
 		m_BuildThread = std::thread(&uiLayer::BuildThreadFunc, this);
 	}
 
+	//void uiLayer::BuildThreadFunc()
+	//{
+	//	struct FlagGuard
+	//	{
+	//		std::atomic<bool>& f;
+	//		~FlagGuard() { f.store(false); }
+	//	} guard{ m_IsBuilding };
+
+	//	Project* startupProj = m_Solution.GetStartupProject();
+	//	if (!startupProj)
+	//	{
+	//		QueueOutput("[Build] Error: No startup project found.");
+	//		return;
+	//	}
+
+	//	QueueOutput("[Build] Starting build for " + startupProj->name + "...");
+
+	//	const auto buildOrder = m_Solution.GetBuildOrder(startupProj);
+	//	if (buildOrder.empty())
+	//	{
+	//		QueueOutput("[Build] Error: empty build order.");
+	//		return;
+	//	}
+
+	//	struct Artifact
+	//	{
+	//		std::filesystem::path libPath;
+	//		std::filesystem::path includeDir;
+	//	};
+	//	std::unordered_map<std::string, Artifact> artifacts;
+	//	artifacts.reserve(buildOrder.size() * 2);
+
+	//	const BuildToolchain tc = LocateToolchain();
+	//	QueueOutput("[Build] Compiler: " + tc.compiler.generic_string());
+	//	if (!tc.archiver.empty())
+	//		QueueOutput("[Build] Archiver: " + tc.archiver.generic_string());
+
+	//	bool allOk = true;
+
+	//	for (Project* proj : buildOrder)
+	//	{
+	//		proj->ScanSources();
+
+	//		if (proj->sources.empty())
+	//		{
+	//			QueueOutput("[Build] Skipping " + proj->name + ": no source files.");
+	//			continue;
+	//		}
+
+	//		const auto outDir = proj->Directory() / proj->outputDir / proj->activeConfig;
+	//		std::error_code ec;
+	//		std::filesystem::create_directories(outDir, ec);
+	//		if (ec)
+	//		{
+	//			QueueOutput("[Build] Error: cannot create output dir: " + outDir.generic_string());
+	//			allOk = false; break;
+	//		}
+
+	//		std::vector<std::filesystem::path> srcs;
+	//		srcs.reserve(proj->sources.size());
+	//		for (const auto& s : proj->sources)
+	//			srcs.push_back(proj->Directory() / s);
+
+	//		std::string depFlags;
+	//		for (const auto& depName : proj->dependencies)
+	//		{
+	//			auto it = artifacts.find(depName);
+	//			if (it == artifacts.end()) continue;
+	//			depFlags += " -I" + QuotePath(it->second.includeDir);
+	//			depFlags += " " + QuotePath(it->second.libPath);
+	//		}
+
+	//		std::string cfgFlags;
+	//		std::string optFlags = "-O2 -DNDEBUG";
+	//		const ProjectConfig* cfg = proj->ActiveConfig();
+	//		if (cfg)
+	//		{
+	//			optFlags = OptimizationFlags(cfg->optimization);
+	//			for (const auto& inc : cfg->includeDirs)
+	//				cfgFlags += " -I" + QuotePath(proj->Directory() / inc);
+	//			for (const auto& def : cfg->defines)
+	//				cfgFlags += " -D" + def;
+	//			for (const auto& libDir : cfg->libraryDirs)
+	//				cfgFlags += " -L" + QuotePath(proj->Directory() / libDir);
+	//			for (const auto& lib : cfg->libraries)
+	//				cfgFlags += " -l" + lib;
+	//		}
+
+	//		const std::string baseFlags = " -std=" + proj->standard + " " + optFlags + " -Wall" + tc.compilerExtraFlags;
+
+	//		QueueOutput("[Build] Building " + proj->name + " (" + KindToStr(proj->kind) + ", " + proj->activeConfig + ")");
+
+	//		int exitCode = 0;
+
+	//		if (proj->kind == ProjectKind::StaticLib)
+	//		{
+	//			std::vector<std::filesystem::path> objs;
+	//			objs.reserve(srcs.size());
+
+	//			for (const auto& src : srcs)
+	//			{
+	//				const auto obj = outDir / (src.stem().string() + ".o");
+	//				objs.push_back(obj);
+
+	//				const std::string cmd = QuotePath(tc.compiler) + baseFlags + " -c " + QuotePath(src) + " -o " + QuotePath(obj) + depFlags + cfgFlags;
+
+	//				QueueOutput("[Build] " + cmd);
+	//				exitCode = ProcessRunner::RunSync(cmd, proj->Directory().string(), [this](const std::string& line) { QueueOutput(line); });
+	//				if (exitCode != 0) break;
+	//			}
+
+	//			if (exitCode == 0 && !tc.archiver.empty())
+	//			{
+	//				const auto libPath = outDir / (std::string(kStaticLibPrefix) + proj->name + kStaticLibExt);
+
+	//				std::string arCmd = QuotePath(tc.archiver) + " rcs " + QuotePath(libPath);
+	//				for (const auto& o : objs) arCmd += " " + QuotePath(o);
+
+	//				QueueOutput("[Build] " + arCmd);
+	//				exitCode = ProcessRunner::RunSync(arCmd, proj->Directory().string(), [this](const std::string& line) { QueueOutput(line); });
+
+	//				if (exitCode == 0)
+	//					artifacts[proj->name] = { libPath, proj->Directory() };
+	//			}
+	//		}
+	//		else if (proj->kind == ProjectKind::DynamicLib)
+	//		{
+	//			const auto out = outDir / (std::string(kSharedLibPrefix) + proj->name + kSharedLibExt);
+
+	//			std::string cmd = QuotePath(tc.compiler) + baseFlags + " -shared";
+	//			for (const auto& s : srcs) cmd += " " + QuotePath(s);
+	//			cmd += " -o " + QuotePath(out) + depFlags + cfgFlags;
+
+	//			QueueOutput("[Build] " + cmd);
+	//			exitCode = ProcessRunner::RunSync(cmd, proj->Directory().string(), [this](const std::string& line) { QueueOutput(line); });
+
+	//			if (exitCode == 0)
+	//				artifacts[proj->name] = { out, proj->Directory() };
+	//		}
+	//		else // ConsoleApp
+	//		{
+	//			const auto out = outDir / (proj->name + kExeExt);
+
+	//			std::string cmd = QuotePath(tc.compiler) + baseFlags;
+	//			for (const auto& s : srcs) cmd += " " + QuotePath(s);
+	//			cmd += " -o " + QuotePath(out) + depFlags + cfgFlags;
+
+	//			QueueOutput("[Build] " + cmd);
+	//			exitCode = ProcessRunner::RunSync(cmd, proj->Directory().string(), [this](const std::string& line) { QueueOutput(line); });
+
+	//			if (exitCode == 0)
+	//				m_LastBuiltExe = out.string();
+	//		}
+
+	//		if (exitCode != 0)
+	//		{
+	//			QueueOutput("[Build] Failed building " + proj->name + ". Aborting.");
+	//			allOk = false;
+	//			break;
+	//		}
+	//	}
+
+	//	if (allOk)
+	//		QueueOutput("[Build] All projects built successfully!");
+	//}
+	//void uiLayer::BuildThreadFunc()
+	//{
+	//	struct FlagGuard
+	//	{
+	//		std::atomic<bool>& f;
+	//		std::atomic<float>& prog;
+	//		std::atomic<BuildPhase>& phase;
+	//		~FlagGuard()
+	//		{
+	//			f.store(false);
+	//			prog.store(-1.0f);
+	//			phase.store(BuildPhase::Idle);
+	//		}
+	//	} guard{ m_IsBuilding, m_BuildProgress, m_BuildPhase };
+
+	//	Project* startupProj = m_Solution.GetStartupProject();
+	//	if (!startupProj)
+	//	{
+	//		QueueOutput("[Build] Error: No startup project found.");
+	//		return;
+	//	}
+
+	//	QueueOutput("[Build] Starting build for " + startupProj->name + "...");
+	//	m_BuildPhase.store(BuildPhase::Idle);
+
+	//	const auto buildOrder = m_Solution.GetBuildOrder(startupProj);
+	//	if (buildOrder.empty())
+	//	{
+	//		QueueOutput("[Build] Error: empty build order.");
+	//		return;
+	//	}
+
+	//	int totalSteps = 0;
+	//	for (Project* proj : buildOrder)
+	//	{
+	//		proj->ScanSources();
+	//		totalSteps += static_cast<int>(proj->sources.size());
+	//	}
+	//	int currentStep = 0;
+	//	m_BuildProgress.store(0.0f);
+
+	//	if (totalSteps == 0)
+	//	{
+	//		QueueOutput("[Build] Error: no source files found in solution.");
+	//		m_BuildPhase.store(BuildPhase::Failed);
+	//		return;
+	//	}
+
+	//	struct Artifact
+	//	{
+	//		std::filesystem::path libPath;
+	//		std::filesystem::path includeDir;
+	//	};
+	//	std::unordered_map<std::string, Artifact> artifacts;
+	//	artifacts.reserve(buildOrder.size() * 2);
+
+	//	const BuildToolchain tc = LocateToolchain();
+	//	QueueOutput("[Build] Compiler: " + tc.compiler.generic_string());
+	//	if (!tc.archiver.empty())
+	//		QueueOutput("[Build] Archiver: " + tc.archiver.generic_string());
+
+	//	bool allOk = true;
+
+	//	for (Project* proj : buildOrder)
+	//	{
+	//		std::string depFlags;
+	//		for (const auto& depName : proj->dependencies)
+	//		{
+	//			auto it = artifacts.find(depName);
+	//			if (it != artifacts.end())
+	//			{
+	//				depFlags += " -I" + QuotePath(it->second.includeDir);
+	//				depFlags += " " + QuotePath(it->second.libPath);
+	//			}
+	//		}
+
+	//		std::string cfgFlags;
+	//		std::string optFlags = "-O2 -DNDEBUG";
+	//		const ProjectConfig* cfg = proj->ActiveConfig();
+	//		if (cfg)
+	//		{
+	//			optFlags = OptimizationFlags(cfg->optimization);
+	//			for (const auto& inc : cfg->includeDirs)
+	//				cfgFlags += " -I" + QuotePath(proj->Directory() / inc);
+	//			for (const auto& def : cfg->defines)
+	//				cfgFlags += " -D" + def;
+	//			for (const auto& libDir : cfg->libraryDirs)
+	//				cfgFlags += " -L" + QuotePath(proj->Directory() / libDir);
+	//			for (const auto& lib : cfg->libraries)
+	//				cfgFlags += " -l" + lib;
+	//		}
+
+	//		const std::string baseFlags = " -std=" + proj->standard + " " + optFlags + " -Wall" + tc.compilerExtraFlags;
+
+	//		QueueOutput("[Build] Building " + proj->name + " (" + KindToStr(proj->kind) + ", " + proj->activeConfig + ")");
+
+	//		const auto outDir = proj->Directory() / proj->outputDir / proj->activeConfig;
+	//		std::error_code ec;
+	//		std::filesystem::create_directories(outDir, ec);
+
+	//		std::vector<std::filesystem::path> srcs;
+	//		for (const auto& s : proj->sources)
+	//			srcs.push_back(proj->Directory() / s);
+
+	//		int exitCode = 0;
+
+	//		if (proj->kind == ProjectKind::StaticLib)
+	//		{
+	//			std::vector<std::filesystem::path> objs;
+	//			for (const auto& src : srcs)
+	//			{
+	//				const auto obj = outDir / (src.stem().string() + ".o");
+	//				objs.push_back(obj);
+
+	//				const std::string cmd = QuotePath(tc.compiler) + baseFlags + " -c " + QuotePath(src) + " -o " + QuotePath(obj) + depFlags + cfgFlags;
+	//				QueueOutput("[Build] " + cmd);
+
+	//				exitCode = ProcessRunner::RunSync(cmd, proj->Directory().string(), [this](const std::string& line) { QueueOutput(line); });
+
+	//				if (exitCode == 0)
+	//				{
+	//					currentStep++;
+	//					m_BuildProgress.store(static_cast<float>(currentStep) / static_cast<float>(totalSteps));
+	//				}
+	//				else
+	//				{
+	//					break;
+	//				}
+	//			}
+
+	//			if (exitCode == 0 && !tc.archiver.empty())
+	//			{
+	//				const auto libPath = outDir / (std::string(kStaticLibPrefix) + proj->name + kStaticLibExt);
+	//				std::string arCmd = QuotePath(tc.archiver) + " rcs " + QuotePath(libPath);
+	//				for (const auto& o : objs) arCmd += " " + QuotePath(o);
+
+	//				QueueOutput("[Build] " + arCmd);
+	//				exitCode = ProcessRunner::RunSync(arCmd, proj->Directory().string(), [this](const std::string& line) { QueueOutput(line); });
+
+	//				if (exitCode == 0)
+	//					artifacts[proj->name] = { libPath, proj->Directory() };
+	//			}
+	//		}
+	//		else
+	//		{
+	//			bool isDll = (proj->kind == ProjectKind::DynamicLib);
+	//			const auto out = outDir / (isDll ? (std::string(kSharedLibPrefix) + proj->name + kSharedLibExt) : (proj->name + kExeExt));
+
+	//			std::string cmd = QuotePath(tc.compiler) + baseFlags + (isDll ? " -shared " : " ");
+	//			for (const auto& s : srcs) cmd += " " + QuotePath(s);
+	//			cmd += " -o " + QuotePath(out) + depFlags + cfgFlags;
+
+	//			QueueOutput("[Build] " + cmd);
+	//			exitCode = ProcessRunner::RunSync(cmd, proj->Directory().string(), [this](const std::string& line) { QueueOutput(line); });
+
+	//			if (exitCode == 0)
+	//			{
+	//				currentStep += static_cast<int>(srcs.size());
+	//				m_BuildProgress.store(static_cast<float>(currentStep) / static_cast<float>(totalSteps));
+
+	//				if (isDll)
+	//					artifacts[proj->name] = { out, proj->Directory() };
+	//				else
+	//					m_LastBuiltExe = out.string();
+	//			}
+	//		}
+
+	//		if (exitCode != 0)
+	//		{
+	//			QueueOutput("[Build] Failed building " + proj->name + ". Aborting.");
+	//			allOk = false;
+	//			break;
+	//		}
+	//	}
+
+	//	if (allOk)
+	//	{
+	//		m_BuildProgress.store(1.0f);
+	//		m_BuildPhase.store(BuildPhase::Success);
+	//		QueueOutput("[Build] All projects built successfully!");
+	//	}
+	//	else
+	//	{
+	//		m_BuildPhase.store(BuildPhase::Failed);
+	//	}
+	//}
 	void uiLayer::BuildThreadFunc()
 	{
 		struct FlagGuard
 		{
 			std::atomic<bool>& f;
-			~FlagGuard() { f.store(false); }
-		} guard{ m_IsBuilding };
+			std::atomic<float>& prog;
+			std::atomic<BuildPhase>& phase;
+			~FlagGuard() { f.store(false); prog.store(-1.0f); phase.store(BuildPhase::Idle); }
+		} guard{ m_IsBuilding, m_BuildProgress, m_BuildPhase };
 
 		Project* startupProj = m_Solution.GetStartupProject();
 		if (!startupProj)
@@ -895,7 +1445,8 @@ namespace Frostnux
 			return;
 		}
 
-		QueueOutput("[Build] Starting build for " + startupProj->name + "...");
+		QueueOutput("[Build] Starting incremental build...");
+		m_BuildPhase.store(BuildPhase::Idle);
 
 		const auto buildOrder = m_Solution.GetBuildOrder(startupProj);
 		if (buildOrder.empty())
@@ -903,6 +1454,15 @@ namespace Frostnux
 			QueueOutput("[Build] Error: empty build order.");
 			return;
 		}
+
+		int totalSteps = 0;
+		for (Project* proj : buildOrder)
+		{
+			proj->ScanSources();
+			totalSteps += static_cast<int>(proj->sources.size());
+		}
+		int currentStep = 0;
+		m_BuildProgress.store(0.0f);
 
 		struct Artifact
 		{
@@ -913,43 +1473,19 @@ namespace Frostnux
 		artifacts.reserve(buildOrder.size() * 2);
 
 		const BuildToolchain tc = LocateToolchain();
-		QueueOutput("[Build] Compiler: " + tc.compiler.generic_string());
-		if (!tc.archiver.empty())
-			QueueOutput("[Build] Archiver: " + tc.archiver.generic_string());
-
 		bool allOk = true;
 
 		for (Project* proj : buildOrder)
 		{
-			proj->ScanSources();
-
-			if (proj->sources.empty())
-			{
-				QueueOutput("[Build] Skipping " + proj->name + ": no source files.");
-				continue;
-			}
-
-			const auto outDir = proj->Directory() / proj->outputDir / proj->activeConfig;
-			std::error_code ec;
-			std::filesystem::create_directories(outDir, ec);
-			if (ec)
-			{
-				QueueOutput("[Build] Error: cannot create output dir: " + outDir.generic_string());
-				allOk = false; break;
-			}
-
-			std::vector<std::filesystem::path> srcs;
-			srcs.reserve(proj->sources.size());
-			for (const auto& s : proj->sources)
-				srcs.push_back(proj->Directory() / s);
-
 			std::string depFlags;
 			for (const auto& depName : proj->dependencies)
 			{
 				auto it = artifacts.find(depName);
-				if (it == artifacts.end()) continue;
-				depFlags += " -I" + QuotePath(it->second.includeDir);
-				depFlags += " " + QuotePath(it->second.libPath);
+				if (it != artifacts.end())
+				{
+					depFlags += " -I" + QuotePath(it->second.includeDir);
+					depFlags += " " + QuotePath(it->second.libPath);
+				}
 			}
 
 			std::string cfgFlags;
@@ -958,92 +1494,125 @@ namespace Frostnux
 			if (cfg)
 			{
 				optFlags = OptimizationFlags(cfg->optimization);
-				for (const auto& inc : cfg->includeDirs)
-					cfgFlags += " -I" + QuotePath(proj->Directory() / inc);
-				for (const auto& def : cfg->defines)
-					cfgFlags += " -D" + def;
-				for (const auto& libDir : cfg->libraryDirs)
-					cfgFlags += " -L" + QuotePath(proj->Directory() / libDir);
-				for (const auto& lib : cfg->libraries)
-					cfgFlags += " -l" + lib;
+				for (const auto& inc : cfg->includeDirs) cfgFlags += " -I" + QuotePath(proj->Directory() / inc);
+				for (const auto& def : cfg->defines) cfgFlags += " -D" + def;
+				for (const auto& libDir : cfg->libraryDirs) cfgFlags += " -L" + QuotePath(proj->Directory() / libDir);
+				for (const auto& lib : cfg->libraries) cfgFlags += " -l" + lib;
 			}
 
 			const std::string baseFlags = " -std=" + proj->standard + " " + optFlags + " -Wall" + tc.compilerExtraFlags;
 
-			QueueOutput("[Build] Building " + proj->name + " (" + KindToStr(proj->kind) + ", " + proj->activeConfig + ")");
+			const auto outDir = proj->Directory() / proj->outputDir / proj->activeConfig;
+			const auto objDir = outDir / "obj";
+			std::error_code ec;
+			std::filesystem::create_directories(objDir, ec);
+
+			uint64_t latestHeaderTime = GetLatestHeaderTimestamp(proj);
+			bool needFullRebuild = false;
+
+			std::vector<std::filesystem::path> objs;
+			objs.reserve(proj->sources.size());
+
+			QueueOutput("[Build] Checking " + proj->name + "...");
+
+			int projectCompiledCount = 0;
+
+			for (const auto& srcRel : proj->sources)
+			{
+				auto src = proj->Directory() / srcRel;
+				auto obj = objDir / (src.stem().string() + ".o");
+				objs.push_back(obj);
+
+				uint64_t srcTime = GetFileTimestamp(src);
+				uint64_t objTime = GetFileTimestamp(obj);
+
+				bool needsCompile = (objTime == 0) || (srcTime > objTime) || (latestHeaderTime > objTime);
+
+				if (needsCompile)
+				{
+					projectCompiledCount++;
+
+					if (latestHeaderTime > objTime && srcTime <= objTime && !needFullRebuild)
+					{
+						QueueOutput("  [Header changed] Rebuilding all sources in " + proj->name);
+						needFullRebuild = true;
+					}
+
+					QueueOutput("  Compiling " + src.filename().string() + "...");
+					const std::string cmd = QuotePath(tc.compiler) + baseFlags + " -c " + QuotePath(src) + " -o " + QuotePath(obj) + depFlags + cfgFlags;
+
+					int exitCode = ProcessRunner::RunSync(cmd, proj->Directory().string(), [this](const std::string& line) { QueueOutput(line); });
+					if (exitCode != 0)
+					{
+						QueueOutput("[Build] Failed compiling " + src.filename().string());
+						allOk = false;
+						break;
+					}
+				}
+
+				currentStep++;
+				m_BuildProgress.store(static_cast<float>(currentStep) / static_cast<float>(totalSteps));
+			}
+
+			if (!allOk) break;
+
+			if (projectCompiledCount == 0)
+			{
+				QueueOutput("  " + proj->name + " is up-to-date.");
+			}
 
 			int exitCode = 0;
 
 			if (proj->kind == ProjectKind::StaticLib)
 			{
-				std::vector<std::filesystem::path> objs;
-				objs.reserve(srcs.size());
-
-				for (const auto& src : srcs)
+				const auto libPath = outDir / (std::string(kStaticLibPrefix) + proj->name + kStaticLibExt);
+				if (projectCompiledCount > 0 || !std::filesystem::exists(libPath))
 				{
-					const auto obj = outDir / (src.stem().string() + ".o");
-					objs.push_back(obj);
-
-					const std::string cmd = QuotePath(tc.compiler) + baseFlags + " -c " + QuotePath(src) + " -o " + QuotePath(obj) + depFlags + cfgFlags;
-
-					QueueOutput("[Build] " + cmd);
-					exitCode = ProcessRunner::RunSync(cmd, proj->Directory().string(), [this](const std::string& line) { QueueOutput(line); });
-					if (exitCode != 0) break;
-				}
-
-				if (exitCode == 0 && !tc.archiver.empty())
-				{
-					const auto libPath = outDir / (std::string(kStaticLibPrefix) + proj->name + kStaticLibExt);
-
+					QueueOutput("[Build] Archiving " + proj->name + "...");
 					std::string arCmd = QuotePath(tc.archiver) + " rcs " + QuotePath(libPath);
 					for (const auto& o : objs) arCmd += " " + QuotePath(o);
-
-					QueueOutput("[Build] " + arCmd);
 					exitCode = ProcessRunner::RunSync(arCmd, proj->Directory().string(), [this](const std::string& line) { QueueOutput(line); });
+					if (exitCode != 0) allOk = false;
+				}
+				artifacts[proj->name] = { libPath, proj->Directory() };
+			}
+			else
+			{
+				bool isDll = (proj->kind == ProjectKind::DynamicLib);
+				const auto out = outDir / (isDll ? (std::string(kSharedLibPrefix) + proj->name + kSharedLibExt) : (proj->name + kExeExt));
 
-					if (exitCode == 0)
-						artifacts[proj->name] = { libPath, proj->Directory() };
+				if (projectCompiledCount > 0 || !std::filesystem::exists(out))
+				{
+					QueueOutput("[Build] Linking " + proj->name + "...");
+					std::string cmd = QuotePath(tc.compiler) + baseFlags + (isDll ? " -shared " : " ");
+					for (const auto& o : objs) cmd += " " + QuotePath(o);
+					cmd += " -o " + QuotePath(out) + depFlags + cfgFlags;
+
+					exitCode = ProcessRunner::RunSync(cmd, proj->Directory().string(), [this](const std::string& line) { QueueOutput(line); });
+					if (exitCode != 0) allOk = false;
+
+					if (allOk)
+					{
+						if (isDll) artifacts[proj->name] = { out, proj->Directory() };
+						else m_LastBuiltExe = out.string();
+					}
 				}
 			}
-			else if (proj->kind == ProjectKind::DynamicLib)
-			{
-				const auto out = outDir / (std::string(kSharedLibPrefix) + proj->name + kSharedLibExt);
 
-				std::string cmd = QuotePath(tc.compiler) + baseFlags + " -shared";
-				for (const auto& s : srcs) cmd += " " + QuotePath(s);
-				cmd += " -o " + QuotePath(out) + depFlags + cfgFlags;
-
-				QueueOutput("[Build] " + cmd);
-				exitCode = ProcessRunner::RunSync(cmd, proj->Directory().string(), [this](const std::string& line) { QueueOutput(line); });
-
-				if (exitCode == 0)
-					artifacts[proj->name] = { out, proj->Directory() };
-			}
-			else // ConsoleApp
-			{
-				const auto out = outDir / (proj->name + kExeExt);
-
-				std::string cmd = QuotePath(tc.compiler) + baseFlags;
-				for (const auto& s : srcs) cmd += " " + QuotePath(s);
-				cmd += " -o " + QuotePath(out) + depFlags + cfgFlags;
-
-				QueueOutput("[Build] " + cmd);
-				exitCode = ProcessRunner::RunSync(cmd, proj->Directory().string(), [this](const std::string& line) { QueueOutput(line); });
-
-				if (exitCode == 0)
-					m_LastBuiltExe = out.string();
-			}
-
-			if (exitCode != 0)
-			{
-				QueueOutput("[Build] Failed building " + proj->name + ". Aborting.");
-				allOk = false;
-				break;
-			}
+			if (!allOk) break;
 		}
 
 		if (allOk)
-			QueueOutput("[Build] All projects built successfully!");
+		{
+			m_BuildProgress.store(1.0f);
+			m_BuildPhase.store(BuildPhase::Success);
+			QueueOutput("[Build] Build completed successfully.");
+		}
+		else
+		{
+			m_BuildPhase.store(BuildPhase::Failed);
+			QueueOutput("[Build] Build failed.");
+		}
 	}
 
 	void uiLayer::RunLastBuild()
@@ -1159,6 +1728,88 @@ namespace Frostnux
 		m_ProjectIndex.Scan();
 		m_Editor.SetProjectIndex(&m_ProjectIndex);
 		FX_CORE_INFO("ProjectIndex: indexed {} files", m_ProjectIndex.FileCount());
+	}
+
+	void uiLayer::FlushDebugQueue()
+	{
+		std::lock_guard<std::mutex> g(m_DebugEventMutex);
+		while (!m_DebugEventQueue.empty())
+		{
+			auto ev = m_DebugEventQueue.front();
+			m_DebugEventQueue.pop();
+
+			switch (ev.type)
+			{
+			case DebugEvent::Type::Stopped:
+				if (!ev.frame.fullname.empty())
+				{
+					if (m_Editor.openFile(ev.frame.fullname))
+					{
+						m_Editor.SetExecutionLine(ev.frame.fullname, ev.frame.line);
+						m_Editor.switchTabTo(m_Editor.tabCount() - 1);
+					}
+				}
+				break;
+
+			case DebugEvent::Type::Running:
+				m_Editor.ClearExecutionLine();
+				break;
+
+			case DebugEvent::Type::Exited:
+				m_Editor.ClearExecutionLine();
+				break;
+
+			case DebugEvent::Type::Error:
+			{
+				std::string msg = ev.message.empty() ? "(unknown)" : ev.message;
+				uiMessageBox::Get().Open("GDB Error", msg, []() {});
+				break;
+			}
+			}
+		}
+	}
+
+	void uiLayer::SyncBreakpointsToGdb()
+	{
+		if (!m_Debugger) return;
+
+		std::unordered_set<std::string> wanted;
+		for (int i = 0; i < m_Editor.tabCount(); ++i)
+		{
+			Tab* t = m_Editor.GetTab(i);
+			if (!t || t->path.empty()) continue;
+
+			if (auto* s = m_Editor.GetBreakpoints(t->path))
+			{
+				for (int line : *s)
+				{
+					wanted.insert(t->path + ":" + std::to_string(line));
+				}
+			}
+		}
+
+		m_Debugger->SyncBreakpoints(wanted);
+	}
+
+	void uiLayer::StartOrContinueDebug()
+	{
+		if (!m_Debugger) return;
+
+		if (m_Debugger->State() == DebugState::NotRunning)
+		{
+			if (m_LastBuiltExe.empty() || !std::filesystem::exists(m_LastBuiltExe))
+			{
+				if (m_OutputPanel) m_OutputPanel->AppendLine("[Debug] Please build first (F7).");
+				return;
+			}
+			if (!m_Debugger->Launch(m_LastBuiltExe, ""))
+			{
+				if (m_OutputPanel) m_OutputPanel->AppendLine("[Debug] Failed to launch GDB.");
+				return;
+			}
+			SyncBreakpointsToGdb();
+		}
+		m_Debugger->Continue();
 	}
 
 }

@@ -102,10 +102,10 @@ namespace Frostnux {
 	class TextBuffer
 	{
 	public:
-		TextBuffer() { lines_.emplace_back(); }
+		TextBuffer() { m_lines.emplace_back(); }
 
-		[[nodiscard]] int					lineCount() const noexcept { return (int)lines_.size(); }
-		[[nodiscard]] std::u32string_view	line(int i) const noexcept { return lines_[i]; }
+		[[nodiscard]] int					lineCount() const noexcept { return (int)m_lines.size(); }
+		[[nodiscard]] std::u32string_view	line(int i) const noexcept { return m_lines[i]; }
 
 		[[nodiscard]] char32_t		 at(Position p) const;
 		[[nodiscard]] Position		 clamp(Position p) const;
@@ -120,7 +120,7 @@ namespace Frostnux {
 		bool	 deleteAt(Position p);
 
 	private:
-		std::vector<Line> lines_;
+		std::vector<Line> m_lines;
 	};
 
 }

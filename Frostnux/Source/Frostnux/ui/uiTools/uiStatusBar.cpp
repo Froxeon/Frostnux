@@ -72,7 +72,7 @@ namespace Frostnux
 			const float segY = y + t * m_Height;
 			const float segH = m_Height / kSteps + 1.0f;
 			const float dim = 1.0f - t * 0.15f;
-			Renderer2D::DrawQuad(0.0f, segY, width, segH, std::min((r + 0.01f) * dim, 1.0f), std::min((g + 0.01f) * dim, 1.0f), std::min((b + 0.03f) * dim, 1.0f), 1.0f);
+			Renderer2D::DrawRoundedQuad(0.0f, segY, width, segH, 12.0f, std::min((r + 0.01f) * dim, 1.0f), std::min((g + 0.01f) * dim, 1.0f), std::min((b + 0.03f) * dim, 1.0f), 1.0f);
 		}
 
 		float textY = y + (m_Height - TextRenderer::Get().GetTextHeight()) / 2;
@@ -108,32 +108,41 @@ namespace Frostnux
 		if (m_Progress < 0.0f)
 			return;
 
-		Application &app = Application::Get();
-		int width = (int)app.GetWindow().GetWidth();
-		int height = (int)app.GetWindow().GetHeight();
-		float y = height - m_Height;
+		Application& app = Application::Get();
+		float width = (float)app.GetWindow().GetWidth();
+		float height = (float)app.GetWindow().GetHeight();
 
-		float rightTextWidth = 0;
-		float rightX = width - rightTextWidth - 20.0f;
-		float leftX = rightX - 150.f;
-		float barWidth = rightX - leftX;
-		if ((barWidth < 0.0f) || (leftX < (TextRenderer::Get().GetTextWidth(m_StatusText) + 5.0f)))
-			return;
+		float barW = 200.0f;
+		float barH = 18.0f;
+		float barX = width - 150.0f - barW;
+		float barY = height - 10.0f - barH;
 
-		float barHeight = 15.0f;
-		float barY = y + (m_Height - barHeight) / 2;
+		Renderer2D::DrawRoundedQuad(barX, barY, barW, barH, 12.0f, 0.12f, 0.12f, 0.15f, 1.0f);
 
-		if (ThemeManager::IsDarkTheme())
+		float fillW = barW * m_Progress;
+		if (fillW > 0.0f)
 		{
-			Renderer2D::DrawQuad(leftX, barY, barWidth, barHeight, 0.3f, 0.3f, 0.35f, 0.7f);
-		}
-		else
-		{
-			Renderer2D::DrawQuad(leftX, barY, barWidth, barHeight, 0.7f, 0.7f, 0.75f, 0.7f);
+			Color fillColor = { 0.0f, 0.8f, 1.0f, 1.0f };
+			Renderer2D::DrawRoundedQuad(barX, barY, fillW, barH, 12.0f, fillColor.r, fillColor.g, fillColor.b, fillColor.a);
+
+			Color glowColor = { 0.0f, 0.8f, 1.0f, 0.5f };
+			Renderer2D::DrawRoundedQuad(barX + fillW - 4.0f, barY - 2.0f, 4.0f, barH + 4.0f, 12.0f, glowColor.r, glowColor.g, glowColor.b, glowColor.a);
 		}
 
-		float fillWidth = barWidth * m_Progress;
-		Renderer2D::DrawQuad(leftX, barY, fillWidth, barHeight, 0.2f, 0.5f, 0.95f, 1.0f);
+		Color borderColor = { 0.3f, 0.3f, 0.35f, 1.0f };
+		Renderer2D::DrawLine(barX, barY, barX + barW, barY, 1.0f, borderColor.r, borderColor.g, borderColor.b, borderColor.a);
+		Renderer2D::DrawLine(barX, barY + barH, barX + barW, barY + barH, 1.0f, borderColor.r, borderColor.g, borderColor.b, borderColor.a);
+		Renderer2D::DrawLine(barX, barY, barX, barY + barH, 1.0f, borderColor.r, borderColor.g, borderColor.b, borderColor.a);
+		Renderer2D::DrawLine(barX + barW, barY, barX + barW, barY + barH, 1.0f, borderColor.r, borderColor.g, borderColor.b, borderColor.a);
+
+		char buf[32];
+		snprintf(buf, sizeof(buf), "%d%%", (int)(m_Progress * 100.0f));
+
+		float textW = TextRenderer::Get().GetTextWidth(buf);
+		float textX = barX + (barW - textW) * 0.5f;
+		float textY = barY + (barH - TextRenderer::Get().GetTextHeight()) * 0.5f;
+
+		TextRenderer::Get().DrawTextUTF8(buf, textX, textY, 1.0f, 1.0f, 1.0f, 1.0f);
 	}
 
 }

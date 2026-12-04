@@ -18,6 +18,7 @@ namespace Frostnux {
 	float SolutionExplorer::m_ScrollY = 0.0f;
 
 	namespace {
+
 		bool ShouldIgnoreFolder(const std::string& name)
 		{
 			if (name.empty() || name[0] == '.') return true;
@@ -31,6 +32,7 @@ namespace Frostnux {
 				if (name == s) return true;
 			return false;
 		}
+
 	}
 
 	SolutionExplorer::SolutionExplorer(const std::string& name, Solution* solution, PropertiesWindow* properties)
@@ -67,14 +69,6 @@ namespace Frostnux {
 
 		m_SupportedLanguages = {
 			{ "cpp",		"C++ Project",		"Resources/Images/CppProject.png" }
-			/*
-			{ "cs",			"C# Project",		"Resources/Images/CSProject.png" },
-			{ "py",			"PythonProject",		"Resources/Images/PythonProject.png" },
-			{ "java",		"Java Project",		"Resources/Images/JavaProject.png" },
-			{ "go",			"Go Project",		"Resources/Images/GoProject.png" },
-			{ "rust",		"Rust Project",		"Resources/Images/RustProject.png" },
-			{ "kotlin",		"Kotlin Project",	"Resources/Images/KotlinProject.png" }
-			*/
 		};
 
 		for (const auto& lang : m_SupportedLanguages)
@@ -129,9 +123,6 @@ namespace Frostnux {
 		m_Root.kind = NodeKind::SolutionRoot;
 		m_Root.expanded = true;
 
-		// ==========================================
-		// Folder Mode
-		// ==========================================
 		if (!m_RootFolder.empty())
 		{
 			m_Root.name = m_RootFolder.filename().string();
@@ -168,9 +159,6 @@ namespace Frostnux {
 				}
 			}
 		}
-		// ==========================================
-		// Solution Mode
-		// ==========================================
 		else if (m_Solution)
 		{
 			m_Root.name = m_Solution->name.empty() ? "Solution" : m_Solution->name;
@@ -358,29 +346,32 @@ namespace Frostnux {
 	{
 		if (!IsVisible()) return false;
 
-		EventDispatcher dispatcher(event);
+		if (uiWindow::OnEvent(event)) return true;
 
-		if (dispatcher.Dispatch<KeyPressedEvent>([this](KeyPressedEvent& e)
+		EventDispatcher dispatcher(event);
+		const float titleH = 35.0f * DockSystem::Get().GetDpiScale();
+
+		bool handled = false;
+
+		dispatcher.Dispatch<KeyPressedEvent>([this, &handled](KeyPressedEvent& e)
 			{
-				if (e.GetKeyCode() == FX_KEY_DELETE)
+				if (e.GetKeyCode() == FX_KEY_DELETE && m_SelectNode)
 				{
-					if (m_SelectNode)
-					{
-						DeleteSelectedNode();
-						return true;
-					}
+					DeleteSelectedNode();
+					handled = true;
+					return true;
 				}
 				return false;
-			}))
-			return true;
+			});
+		if (handled) return true;
 
-		if (dispatcher.Dispatch<MouseScrolledEvent>([this](MouseScrolledEvent& e)
+		dispatcher.Dispatch<MouseScrolledEvent>([this, titleH, &handled](MouseScrolledEvent& e)
 			{
 				float mx = e.GetMouseX(), my = e.GetMouseY();
 				float contentX = GetX();
-				float contentY = GetY() + 40;
+				float contentY = GetY() + titleH;
 				float contentW = GetWidth();
-				float contentH = GetHeight() - 40;
+				float contentH = GetHeight() - titleH;
 
 				if (!(mx >= contentX && mx <= contentX + contentW &&
 					my >= contentY && my <= contentY + contentH))
@@ -392,19 +383,20 @@ namespace Frostnux {
 				m_ScrollY -= e.GetYOffset() * 50.0f;
 				if (m_ScrollY < 0) m_ScrollY = 0;
 				if (m_ScrollY > maxScroll) m_ScrollY = maxScroll;
+				handled = true;
 				return true;
-			}))
-			return true;
+			});
+		if (handled) return true;
 
-		if (dispatcher.Dispatch<MouseButtonPressedEvent>([this](MouseButtonPressedEvent& e)
+		dispatcher.Dispatch<MouseButtonPressedEvent>([this, titleH, &handled](MouseButtonPressedEvent& e)
 			{
 				if (e.GetMouseButton() == GLFW_MOUSE_BUTTON_RIGHT)
 				{
 					float mx = e.GetMouseX(), my = e.GetMouseY();
 					float contentX = GetX();
-					float contentY = GetY() + 40;
+					float contentY = GetY() + titleH;
 					float contentW = GetWidth();
-					float contentH = GetHeight() - 40;
+					float contentH = GetHeight() - titleH;
 
 					if (mx < contentX || mx > contentX + contentW || my < contentY || my > contentY + contentH)
 						return false;
@@ -586,6 +578,17 @@ namespace Frostnux {
 									menuItems.push_back(removeDepItem);
 								}
 							}
+
+							PopupMenu::Item propItem;
+							propItem.label = j.value("Properties", "Properties");
+							propItem.onClick = [this, projIdx]()
+								{
+									if (m_Solution && projIdx >= 0)
+									{
+										uiLayer::Get().ShowProjectSettings(m_Solution->projects[projIdx].get());
+									}
+								};
+							menuItems.push_back(propItem);
 						}
 						else
 						{
@@ -654,6 +657,7 @@ namespace Frostnux {
 					{
 						PopupMenu::Get().Open(mx, my, std::move(menuItems));
 					}
+					handled = true;
 					return true;
 				}
 
@@ -661,9 +665,9 @@ namespace Frostnux {
 
 				float mx = e.GetMouseX(), my = e.GetMouseY();
 				float contentX = GetX();
-				float contentY = GetY() + 40;
+				float contentY = GetY() + titleH;
 				float contentW = GetWidth();
-				float contentH = GetHeight() - 40;
+				float contentH = GetHeight() - titleH;
 
 				if (mx < contentX || mx > contentX + contentW || my < contentY || my > contentY + contentH)
 					return false;
@@ -703,12 +707,14 @@ namespace Frostnux {
 						ToggleNode(clickedNode);
 						m_LastClickedNode = nullptr;
 						m_LastClickTime = 0.0f;
+						handled = true;
 						return true;
 					}
 
 					m_LastClickedNode = clickedNode;
 					m_LastClickTime = currentTime;
 					m_SelectNode = clickedNode;
+					handled = true;
 					return true;
 				}
 				else
@@ -721,26 +727,27 @@ namespace Frostnux {
 							m_FileOpenCallback(clickedNode->fullPath);
 						m_LastClickedNode = nullptr;
 						m_LastClickTime = 0.0f;
+						handled = true;
 						return true;
 					}
 
 					m_LastClickedNode = clickedNode;
 					m_LastClickTime = currentTime;
 					m_SelectNode = clickedNode;
-					FX_CORE_INFO("CLICK file node=[{}] fullPath=[{}] exists={}", clickedNode->name, clickedNode->fullPath, std::filesystem::exists(clickedNode->fullPath));
 					if (m_Properties && !clickedNode->fullPath.empty())
 						m_Properties->SetFileProperties(clickedNode->fullPath);
+					handled = true;
 					return true;
 				}
-			}))
-			return true;
+			});
+		if (handled) return true;
 
-		if (dispatcher.Dispatch<MouseMovedEvent>([this](MouseMovedEvent& e)
+		dispatcher.Dispatch<MouseMovedEvent>([this, titleH](MouseMovedEvent& e)
 			{
 				if (m_IsDraggingScrollbar)
 				{
-					float contentY = GetY() + 40;
-					float contentH = GetHeight() - 40;
+					float contentY = GetY() + titleH;
+					float contentH = GetHeight() - titleH;
 					float maxScroll = std::max(0.0f, m_TotalHeight - contentH);
 					float deltaY = e.GetY() - m_DragStartY;
 					float ratio = deltaY / contentH;
@@ -752,9 +759,9 @@ namespace Frostnux {
 
 				float mx = e.GetX(), my = e.GetY();
 				float contentX = GetX();
-				float contentY = GetY() + 40;
+				float contentY = GetY() + titleH;
 				float contentW = GetWidth();
-				float contentH = GetHeight() - 40;
+				float contentH = GetHeight() - titleH;
 
 				if (mx < contentX || mx > contentX + contentW || my < contentY || my > contentY + contentH)
 				{
@@ -776,18 +783,19 @@ namespace Frostnux {
 					}
 				}
 				return false;
-			}))
-			return true;
+			});
 
-		if (dispatcher.Dispatch<MouseButtonReleasedEvent>([this](MouseButtonReleasedEvent& e)
+		dispatcher.Dispatch<MouseButtonReleasedEvent>([this, &handled](MouseButtonReleasedEvent& e)
 			{
-				if (e.GetMouseButton() == GLFW_MOUSE_BUTTON_LEFT)
+				if (e.GetMouseButton() == GLFW_MOUSE_BUTTON_LEFT && m_IsDraggingScrollbar)
+				{
 					m_IsDraggingScrollbar = false;
+					handled = true;
+					return true;
+				}
 				return false;
-			}))
-			return true;
-
-		if (uiWindow::OnEvent(event)) return true;
+			});
+		if (handled) return true;
 
 		return false;
 	}
@@ -796,16 +804,13 @@ namespace Frostnux {
 	{
 		uiWindow::DrawContent();
 
+		const float s = DockSystem::Get().GetDpiScale();
+		const float titleH = 35.0f * s;
+
 		float contentX = GetX() + 10;
-		float contentY = GetY() + 40;
+		float contentY = GetY() + titleH;
 		float contentW = GetWidth() - 10;
-		float contentH = GetHeight() - 40;
-
-		Application& app = Application::Get();
-		int winHeight = app.GetWindow().GetHeight();
-
-		glEnable(GL_SCISSOR_TEST);
-		glScissor((int)contentX, winHeight - (int)(contentY + contentH), (int)contentW, (int)contentH);
+		float contentH = GetHeight() - titleH;
 
 		m_TotalHeight = 0.0f;
 		CalcTreeHeight(m_Root, m_TotalHeight);
@@ -821,10 +826,8 @@ namespace Frostnux {
 		{
 			float thumbH = contentH * (contentH / m_TotalHeight);
 			float thumbY = contentY + (m_ScrollY / (m_TotalHeight - contentH)) * (contentH - thumbH);
-			Renderer2D::DrawQuad(contentX + contentW - 8, thumbY, 6.0f, thumbH, 0.5f, 0.5f, 0.5f, 0.8f);
+			Renderer2D::DrawRoundedQuad(contentX + contentW - 8, thumbY, 6.0f, thumbH, 12.0f, 0.5f, 0.5f, 0.5f, 0.8f);
 		}
-
-		glDisable(GL_SCISSOR_TEST);
 	}
 
 	void SolutionExplorer::CalcTreeHeight(const Node& node, float& total) const
@@ -841,7 +844,10 @@ namespace Frostnux {
 		float iconSize = 16.0f;
 		float textX = x + indent + iconSize + 4;
 
-		if (y + m_LineHeight < GetY() + 30 || y > GetY() + GetHeight())
+		const float s = DockSystem::Get().GetDpiScale();
+		const float titleH = 35.0f * s;
+
+		if (y + m_LineHeight < GetY() + titleH || y > GetY() + GetHeight())
 		{
 			y += m_LineHeight;
 			if (IsFolderLike(node) && node.expanded)
@@ -853,14 +859,14 @@ namespace Frostnux {
 		if (&node == m_HoveredNode)
 		{
 			if (ThemeManager::IsDarkTheme())
-				Renderer2D::DrawQuad(x, y, width, m_LineHeight, 0.2f, 0.2f, 0.2f, 0.5f);
+				Renderer2D::DrawRoundedQuad(x, y, width, m_LineHeight, 12.0f, 0.2f, 0.2f, 0.2f, 0.5f);
 			else
-				Renderer2D::DrawQuad(x, y, width, m_LineHeight, 0.8f, 0.8f, 0.8f, 0.5f);
+				Renderer2D::DrawRoundedQuad(x, y, width, m_LineHeight, 12.0f, 0.8f, 0.8f, 0.8f, 0.5f);
 		}
 
 		if (&node == m_SelectNode)
 		{
-			Renderer2D::DrawQuad(x, y, width, m_LineHeight, 0.5f, 0.5f, 0.5f, 0.5f);
+			Renderer2D::DrawRoundedQuad(x, y, width, m_LineHeight, 12.0f, 0.5f, 0.5f, 0.5f, 0.5f);
 
 			float r = 0.7f, g = 0.7f, b = 0.7f, a = 1.0f;
 			float thickness = 1.0f;
@@ -1008,14 +1014,12 @@ namespace Frostnux {
 		if (m_File_Icon)
 		{
 			m_File_Icon->Unload();
-			m_File_Icon->LoadFromFile(ThemeManager::IsDarkTheme() ? "Resources/Images/File_White.png"
-				: "Resources/Images/File_Black.png");
+			m_File_Icon->LoadFromFile(ThemeManager::IsDarkTheme() ? "Resources/Images/File_White.png" : "Resources/Images/File_Black.png");
 		}
 		if (m_Header_File_Icon)
 		{
 			m_Header_File_Icon->Unload();
-			m_Header_File_Icon->LoadFromFile(ThemeManager::IsDarkTheme() ? "Resources/Images/Header_File_White.png"
-				: "Resources/Images/Header_File_Black.png");
+			m_Header_File_Icon->LoadFromFile(ThemeManager::IsDarkTheme() ? "Resources/Images/Header_File_White.png" : "Resources/Images/Header_File_Black.png");
 		}
 	}
 
@@ -1027,9 +1031,7 @@ namespace Frostnux {
 		std::string path = m_SelectNode->fullPath;
 		bool isFolder = (m_SelectNode->kind == NodeKind::Folder);
 
-		uiMessageBox::Get().Open(
-			isFolder ? "Delete Folder" : "Delete File",
-			isFolder ? "Are you sure you want to delete this folder and all its contents?" : "Are you sure you want to delete this file?",
+		uiMessageBox::Get().Open(isFolder ? "Delete Folder" : "Delete File", isFolder ? "Are you sure you want to delete this folder and all its contents?" : "Are you sure you want to delete this file?",
 			[this, path, isFolder]()
 			{
 				std::error_code ec;

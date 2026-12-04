@@ -30,7 +30,7 @@ namespace Frostnux
 
 		void drawRect(float x, float y, float w, float h, Color c) override
 		{
-			Renderer2D::DrawQuad(x, y, w, h, c.r, c.g, c.b, c.a);
+			Renderer2D::DrawRoundedQuad(x, y, w, h, 3.0f, c.r, c.g, c.b, c.a);
 		}
 
 		void drawLine(float x1, float y1, float x2, float y2, float thickness, Color c) override
@@ -49,8 +49,8 @@ namespace Frostnux
 			TextRenderer *font = FontManager::Get().GetFont(m_FontName, FontStyle::Regular);
 			return font ? font->GetLineHeight() : 20.0f;
 		}
-
 	private:
 		std::string m_FontName = "code";
 	};
+
 }

@@ -549,6 +549,17 @@ namespace Frostnux {
 		if (!tp) return false;
 		Tab& t = *tp;
 
+		if (x >= m_vpX && x <= m_vpX + m_GutterWidth && y >= m_vpY + m_TabBarH)
+		{
+			const float localY = y - (m_vpY + m_TabBarH) + static_cast<float>(t.scrollY);
+			const int line = static_cast<int>(localY / m_LineHeight);
+			if (line >= 0 && line < t.buffer.lineCount() && !t.path.empty())
+			{
+				ToggleBreakpoint(t.path, line + 1);
+				return true;
+			}
+		}
+
 		if (x >= m_vpX && x <= m_vpX + 20.0f && y >= m_vpY + m_TabBarH && y <= m_vpY + m_vpH)
 		{
 			const float localY = y - (m_vpY + m_TabBarH) + static_cast<float>(t.scrollY);
@@ -1444,6 +1455,24 @@ namespace Frostnux {
 					m_Renderer->drawRect(cx + 1, cy + 2, 2, 2, tri);
 				}
 				break;
+			}
+
+			{
+				auto it = m_Breakpoints.find(t.path);
+				if (it != m_Breakpoints.end() && it->second.count(line + 1))
+				{
+					m_Renderer->drawRect(m_vpX + m_GutterWidth - 18.0f, y + m_LineHeight * 0.5f - 4.0f, 8.0f, 8.0f, { 0.9f, 0.15f, 0.15f, 1.0f });
+				}
+			}
+
+			{
+				std::string tabNorm = t.path;
+				for (auto& c : tabNorm) if (c == '\\') c = '/';
+
+				if (!m_ExecFullname.empty() && tabNorm == m_ExecFullname && (line + 1) == m_ExecLine)
+				{
+					m_Renderer->drawRect(m_vpX, y, m_vpX + m_GutterWidth - m_vpX, m_LineHeight, { 0.9f, 0.7f, 0.0f, 0.55f });
+				}
 			}
 
 			const std::u32string num = utf8_to_u32(std::to_string(line + 1));
@@ -3084,6 +3113,32 @@ namespace Frostnux {
 		rebuildFolds(*m_Tabs[idx]);
 	}
 
+	void CodeEditor::ToggleBreakpoint(const std::string& file, int line)
+	{
+		auto& s = m_Breakpoints[file];
+		if (s.count(line)) s.erase(line); else s.insert(line);
+	}
+
+	const std::set<int>* CodeEditor::GetBreakpoints(const std::string& file) const
+	{
+		auto it = m_Breakpoints.find(file);
+		return it == m_Breakpoints.end() ? nullptr : &it->second;
+	}
+
+	void CodeEditor::SetExecutionLine(const std::string& fullname, int line)
+	{
+		std::string norm = fullname;
+		for (auto& c : norm) if (c == '\\') c = '/';
+		m_ExecFullname = norm;
+		m_ExecLine = line;
+	}
+
+	void CodeEditor::ClearExecutionLine()
+	{
+		m_ExecFullname.clear();
+		m_ExecLine = 0;
+	}
+
 	void CodeEditor::UpdateTheme()
 	{
 		bool isDark = ThemeManager::IsDarkTheme();
@@ -3158,6 +3213,24 @@ namespace Frostnux {
 		m_CloseButtonXOffset = 20.0f * m_DpiScale;
 
 		FX_CORE_INFO("CodeEditor DPI scale applied: {}", m_DpiScale);
+	}
+
+	Tab* CodeEditor::GetTab(int idx)
+	{
+		if (idx < 0 || idx >= static_cast<int>(m_Tabs.size())) return nullptr;
+		return m_Tabs[idx].get();
+	}
+
+	void CodeEditor::GotoLocation(const std::string& file, int line)
+	{
+		Tab* t = openFile(file);
+		if (!t) return;
+
+		Position p{ line - 1, 0 };
+		p = t->buffer.clamp(p);
+		t->selection.clear(p);
+		t->desiredCol = p.col;
+		ensureCursorVisible(*t);
 	}
 
 }

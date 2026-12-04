@@ -88,46 +88,46 @@ namespace Frostnux {
 	{
 		int n = buf.lineCount();
 
-		if ((int)tokens_.size() > n) tokens_.resize(n);
-		if ((int)states_.size() > n) states_.resize(n);
+		if ((int)m_tokens.size() > n) m_tokens.resize((size_t)n);
+		if ((int)m_states.size() > n) m_states.resize((size_t)n);
 
-		if ((int)tokens_.size() < n) tokens_.resize(n);
-		if ((int)states_.size() < n) states_.resize(n);
+		if ((int)m_tokens.size() < n) m_tokens.resize((size_t)n);
+		if ((int)m_states.size() < n) m_states.resize((size_t)n);
 
-		if (dirtyFrom_ == INT32_MAX) return;
+		if (m_dirtyFrom == INT32_MAX) return;
 
-		if (dirtyFrom_ >= n) [[unlikely]]
+		if (m_dirtyFrom >= n) [[unlikely]]
 		{
-			dirtyFrom_ = INT32_MAX;
-			forceAll_ = false;
-			forceToEnd_ = false;
+			m_dirtyFrom = INT32_MAX;
+			m_forceAll = false;
+			m_forceToEnd = false;
 			return;
 		}
 
-		int i = dirtyFrom_;
+		int i = m_dirtyFrom;
 		LineState st;
-		if (i > 0) st = states_[i - 1];
+		if (i > 0) st = m_states[(size_t)i - 1];
 
-		const bool forceAll = forceAll_;
-		const bool forceToEnd = forceToEnd_;
-		forceAll_ = false;
-		forceToEnd_ = false;
+		const bool forceAll = m_forceAll;
+		const bool forceToEnd = m_forceToEnd;
+		m_forceAll = false;
+		m_forceToEnd = false;
 
 		while (i < n)
 		{
 			LineState newEnd;
-			tokenizeLine(buf.line(i), st, tokens_[i], newEnd);
+			tokenizeLine(buf.line(i), st, m_tokens[(size_t)i], newEnd);
 
-			const bool same = !forceAll && !forceToEnd && (states_[i] == newEnd);
+			const bool same = !forceAll && !forceToEnd && (m_states[(size_t)i] == newEnd);
 
-			states_[i] = newEnd;
+			m_states[(size_t)i] = newEnd;
 			st = newEnd;
 
 			if (same) [[unlikely]] break;
 			++i;
 		}
 
-		dirtyFrom_ = INT32_MAX;
+		m_dirtyFrom = INT32_MAX;
 	}
 
 	void Highlighter::tokenizeLine(std::u32string_view s, LineState st, std::vector<Token>& out, LineState& end)
@@ -138,13 +138,13 @@ namespace Frostnux {
 
 		auto push = [&](int a, int b, TokenType t)
 			{
-			if (b > a) out.push_back({ a, b, t });
+				if (b > a) out.push_back({ a, b, t });
 			};
 
 		if (st.mode == LineState::Mode::BlockComment) [[unlikely]]
 		{
 			int p = 0;
-			while (p + 1 < n && !(s[p] == U'*' && s[p + 1] == U'/')) ++p;
+			while (p + 1 < n && !(s[(size_t)p] == U'*' && s[(size_t)p + 1] == U'/')) ++p;
 			if (p + 1 < n)
 			{
 				push(0, p + 2, TokenType::Comment);
@@ -157,7 +157,6 @@ namespace Frostnux {
 				end = st; return;
 			}
 		}
-
 		else if (st.mode == LineState::Mode::RawString) [[unlikely]]
 		{
 			std::string closer = ")" + st.rawDelim + "\"";
@@ -177,26 +176,47 @@ namespace Frostnux {
 			}
 		}
 
+		if (st.lineContinuation)
+		{
+			push(0, n, TokenType::Preprocessor);
+			end = LineState{};
+			int endPos = n - 1;
+			while (endPos >= 0 && (s[(size_t)endPos] == U' ' || s[(size_t)endPos] == U'\t')) --endPos;
+			if (endPos >= 0 && s[(size_t)endPos] == U'\\')
+				end.lineContinuation = true;
+			return;
+		}
+
+		bool hasLineContinuation = false;
+
 		while (i < n)
 		{
-			char32_t c = s[i];
+			char32_t c = s[(size_t)i];
 
 			if (c == U'#') [[unlikely]]
 			{
 				int k = 0;
-				while (k < i && (s[k] == U' ' || s[k] == U'\t')) ++k;
-				if (k == i) { push(i, n, TokenType::Preprocessor); break; }
+				while (k < i && (s[(size_t)k] == U' ' || s[(size_t)k] == U'\t')) ++k;
+				if (k == i)
+				{
+					push(i, n, TokenType::Preprocessor);
+					int endPos = n - 1;
+					while (endPos >= 0 && (s[(size_t)endPos] == U' ' || s[(size_t)endPos] == U'\t')) --endPos;
+					if (endPos >= 0 && s[(size_t)endPos] == U'\\')
+						hasLineContinuation = true;
+					break;
+				}
 			}
 
-			if (c == U'/' && i + 1 < n && s[i + 1] == U'/') [[unlikely]]
+			if (c == U'/' && i + 1 < n && s[(size_t)i + 1] == U'/') [[unlikely]]
 			{
 				push(i, n, TokenType::Comment); break;
 			}
 
-			if (c == U'/' && i + 1 < n && s[i + 1] == U'*') [[unlikely]]
+			if (c == U'/' && i + 1 < n && s[(size_t)i + 1] == U'*') [[unlikely]]
 			{
 				int p = i + 2;
-				while (p + 1 < n && !(s[p] == U'*' && s[p + 1] == U'/')) ++p;
+				while (p + 1 < n && !(s[(size_t)p] == U'*' && s[(size_t)p + 1] == U'/')) ++p;
 				if (p + 1 < n) { push(i, p + 2, TokenType::Comment); i = p + 2; }
 				else
 				{
@@ -207,16 +227,17 @@ namespace Frostnux {
 				continue;
 			}
 
-			if (c == U'R' && i + 1 < n && s[i + 1] == U'"') [[unlikely]]
+			if (c == U'R' && i + 1 < n && s[(size_t)i + 1] == U'"'
+				&& (i == 0 || !isIdentChar(s[(size_t)i - 1]))) [[unlikely]]
 			{
 				int p = i + 2; std::string delim;
-				while (p < n && s[p] != U'(' && delim.size() < 16) delim += (char)s[p++];
-				if (p < n && s[p] == U'(')
+				while (p < n && s[(size_t)p] != U'(' && delim.size() < 16) delim += (char)s[(size_t)p++];
+				if (p < n && s[(size_t)p] == U'(')
 				{
 					++p;
 					std::string closer = ")" + delim + "\"";
 					std::u32string cu(closer.begin(), closer.end());
-					auto pos = s.find(std::u32string_view(cu), p);
+					auto pos = s.find(std::u32string_view(cu), (size_t)p);
 					if (pos != std::u32string_view::npos)
 					{
 						push(i, (int)(pos + cu.size()), TokenType::String);
@@ -238,37 +259,37 @@ namespace Frostnux {
 				char32_t q = c; int p = i + 1;
 				while (p < n)
 				{
-					if (s[p] == U'\\' && p + 1 < n) { p += 2; continue; }
-					if (s[p] == q) { ++p; break; }
+					if (s[(size_t)p] == U'\\' && p + 1 < n) { p += 2; continue; }
+					if (s[(size_t)p] == q) { ++p; break; }
 					++p;
 				}
 				push(i, p, q == U'"' ? TokenType::String : TokenType::Char);
 				i = p; continue;
 			}
 
-			if (isDigit(c) || (c == U'.' && i + 1 < n && isDigit(s[i + 1])))
+			if (isDigit(c) || (c == U'.' && i + 1 < n && isDigit(s[(size_t)i + 1])))
 			{
 				int p = i;
-				while (p < n && (isIdentChar(s[p]) || s[p] == U'.' || s[p] == U'\'')) ++p;
+				while (p < n && (isIdentChar(s[(size_t)p]) || s[(size_t)p] == U'.' || s[(size_t)p] == U'\'')) ++p;
 				push(i, p, TokenType::Number); i = p; continue;
 			}
 
 			if (isIdentStart(c)) [[likely]]
 			{
 				int p = i;
-				while (p < n && isIdentChar(s[p])) ++p;
-				std::u32string_view w = s.substr(i, p - i);
+				while (p < n && isIdentChar(s[(size_t)p])) ++p;
+				std::u32string_view w = s.substr((size_t)i, (size_t)(p - i));
 
 				TokenType t = TokenType::Identifier;
 				if (isControlKw(w)) t = TokenType::Control;
-				else if (isKeywordKw(w)) t = TokenType::Keyword;
-				else if (isTypeKw(w))    t = TokenType::Type;
-				else if (isMacroKw(w))   t = TokenType::Macro;
+				else if (isKeywordKw(w))	t = TokenType::Keyword;
+				else if (isTypeKw(w))		t = TokenType::Type;
+				else if (isMacroKw(w))		t = TokenType::Macro;
 				else
 				{
 					int q = p;
-					while (q < n && (s[q] == U' ' || s[q] == U'\t')) ++q;
-					if (q < n && s[q] == U'(') t = TokenType::Function;
+					while (q < n && (s[(size_t)q] == U' ' || s[(size_t)q] == U'\t')) ++q;
+					if (q < n && s[(size_t)q] == U'(') t = TokenType::Function;
 				}
 				push(i, p, t); i = p; continue;
 			}
@@ -276,7 +297,7 @@ namespace Frostnux {
 			if (isOpChar(c))
 			{
 				int p = i;
-				while (p < n && isOpChar(s[p])) ++p;
+				while (p < n && isOpChar(s[(size_t)p])) ++p;
 				push(i, p, TokenType::Operator); i = p; continue;
 			}
 
@@ -284,6 +305,7 @@ namespace Frostnux {
 		}
 
 		end = LineState{};
+		end.lineContinuation = hasLineContinuation;
 	}
 
 }

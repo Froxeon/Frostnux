@@ -46,9 +46,9 @@ namespace Frostnux {
 		std::vector<std::unique_ptr<uiImageButton>> m_Buttons;
 		std::vector<ShortcutGroup> m_Groups;
 		std::string m_CurrentLangCode;
-		float m_BarHeight = 45.0f;
-		float m_ButtonWidth = 35.0f;
-		float m_ButtonHeight = 35.0f;
+		float m_BarHeight = 40.0f;
+		float m_ButtonWidth = 30.0f;
+		float m_ButtonHeight = 30.0f;
 		float m_Padding = 5.0f;
 		float m_SeparatorMargin = 5.0f;
 		float m_OffsetY = 80.0f;

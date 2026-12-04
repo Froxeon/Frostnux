@@ -35,6 +35,7 @@ namespace Frostnux {
 		if (m_Root.empty()) return;
 		m_Indices.clear();
 		m_Includes.clear();
+		m_NameToFiles.clear();
 		ScanDir(m_Root);
 	}
 
@@ -49,7 +50,7 @@ namespace Frostnux {
 			const auto& p = entry.path();
 			const std::string name = p.filename().string();
 
-			if (name == ".git" || name == "build" || name == "bin" || name == "bin-int" || name == "Binaries" || name == "Intermediate" || name == "Intermediates" || name == "Binaries-Intermediates" || name == "node_modules" || name == ".vs" || name == "vendor" || name == ".vscode" || (!name.empty() && name[0] == '.'))
+			if (name == ".git" || name == "build" || name == "bin" || name == "bin-int" || name == ".fx" || name == "Binaries" || name == "Intermediate" || name == "Intermediates" || name == "Binaries-Intermediates" || name == "node_modules" || name == ".vs" || name == "vendor" || name == ".vscode" || (!name.empty() && name[0] == '.'))
 				continue;
 
 			std::error_code ec2;
@@ -67,7 +68,11 @@ namespace Frostnux {
 
 	void ProjectIndex::IndexFile(const std::string& path)
 	{
-		std::ifstream file(path, std::ios::binary | std::ios::ate);
+		const std::string key = NormalizePath(path);
+
+		RemoveFile(key);
+
+		std::ifstream file(key, std::ios::binary | std::ios::ate);
 		if (!file) return;
 
 		const std::streamsize size = file.tellg();
@@ -82,21 +87,38 @@ namespace Frostnux {
 		TextBuffer buf;
 		buf.setText(utf8_to_u32(content));
 
-		const std::string key = NormalizePath(path);
+		auto idx = std::make_shared<SymbolIndex>();
+		idx->rebuild(buf);
 
-		SymbolIndex idx;
-		idx.rebuild(buf);
-		m_Indices[key] = std::move(idx);
+		idx->forEachSymbol([&](const Symbol& s)
+			{
+				m_NameToFiles[s.name].push_back(key);
+			});
 
 		std::vector<std::string> includes;
 		ParseIncludes(key, buf, includes);
+
+		m_Indices[key] = std::move(idx);
 		m_Includes[key] = std::move(includes);
 	}
 
 	void ProjectIndex::RemoveFile(const std::string& path)
 	{
 		const std::string key = NormalizePath(path);
-		m_Indices.erase(key);
+
+		auto it = m_Indices.find(key);
+		if (it != m_Indices.end())
+		{
+			it->second->forEachSymbol([&](const Symbol& s)
+				{
+					auto nit = m_NameToFiles.find(s.name);
+					if (nit == m_NameToFiles.end()) return;
+					auto& v = nit->second;
+					v.erase(std::remove(v.begin(), v.end(), key), v.end());
+					if (v.empty()) m_NameToFiles.erase(nit);
+				});
+			m_Indices.erase(it);
+		}
 		m_Includes.erase(key);
 	}
 
@@ -156,13 +178,21 @@ namespace Frostnux {
 		std::vector<SymbolMatch> out;
 		const std::string fromKey = NormalizePath(fromFile);
 
+		const std::vector<std::string>* candidates = nullptr;
 		{
-			auto it = m_Indices.find(fromKey);
-			if (it != m_Indices.end())
-			{
-				if (const Symbol* s = it->second.findSymbolAnywhere(name))
-					out.push_back({ s, fromKey, 0 });
-			}
+			auto it = m_NameToFiles.find(std::u32string(name));
+			if (it == m_NameToFiles.end()) return out;
+			candidates = &it->second;
+		}
+
+		for (const auto& path : *candidates)
+		{
+			if (path != fromKey) continue;
+			auto ij = m_Indices.find(path);
+			if (ij == m_Indices.end()) continue;
+			if (const Symbol* s = ij->second->findSymbolAnywhere(name))
+				out.push_back({ ij->second, s, path, 0 });
+			break;
 		}
 
 		std::unordered_set<std::string> includeSet;
@@ -175,19 +205,24 @@ namespace Frostnux {
 					includeSet.insert(inc);
 					auto ij = m_Indices.find(inc);
 					if (ij == m_Indices.end()) continue;
-					if (const Symbol* s = ij->second.findSymbolAnywhere(name))
-						out.push_back({ s, inc, 1 });
+					if (const Symbol* s = ij->second->findSymbolAnywhere(name))
+						out.push_back({ ij->second, s, inc, 1 });
 				}
 			}
 		}
 
-		for (const auto& [path, idx] : m_Indices)
+		std::unordered_set<std::string> seen;
+		seen.insert(fromKey);
+		seen.insert(includeSet.begin(), includeSet.end());
+
+		for (const auto& path : *candidates)
 		{
-			if (path == fromKey) continue;
-			if (includeSet.count(path)) continue;
-			if (const Symbol* s = idx.findSymbolAnywhere(name))
+			if (seen.count(path)) continue;
+			auto ij = m_Indices.find(path);
+			if (ij == m_Indices.end()) continue;
+			if (const Symbol* s = ij->second->findSymbolAnywhere(name))
 			{
-				out.push_back({ s, path, 2 });
+				out.push_back({ ij->second, s, path, 2 });
 				if (static_cast<int>(out.size()) >= maxResults * 2) break;
 			}
 		}

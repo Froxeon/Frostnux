@@ -6,6 +6,9 @@
 #include "Frostnux/Managers/FontManager.h"
 #include "Frostnux/ProjectSystem/Solution.h"
 #include "uiTools/ui.h"
+#include "Frostnux/DebugSystem/Debugger.h"
+#include "uiTools/ProjectSettingsWindow.h"
+#include "Frostnux/Core/Application.h"
 
 #include <vector>
 #include <thread>
@@ -53,6 +56,25 @@ namespace Frostnux {
 		void OpenFolder(const std::string& folderPath);
 
 		static float GetDpiScale() { return s_DpiScale; }
+
+		bool IsBuilding() const { return m_IsBuilding.load(); }
+
+		void ShowProjectSettings(Project* proj)
+		{
+			if (!m_ProjectSettingsWindow || !proj) return;
+
+			m_ProjectSettingsWindow->SetTargetProject(proj);
+			m_ProjectSettingsWindow->SetFloating(true);
+
+			auto& app = Application::Get();
+			float w = 700.0f;
+			float h = 500.0f;
+			float x = (app.GetWindow().GetWidth() - w) * 0.5f;
+			float y = (app.GetWindow().GetHeight() - h) * 0.5f;
+
+			m_ProjectSettingsWindow->SetSize(x, y, w, h);
+			m_ProjectSettingsWindow->SetVisible(true);
+		}
 	private:
 		static GLRenderer m_EditorRenderer;
 		static CodeEditor m_Editor;
@@ -66,6 +88,8 @@ namespace Frostnux {
 		SolutionExplorer* m_SolutionExplorer = nullptr;
 		PropertiesWindow* m_Properties = nullptr;
 		OutputPanel* m_OutputPanel = nullptr;
+		ProjectSettingsWindow* m_ProjectSettingsWindow = nullptr;
+		uiWindow* m_CapturedWindow = nullptr;
 
 		ProjectIndex m_ProjectIndex;
 		WelcomePage m_WelcomePage;
@@ -81,11 +105,33 @@ namespace Frostnux {
 		bool m_CurrentIsDarkTheme = false;
 		std::atomic<bool> m_IsBuilding{ false };
 
+		enum class BuildPhase : uint8_t { Idle, Success, Failed };
+		std::atomic<BuildPhase> m_BuildPhase{ BuildPhase::Idle };
+		std::atomic<float> m_BuildProgress{ -1.0f };
+
+		std::unique_ptr<IDebugger> m_Debugger;
+		DebugPanel* m_DebugPanel = nullptr;
+
+		struct DebugEvent
+		{
+			enum class Type { Stopped, Running, Exited, Error } type;
+			MI::Frame frame;
+			std::string message;
+		};
+		std::queue<DebugEvent>	m_DebugEventQueue;
+		std::mutex				m_DebugEventMutex;
+
+		void FlushDebugQueue();
+		void StartOrContinueDebug();
+		void SyncBreakpointsToGdb();
+
 		void InitShortcutBar();
 		void BuildThreadFunc();
 		void QueueOutput(const std::string& line);
 		void FlushOutputQueue();
 		void RefreshUIText();
+		void PollBuildStatus();
+		static std::string TranslateText(const std::string& key, const std::string& fallback);
 	};
 
 }

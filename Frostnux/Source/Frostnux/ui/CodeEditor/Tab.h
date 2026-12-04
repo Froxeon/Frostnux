@@ -61,94 +61,94 @@ namespace Frostnux {
 	public:
 		enum class Orientation : uint8_t { Vertical, Horizontal };
 
-		explicit ScrollBar(Orientation o = Orientation::Vertical) : orient_(o) {}
+		explicit ScrollBar(Orientation o = Orientation::Vertical) : m_orient(o) {}
 
 		void setContent(double content, double viewport)
 		{
-			content_ = content;
-			viewport_ = viewport;
-			value_ = std::clamp(value_, 0.0, maxScroll());
+			m_content = content;
+			m_viewport = viewport;
+			m_value = std::clamp(m_value, 0.0, maxScroll());
 			updateThumb();
 		}
 		void setValue(double v)
 		{
-			value_ = std::clamp(v, 0.0, maxScroll());
+			m_value = std::clamp(v, 0.0, maxScroll());
 			updateThumb();
 		}
-		[[nodiscard]] double value()		const { return value_; }
-		[[nodiscard]] double maxScroll()	const { return std::max(0.0, content_ - viewport_); }
+		[[nodiscard]] double value()		const { return m_value; }
+		[[nodiscard]] double maxScroll()	const { return std::max(0.0, m_content - m_viewport); }
 
 		void layout(double x, double y, double w, double h)
 		{
-			trackX_ = x; trackY_ = y; trackW_ = w; trackH_ = h;
+			m_trackX = x; m_trackY = y; m_trackW = w; m_trackH = h;
 			updateThumb();
 		}
 
 		[[nodiscard]] bool hitTest(double x, double y) const
 		{
-			return x >= trackX_ && x <= trackX_ + trackW_ && y >= trackY_ && y <= trackY_ + trackH_;
+			return x >= m_trackX && x <= m_trackX + m_trackW && y >= m_trackY && y <= m_trackY + m_trackH;
 		}
 
 		bool onMouseDown(double x, double y)
 		{
 			if (!hitTest(x, y)) return false;
-			double p = (orient_ == Orientation::Vertical) ? (y - trackY_) : (x - trackX_);
-			if (p >= thumbPos_ && p <= thumbPos_ + thumbLen_)
+			double p = (m_orient == Orientation::Vertical) ? (y - m_trackY) : (x - m_trackX);
+			if (p >= m_thumbPos && p <= m_thumbPos + m_thumbLen)
 			{
-				dragging_ = true;
-				dragOffset_ = p - thumbPos_;
+				m_dragging = true;
+				m_dragOffset = p - m_thumbPos;
 			}
 			else
 			{
-				double page = viewport_ * (p < thumbPos_ ? -1 : 1);
-				setValue(value_ + page);
-				dragging_ = true;
-				dragOffset_ = thumbLen_ / 2;
+				double page = m_viewport * (p < m_thumbPos ? -1 : 1);
+				setValue(m_value + page);
+				m_dragging = true;
+				m_dragOffset = m_thumbLen / 2;
 			}
 			return true;
 		}
 
 		bool onMouseMove(double x, double y)
 		{
-			if (!dragging_) return false;
-			double trackLen = (orient_ == Orientation::Vertical) ? trackH_ : trackW_;
-			double range = trackLen - thumbLen_;
+			if (!m_dragging) return false;
+			double trackLen = (m_orient == Orientation::Vertical) ? m_trackH : m_trackW;
+			double range = trackLen - m_thumbLen;
 			if (range <= 0) return true;
-			double p = (orient_ == Orientation::Vertical) ? (y - trackY_) : (x - trackX_);
-			double t = std::clamp((p - dragOffset_) / range, 0.0, 1.0);
-			value_ = t * maxScroll();
+			double p = (m_orient == Orientation::Vertical) ? (y - m_trackY) : (x - m_trackX);
+			double t = std::clamp((p - m_dragOffset) / range, 0.0, 1.0);
+			m_value = t * maxScroll();
 			updateThumb();
 			return true;
 		}
 
-		void onMouseUp() { dragging_ = false; }
+		void onMouseUp() { m_dragging = false; }
 
-		[[nodiscard]] double trackX()	const { return trackX_; }
-		[[nodiscard]] double trackY()	const { return trackY_; }
-		[[nodiscard]] double trackW()	const { return trackW_; }
-		[[nodiscard]] double trackH()	const { return trackH_; }
-		[[nodiscard]] double thumbPos()	const { return thumbPos_; }
-		[[nodiscard]] double thumbLen()	const { return thumbLen_; }
+		[[nodiscard]] double trackX()	const { return m_trackX; }
+		[[nodiscard]] double trackY()	const { return m_trackY; }
+		[[nodiscard]] double trackW()	const { return m_trackW; }
+		[[nodiscard]] double trackH()	const { return m_trackH; }
+		[[nodiscard]] double thumbPos()	const { return m_thumbPos; }
+		[[nodiscard]] double thumbLen()	const { return m_thumbLen; }
 	private:
 		void updateThumb()
 		{
-			double trackLen = (orient_ == Orientation::Vertical) ? trackH_ : trackW_;
-			if (content_ <= viewport_ || content_ <= 0)
+			double trackLen = (m_orient == Orientation::Vertical) ? m_trackH : m_trackW;
+			if (m_content <= m_viewport || m_content <= 0)
 			{
-				thumbLen_ = trackLen; thumbPos_ = 0; return;
+				m_thumbLen = trackLen; m_thumbPos = 0; return;
 			}
-			thumbLen_ = std::max(24.0, trackLen * viewport_ / content_);
-			double range = trackLen - thumbLen_;
-			double t = (maxScroll() > 0) ? value_ / maxScroll() : 0;
-			thumbPos_ = t * range;
+			m_thumbLen = std::max(24.0, trackLen * m_viewport / m_content);
+			double range = trackLen - m_thumbLen;
+			double t = (maxScroll() > 0) ? m_value / maxScroll() : 0;
+			m_thumbPos = t * range;
 		}
 
-		double content_ = 0, viewport_ = 0, value_ = 0;
-		double trackX_ = 0, trackY_ = 0, trackW_ = 0, trackH_ = 0;
-		double thumbPos_ = 0, thumbLen_ = 0;
-		double dragOffset_ = 0;
-		Orientation orient_;
-		bool   dragging_ = false;
+		double m_content = 0, m_viewport = 0, m_value = 0;
+		double m_trackX = 0, m_trackY = 0, m_trackW = 0, m_trackH = 0;
+		double m_thumbPos = 0, m_thumbLen = 0;
+		double m_dragOffset = 0;
+		Orientation m_orient;
+		bool   m_dragging = false;
 	};
 
 	struct Tab
@@ -156,14 +156,14 @@ namespace Frostnux {
 		std::u32string	title = U"untitled";
 		std::string		path;
 
-		TextBuffer	 buffer;
-		UndoStack	 undo;
-		Highlighter	 highlighter;
-		SymbolIndex	 symbols;
+		TextBuffer	buffer;
+		UndoStack	undo;
+		Highlighter	highlighter;
+		SymbolIndex	symbols;
 
-		Selection	 selection;
-		ScrollBar	 vbar{ ScrollBar::Orientation::Vertical };
-		ScrollBar	 hbar{ ScrollBar::Orientation::Horizontal };
+		Selection	selection;
+		ScrollBar	vbar{ ScrollBar::Orientation::Vertical };
+		ScrollBar	hbar{ ScrollBar::Orientation::Horizontal };
 
 		double scrollX = 0;
 		double scrollY = 0;

@@ -10,6 +10,8 @@
 #include <string_view>
 #include <functional>
 #include <string>
+#include <map>
+#include <set>
 
 #include "Completion.h"
 #include "Navigation.h"
@@ -52,6 +54,7 @@ namespace Frostnux {
 		Tab& newFile(const std::string& title = "Untitled");
 		[[nodiscard]] int activeIndex()	const { return m_Active; }
 		[[nodiscard]] int tabCount()	const { return static_cast<int>(m_Tabs.size()); }
+		Tab* GetTab(int idx);
 
 		void update(double dt, double now);
 		void render(float x, float y, float w, float h);
@@ -109,6 +112,13 @@ namespace Frostnux {
 		void doPaste(Tab& t);
 
 		void SetDpiScale(float scale);
+
+		void ToggleBreakpoint(const std::string& file, int line);
+		[[nodiscard]] const std::set<int>* GetBreakpoints(const std::string& file) const;
+		void SetExecutionLine(const std::string& fullname, int line);
+		void ClearExecutionLine();
+
+		void GotoLocation(const std::string& file, int line);
 	private:
 		std::function<std::string()>			m_GetClipboard;
 		std::function<void(const std::string&)>	m_SetClipboard;
@@ -123,6 +133,9 @@ namespace Frostnux {
 		float m_DpiScale = 1.0f;
 
 		std::vector<std::unique_ptr<Tab>> m_Tabs;
+		std::map<std::string, std::set<int>> m_Breakpoints;
+		std::string	m_ExecFullname;
+		int			m_ExecLine = 0;
 		int m_Active = -1;
 
 		float m_vpX = 0, m_vpY = 0, m_vpW = 0, m_vpH = 0;

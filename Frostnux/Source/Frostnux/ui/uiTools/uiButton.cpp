@@ -69,13 +69,13 @@ namespace Frostnux {
 		{
 			if (m_ButtonStyle != ButtonStyles::NoBackground)
 			{
-				Renderer2D::DrawQuad(absX, absY, m_Width, m_Height, r, g, b, m_Color[3]);
+				Renderer2D::DrawRoundedQuad(absX, absY, m_Width, m_Height, 12.0f, r, g, b, m_Color[3]);
 			}
 			else
 			{
 				if (m_Hovered)
 				{
-					Renderer2D::DrawQuad(absX, absY, m_Width, m_Height, r, g, b, m_Color[3] - 0.1f);
+					Renderer2D::DrawRoundedQuad(absX, absY, m_Width, m_Height, 12.0f, r, g, b, m_Color[3] - 0.1f);
 				}
 			}
 
@@ -154,7 +154,7 @@ namespace Frostnux {
 		{
 			if (m_Hovered)
 			{
-				Renderer2D::DrawQuad(absX, absY, m_Width, m_Height, r, g, b, m_Color[3] - 0.1f);
+				Renderer2D::DrawRoundedQuad(absX, absY, m_Width, m_Height, 12.0f, r, g, b, m_Color[3] - 0.1f);
 			}
 
 			auto& circle = MouseCircle::Get();
@@ -282,9 +282,9 @@ namespace Frostnux {
 
 		const bool isDark = ThemeManager::IsDarkTheme();
 		if (isDark)
-			Renderer2D::DrawQuad(tooltipX, tooltipY, tooltipW, tooltipH, 0.10f, 0.10f, 0.10f, 0.85f);
+			Renderer2D::DrawRoundedQuad(tooltipX, tooltipY, tooltipW, tooltipH, 12.0f, 0.10f, 0.10f, 0.10f, 0.85f);
 		else
-			Renderer2D::DrawQuad(tooltipX, tooltipY, tooltipW, tooltipH, 0.98f, 0.98f, 0.98f, 0.95f);
+			Renderer2D::DrawRoundedQuad(tooltipX, tooltipY, tooltipW, tooltipH, 12.0f, 0.98f, 0.98f, 0.98f, 0.95f);
 
 		float textCol = isDark ? 1.0f : 0.05f;
 		float textX = tooltipX + padding;

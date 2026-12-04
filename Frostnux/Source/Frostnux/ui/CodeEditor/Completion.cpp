@@ -12,7 +12,8 @@ namespace Frostnux {
 
 	const std::vector<std::u32string>& CompletionEngine::keywords()
 	{
-		static const std::vector<std::u32string> k = {
+		static const std::vector<std::u32string> k =
+		{
 			U"alignas", U"alignof", U"auto", U"bool", U"break", U"case",
 			U"catch", U"char", U"char16_t", U"char32_t", U"char8_t",
 			U"class", U"concept", U"const", U"consteval", U"constexpr",
@@ -165,9 +166,9 @@ namespace Frostnux {
 		return std::u32string(line.substr(start + 1, end - start - 1));
 	}
 
-	void CompletionEngine::sortItems(std::vector<CompletionItem>& items, std::u32string_view prefix)
+	void CompletionEngine::sortItems(std::vector<CompletionItem>& items)
 	{
-		std::stable_sort(items.begin(), items.end(), [prefix](const CompletionItem& a, const CompletionItem& b)
+		std::stable_sort(items.begin(), items.end(), [](const CompletionItem& a, const CompletionItem& b)
 			{
 				const int wa = kindWeight(a.kind);
 				const int wb = kindWeight(b.kind);
@@ -242,7 +243,7 @@ namespace Frostnux {
 			}
 		}
 
-		sortItems(result.items, prefix);
+		sortItems(result.items);
 
 		constexpr size_t kMaxItems = 64;
 		if (result.items.size() > kMaxItems) result.items.resize(kMaxItems);

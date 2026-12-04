@@ -65,9 +65,9 @@ namespace Frostnux {
 
 		CalculateLayout(winW, winH);
 
-		Renderer2D::DrawQuad(0, 0, winW, winH, 0.0f, 0.0f, 0.0f, 0.6f);
+		Renderer2D::DrawRoundedQuad(0, 0, winW, winH, 12.0f, 0.0f, 0.0f, 0.0f, 0.6f);
 
-		Renderer2D::DrawQuad(m_BoxX, m_BoxY, m_BoxW, m_BoxH, 0.15f, 0.15f, 0.18f, 1.0f);
+		Renderer2D::DrawRoundedQuad(m_BoxX, m_BoxY, m_BoxW, m_BoxH, 12.0f, 0.15f, 0.15f, 0.18f, 1.0f);
 		Renderer2D::DrawLine(m_BoxX, m_BoxY, m_BoxX + m_BoxW, m_BoxY, 2.0f, 0.3f, 0.3f, 0.3f, 1.0f);
 		Renderer2D::DrawLine(m_BoxX + m_BoxW, m_BoxY, m_BoxX + m_BoxW, m_BoxY + m_BoxH, 2.0f, 0.3f, 0.3f, 0.3f, 1.0f);
 		Renderer2D::DrawLine(m_BoxX + m_BoxW, m_BoxY + m_BoxH, m_BoxX, m_BoxY + m_BoxH, 2.0f, 0.3f, 0.3f, 0.3f, 1.0f);
@@ -94,7 +94,7 @@ namespace Frostnux {
 		m_HoverConfirm = (mouseX >= confirmX && mouseX <= confirmX + btnW && mouseY >= btnY && mouseY <= btnY + btnH);
 		m_HoverCancel = (mouseX >= cancelX && mouseX <= cancelX + btnW && mouseY >= btnY && mouseY <= btnY + btnH);
 
-		Renderer2D::DrawQuad(confirmX, btnY, btnW, btnH, m_HoverConfirm ? 0.8f : 0.5f, 0.2f, 0.2f, 1.0f);
+		Renderer2D::DrawRoundedQuad(confirmX, btnY, btnW, btnH, 12.0f, m_HoverConfirm ? 0.8f : 0.5f, 0.2f, 0.2f, 1.0f);
 		if (TextRenderer::Get().IsInitialized())
 		{
 			std::string confirmText = j.value("Confirm", "Confirm");
@@ -103,7 +103,7 @@ namespace Frostnux {
 			TextRenderer::Get().DrawTextUTF8(confirmText, textX, btnY + 10, 1.0f, 1.0f, 1.0f, 1.0f);
 		}
 
-		Renderer2D::DrawQuad(cancelX, btnY, btnW, btnH, m_HoverCancel ? 0.4f : 0.3f, 0.3f, 0.3f, 1.0f);
+		Renderer2D::DrawRoundedQuad(cancelX, btnY, btnW, btnH, 12.0f, m_HoverCancel ? 0.4f : 0.3f, 0.3f, 0.3f, 1.0f);
 		if (TextRenderer::Get().IsInitialized())
 		{
 			std::string cancelText = j.value("Cancel", "Cancel");

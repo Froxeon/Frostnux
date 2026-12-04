@@ -45,6 +45,8 @@ namespace Frostnux
 		int   m_WindowStartX = 0, m_WindowStartY = 0;
 		float m_SeparateLineX = 0.0f, m_SeparateLineY = 10.0f;
 
+		float m_CompileStripOffset = 0.0f;
+
 		bool m_MinimizeHovered = false;
 		bool m_MaximizeHovered = false;
 		bool m_CloseHovered = false;

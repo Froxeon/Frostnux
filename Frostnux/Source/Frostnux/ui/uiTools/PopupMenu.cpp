@@ -238,8 +238,8 @@ namespace Frostnux {
 		Color textDim = isDark ? Color{ 0.55f, 0.55f, 0.60f, 1.0f } : Color{ 0.45f, 0.45f, 0.45f, 1.0f };
 		Color textDisabled = isDark ? Color{ 0.45f, 0.45f, 0.45f, 1.0f } : Color{ 0.65f, 0.65f, 0.65f, 1.0f };
 
-		Renderer2D::DrawQuad(m_X - 1, m_Y - 1, m_W + 2, m_H + 2, borderColor.r, borderColor.g, borderColor.b, borderColor.a);
-		Renderer2D::DrawQuad(m_X, m_Y, m_W, m_H, bgColor.r, bgColor.g, bgColor.b, bgColor.a);
+		Renderer2D::DrawRoundedQuad(m_X - 1, m_Y - 1, m_W + 2, m_H + 2, 12.0f, borderColor.r, borderColor.g, borderColor.b, borderColor.a);
+		Renderer2D::DrawRoundedQuad(m_X, m_Y, m_W, m_H, 12.0f, bgColor.r, bgColor.g, bgColor.b, bgColor.a);
 
 		float y = m_Y + 2.0f;
 		for (int i = 0; i < static_cast<int>(m_Items.size()); ++i)
@@ -248,14 +248,14 @@ namespace Frostnux {
 
 			if (it.separator)
 			{
-				Renderer2D::DrawQuad(m_X + 6, y + kSepH * 0.5f - 0.5f, m_W - 12, 1.0f, borderColor.r, borderColor.g, borderColor.b, borderColor.a);
+				Renderer2D::DrawRoundedQuad(m_X + 6, y + kSepH * 0.5f - 0.5f, m_W - 12, 1.0f, 12.0f, borderColor.r, borderColor.g, borderColor.b, borderColor.a);
 				y += kSepH;
 				continue;
 			}
 
 			if (i == m_Hovered && it.enabled && !it.isHeader)
 			{
-				Renderer2D::DrawQuad(m_X + 2, y, m_W - 4, kRowH, hoverColor.r, hoverColor.g, hoverColor.b, hoverColor.a);
+				Renderer2D::DrawRoundedQuad(m_X + 2, y, m_W - 4, kRowH, 12.0f, hoverColor.r, hoverColor.g, hoverColor.b, hoverColor.a);
 			}
 
 			Color c = textNormal;

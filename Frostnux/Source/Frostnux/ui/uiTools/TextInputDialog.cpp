@@ -110,7 +110,7 @@ namespace Frostnux {
 		auto& app = Application::Get();
 		float winW = (float)app.GetWindow().GetWidth();
 		float winH = (float)app.GetWindow().GetHeight();
-		Renderer2D::DrawQuad(0.0f, 0.0f, winW, winH, 0.0f, 0.0f, 0.0f, 0.4f);
+		Renderer2D::DrawRoundedQuad(0.0f, 0.0f, winW, winH, 12.0f, 0.0f, 0.0f, 0.0f, 0.4f);
 
 		nlohmann::json j;
 		std::string path = "Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json";
@@ -124,20 +124,20 @@ namespace Frostnux {
 		Color textCol = isDark ? Color{ 0.90f, 0.90f, 0.90f, 1.0f } : Color{ 0.10f, 0.10f, 0.10f, 1.0f };
 		Color textDim = isDark ? Color{ 0.50f, 0.50f, 0.50f, 1.0f } : Color{ 0.40f, 0.40f, 0.40f, 1.0f };
 
-		Renderer2D::DrawQuad(m_X - 2, m_Y - 2, m_W + 4, m_H + 4, border.r, border.g, border.b, border.a);
-		Renderer2D::DrawQuad(m_X, m_Y, m_W, m_H, bg.r, bg.g, bg.b, bg.a);
+		Renderer2D::DrawRoundedQuad(m_X - 2, m_Y - 2, m_W + 4, m_H + 4, 12.0f, border.r, border.g, border.b, border.a);
+		Renderer2D::DrawRoundedQuad(m_X, m_Y, m_W, m_H, 12.0f, bg.r, bg.g, bg.b, bg.a);
 
 		TextRenderer::Get().DrawTextUTF8(m_Title, m_X + 20, m_Y + 20, textCol.r, textCol.g, textCol.b, textCol.a);
 
 		float inputY = m_Y + 60;
-		Renderer2D::DrawQuad(m_X + 20, inputY, m_W - 40, 30.0f, inputBg.r, inputBg.g, inputBg.b, inputBg.a);
+		Renderer2D::DrawRoundedQuad(m_X + 20, inputY, m_W - 40, 30.0f, 12.0f, inputBg.r, inputBg.g, inputBg.b, inputBg.a);
 
 		TextRenderer::Get().DrawTextUTF8(m_Text, m_X + 25, inputY + 8, textCol.r, textCol.g, textCol.b, textCol.a);
 
 		float caretX = m_X + 25 + TextRenderer::Get().GetTextWidth(m_Text.substr(0, m_Caret));
 		if (std::fmod(glfwGetTime(), 1.0) < 0.5)
 		{
-			Renderer2D::DrawQuad(caretX, inputY + 6.0f, 2.0f, 20.0f, textCol.r, textCol.g, textCol.b, textCol.a);
+			Renderer2D::DrawRoundedQuad(caretX, inputY + 6.0f, 2.0f, 20.0f, 12.0f, textCol.r, textCol.g, textCol.b, textCol.a);
 		}
 
 		TextRenderer::Get().DrawTextUTF8(j.value("Input Tip", "Press Enter to confirm, Esc to cancel."), m_X + 20, m_Y + 110, textDim.r, textDim.g, textDim.b, textDim.a);

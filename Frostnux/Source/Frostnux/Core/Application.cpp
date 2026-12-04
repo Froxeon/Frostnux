@@ -61,16 +61,17 @@ namespace Frostnux {
 		FX_CORE_INFO("Initilized log!");
 
 		SettingsManager::Get().Load();
+
+		std::string path = "Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json";
+		std::ifstream file(path);
+		nlohmann::json j;
+		file >> j;
 		
 		FX_CORE_INFO("Frostnux is running on theme: {}, language: {}, version: {}",
 			ThemeManager::GetThemeName(),
 			LanguageManager::GetLanguageName(),
 			s_DetailedVersion);
 
-		std::string path = "Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json";
-		std::ifstream file(path);
-		nlohmann::json j;
-		file >> j;
 		std::string Name = j.value("Name", "Frostnux");
 		std::string WindowName = Name + " - " + s_MainVersion;
 		float width = settings.WindowWidth, height = settings.WindowHeight;

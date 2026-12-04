@@ -5,7 +5,9 @@
 #include "uiTitleBar.h"
 #include "uiStatusBar.h"
 #include "uiShortcutBar.h"
+#include "ProjectSettingsWindow.h"
 #include "DockSystem.h"
+#include "DebugPanel.h"
 #include "PopupMenu.h"
 
 #include "PhotoRenderer.h"

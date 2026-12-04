@@ -8,7 +8,7 @@ namespace Frostnux {
 
 	struct NavLocation
 	{
-		Tab*		tab = nullptr;
+		Tab* tab = nullptr;
 		Position	pos;
 		double		scrollX = 0;
 		double		scrollY = 0;
@@ -19,8 +19,8 @@ namespace Frostnux {
 	public:
 		void push(const NavLocation& loc);
 
-		[[nodiscard]] bool canBack()    const;
-		[[nodiscard]] bool canForward() const;
+		[[nodiscard]] bool canBack()	const;
+		[[nodiscard]] bool canForward()	const;
 
 		bool back(const NavLocation& current, NavLocation& out);
 		bool forward(const NavLocation& current, NavLocation& out);

@@ -1,0 +1,88 @@
+#pragma once
+#include "Debugger.h"
+#include <thread>
+#include <atomic>
+#include <mutex>
+#include <map>
+
+#ifdef FX_PLATFORM_WINDOWS
+#include <windows.h>
+#endif
+
+namespace Frostnux {
+
+	class GDBDebugger final : public IDebugger
+	{
+	public:
+		GDBDebugger();
+		~GDBDebugger() override;
+
+		bool Launch(const std::string& exePath, const std::string& workingDir) override;
+		void Shutdown() override;
+
+		void SyncBreakpoints(const std::unordered_set<std::string>& wanted) override;
+
+		void Continue() override;
+		void Pause() override;
+		void StepOver() override;
+		void StepInto() override;
+		void StepOut() override;
+		void Stop() override;
+
+		[[nodiscard]] DebugState State() const override { return m_State; }
+		[[nodiscard]] MI::Frame CurrentFrame() const override { return m_CurrentFrame; }
+		[[nodiscard]] std::vector<MI::Frame> Stack() const override;
+		[[nodiscard]] std::vector<MI::Variable> Variables() const override;
+
+		void AddWatch(const std::string& expr) override;
+		void RemoveWatch(int index) override;
+		std::vector<MI::Variable> GetWatches() const override;
+
+		std::vector<MI::Variable> ExpandVariable(const std::string& path) override;
+	private:
+		void SendBreakInsert(const std::string& path, int line);
+		void SendBreakDelete(int id);
+#ifdef FX_PLATFORM_WINDOWS
+		HANDLE m_hGdbInWrite = nullptr;
+		HANDLE m_hGdbOutRead = nullptr;
+		HANDLE m_hProcess = nullptr;
+		HANDLE m_hThread = nullptr;
+#else
+		int		m_PipeInFd = -1;
+		int		m_PipeOutFd = -1;
+		pid_t	m_ChildPid = -1;
+#endif
+		std::thread m_ReadThread;
+		std::atomic<bool> m_Alive{ false };
+
+		std::atomic<DebugState> m_State{ DebugState::NotRunning };
+		int  m_NextToken = 0;
+
+		mutable std::mutex m_Mutex;
+		MI::Frame m_CurrentFrame;
+		std::vector<MI::Frame> m_Stack;
+		std::vector<MI::Variable> m_Variables;
+
+		std::vector<std::string> m_WatchExpressions;
+		mutable std::vector<MI::Variable> m_Watches;
+		mutable std::mutex m_WatchMutex;
+
+		std::unordered_map<std::string, int> m_BpIdByLocation;
+		std::unordered_map<int, std::string> m_LocationById;
+
+		std::string m_ExePath;
+		std::string m_WorkingDir;
+
+		std::map<int, std::function<void(const MI::Record&)>> m_Pending;
+
+		int  SendCmd(const std::string& cmd);
+		void SendRaw(const std::string& bytes);
+		void ReadLoop();
+		void HandleLine(const std::string& line);
+		void HandleRecord(const MI::Record& r);
+		void OnStopRecord(const MI::Record& r);
+		void RefreshStackAndVars();
+		void RefreshWatches();
+	};
+
+}

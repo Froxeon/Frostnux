@@ -27,17 +27,31 @@ namespace Frostnux {
 		void Clear();
 
 		void SetScrollToBottom() { m_ScrollY = -1.0f; }
-
 	private:
 		std::vector<std::string> m_Lines;
 		mutable std::mutex m_Mutex;
-		float m_ScrollY = -1.0f;
 		float m_LineHeight = 18.0f;
+
+		float m_ScrollY = -1.0f;
+		float m_ScrollX = 0.0f;
 		float m_TotalHeight = 0.0f;
+		float m_MaxLineWidth = 0.0f;
 
 		OutPos m_SelAnchor;
 		OutPos m_SelActive;
 		bool m_IsSelecting = false;
+
+		float m_VThumbY = 0.0f;
+		float m_VThumbH = 0.0f;
+		bool  m_IsDraggingV = false;
+		float m_V_DragStartY = 0.0f;
+		float m_V_DragStartScrollY = 0.0f;
+
+		float m_HThumbX = 0.0f;
+		float m_HThumbW = 0.0f;
+		bool  m_IsDraggingH = false;
+		float m_H_DragStartX = 0.0f;
+		float m_H_DragStartScrollX = 0.0f;
 
 		[[nodiscard]] OutPos GetPosAt(float x, float y) const;
 		[[nodiscard]] std::string GetSelectedText() const;

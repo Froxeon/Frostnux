@@ -18,11 +18,9 @@ namespace Frostnux
 {
 
 	uiTitleBar::uiTitleBar()
-	{
-	}
+	{}
 	uiTitleBar::~uiTitleBar()
-	{
-	}
+	{}
 
 	void uiTitleBar::OnAttach()
 	{
@@ -351,7 +349,7 @@ namespace Frostnux
 			const float y = t * kH;
 			const float h = (kH / kSteps + 1.0f) * uiLayer::GetDpiScale();
 			const float dim = 1.0f - t * 0.25f;
-			Renderer2D::DrawQuad(0.0f, y, width, h, std::min((r + 0.015f) * dim, 1.0f), std::min((g + 0.020f) * dim, 1.0f), std::min((b + 0.045f) * dim, 1.0f), 1.0f);
+			Renderer2D::DrawRoundedQuad(0.0f, y, width, h, 12.0f, std::min((r + 0.015f) * dim, 1.0f), std::min((g + 0.020f) * dim, 1.0f), std::min((b + 0.045f) * dim, 1.0f), 1.0f);
 		}
 
 		if (m_Logo && m_Logo->IsLoaded())
@@ -540,13 +538,13 @@ namespace Frostnux
 		if (hovered)
 		{
 			if (ThemeManager::IsDarkTheme())
-				Renderer2D::DrawQuad(x, y, w, h, 0.3f, 0.3f, 0.3f, 1.0f);
+				Renderer2D::DrawRoundedQuad(x, y, w, h, 3.0f, 0.3f, 0.3f, 0.3f, 1.0f);
 			else
-				Renderer2D::DrawQuad(x, y, w, h, 0.7f, 0.7f, 0.7f, 1.0f);
+				Renderer2D::DrawRoundedQuad(x, y, w, h, 3.0f, 0.7f, 0.7f, 0.7f, 1.0f);
 		}
 		else
 		{
-			Renderer2D::DrawQuad(x, y, w, h, 0.0f, 0.0f, 0.0f, 0.0f);
+			Renderer2D::DrawRoundedQuad(x, y, w, h, 3.0f, 0.0f, 0.0f, 0.0f, 0.0f);
 		}
 
 		float lineY = y + h / 2;
@@ -564,9 +562,9 @@ namespace Frostnux
 		if (hovered)
 		{
 			if (ThemeManager::IsDarkTheme())
-				Renderer2D::DrawQuad(x, y, w, h, 0.3f, 0.3f, 0.3f, 1.0f);
+				Renderer2D::DrawRoundedQuad(x, y, w, h, 3.0f, 0.3f, 0.3f, 0.3f, 1.0f);
 			else
-				Renderer2D::DrawQuad(x, y, w, h, 0.7f, 0.7f, 0.7f, 1.0f);
+				Renderer2D::DrawRoundedQuad(x, y, w, h, 3.0f, 0.7f, 0.7f, 0.7f, 1.0f);
 		}
 
 		float c = ThemeManager::IsDarkTheme() ? 1.0f : 0.0f;
@@ -615,7 +613,7 @@ namespace Frostnux
 	{
 		if (hovered)
 		{
-			Renderer2D::DrawQuad(x, y, w, h, 1.0f, 0.0f, 0.0f, 1.0f);
+			Renderer2D::DrawRoundedQuad(x, y, w, h, 3.0f, 1.0f, 0.0f, 0.0f, 1.0f);
 		}
 
 		float margin = w * 0.25f;

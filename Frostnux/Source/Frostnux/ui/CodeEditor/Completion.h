@@ -31,7 +31,7 @@ namespace Frostnux {
 	class CompletionEngine
 	{
 	public:
-		[[nodiscard]] CompletionResult complete( const TextBuffer& buf, const SymbolIndex& symbols, Position cursor, bool force = false) const;
+		[[nodiscard]] CompletionResult complete(const TextBuffer& buf, const SymbolIndex& symbols, Position cursor, bool force = false) const;
 
 		[[nodiscard]] static bool isIdentifierChar(char32_t c) noexcept;
 	private:
@@ -45,7 +45,7 @@ namespace Frostnux {
 
 		[[nodiscard]] static const std::vector<std::u32string>& keywords();
 
-		static void sortItems(std::vector<CompletionItem>& items, std::u32string_view prefix);
+		static void sortItems(std::vector<CompletionItem>& items);
 	};
 
 }

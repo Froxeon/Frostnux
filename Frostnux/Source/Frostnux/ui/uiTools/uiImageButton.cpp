@@ -62,7 +62,7 @@ namespace Frostnux {
 					bgG = std::clamp(bgG + delta, 0.0f, 1.0f);
 					bgB = std::clamp(bgB + delta, 0.0f, 1.0f);
 				}
-				Renderer2D::DrawQuad(absX, absY, m_Width, m_Height, bgR, bgG, bgB, m_Color[3]);
+				Renderer2D::DrawRoundedQuad(absX, absY, m_Width, m_Height, 12.0f, bgR, bgG, bgB, m_Color[3]);
 			}
 
 			if (m_ButtonStyle != ButtonStyles::NoLine)
@@ -111,7 +111,7 @@ namespace Frostnux {
 		{
 			if (m_Hovered)
 			{
-				Renderer2D::DrawQuad(absX, absY, m_Width, m_Height, r, g, b, std::max(0.0f, m_Color[3] - 0.85f));
+				Renderer2D::DrawRoundedQuad(absX, absY, m_Width, m_Height, 12.0f, r, g, b, std::max(0.0f, m_Color[3] - 0.85f));
 			}
 		}
 
@@ -124,9 +124,9 @@ namespace Frostnux {
 		{
 			const bool isDark = ThemeManager::IsDarkTheme();
 			if (isDark)
-				Renderer2D::DrawQuad(absX, absY, m_Width, m_Height, 1, 1, 1, m_HoverTintAlpha);
+				Renderer2D::DrawRoundedQuad(absX, absY, m_Width, m_Height, 12.0f, 1, 1, 1, m_HoverTintAlpha);
 			else
-				Renderer2D::DrawQuad(absX, absY, m_Width, m_Height, 0, 0, 0, m_HoverTintAlpha);
+				Renderer2D::DrawRoundedQuad(absX, absY, m_Width, m_Height, 12.0f, 0, 0, 0, m_HoverTintAlpha);
 		}
 	}
 
@@ -207,9 +207,9 @@ namespace Frostnux {
 
 		const bool isDark = ThemeManager::IsDarkTheme();
 		if (isDark)
-			Renderer2D::DrawQuad(tooltipX, tooltipY, tooltipW, tooltipH, 0.10f, 0.10f, 0.10f, 0.85f);
+			Renderer2D::DrawRoundedQuad(tooltipX, tooltipY, tooltipW, tooltipH, 12.0f, 0.10f, 0.10f, 0.10f, 0.85f);
 		else
-			Renderer2D::DrawQuad(tooltipX, tooltipY, tooltipW, tooltipH, 0.98f, 0.98f, 0.98f, 0.95f);
+			Renderer2D::DrawRoundedQuad(tooltipX, tooltipY, tooltipW, tooltipH, 12.0f, 0.98f, 0.98f, 0.98f, 0.95f);
 
 		float textCol = isDark ? 1.0f : 0.05f;
 		float textX = tooltipX + padding;

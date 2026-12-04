@@ -5,12 +5,14 @@
 #include <vector>
 #include <unordered_map>
 #include <unordered_set>
+#include <memory>
 
 namespace Frostnux {
 
 	struct SymbolMatch
 	{
-		const Symbol*	symbol = nullptr;
+		std::shared_ptr<const SymbolIndex> owner;
+		const Symbol* symbol = nullptr;
 		std::string		filePath;
 		int				priority = 0;
 	};
@@ -36,8 +38,10 @@ namespace Frostnux {
 		void ParseIncludes(const std::string& path, const TextBuffer& buffer, std::vector<std::string>& out);
 
 		std::string m_Root;
-		std::unordered_map<std::string, SymbolIndex> m_Indices;
+		std::unordered_map<std::string, std::shared_ptr<SymbolIndex>> m_Indices;
 		std::unordered_map<std::string, std::vector<std::string>> m_Includes;
+
+		std::unordered_map<std::u32string, std::vector<std::string>> m_NameToFiles;
 	};
 
 }

@@ -24,12 +24,12 @@ namespace Frostnux {
 				char32_t c = line[i];
 				if (c == U' ' || c == U'\t' || c == U'\r') { ++i; continue; }
 
-				if (c == U'/' && i + 1 < n && line[static_cast<std::basic_string_view<char32_t, std::char_traits<char32_t>>::size_type>(i) + 1] == U'/') break;
+				if (c == U'/' && i + 1 < n && line[(size_t)i + 1] == U'/') break;
 
-				if (c == U'/' && i + 1 < n && line[static_cast<std::basic_string_view<char32_t, std::char_traits<char32_t>>::size_type>(i) + 1] == U'*')
+				if (c == U'/' && i + 1 < n && line[(size_t)i + 1] == U'*')
 				{
 					i += 2;
-					while (i + 1 < n && !(line[i] == U'*' && line[static_cast<std::basic_string_view<char32_t, std::char_traits<char32_t>>::size_type>(i) + 1] == U'/')) ++i;
+					while (i + 1 < n && !(line[i] == U'*' && line[(size_t)i + 1] == U'/')) ++i;
 					i = (i + 1 < n) ? i + 2 : n;
 					continue;
 				}
@@ -52,8 +52,7 @@ namespace Frostnux {
 				{
 					int s = i;
 					while (i < n && isIdentChar(line[i])) ++i;
-					out.push_back(SymbolToken(SymbolToken::Kind::Ident,
-						line.substr(static_cast<std::size_t>(s), static_cast<std::size_t>(i - s)), s));
+					out.push_back(SymbolToken(SymbolToken::Kind::Ident, line.substr(static_cast<std::size_t>(s), static_cast<std::size_t>(i - s)), s));
 					continue;
 				}
 
@@ -61,13 +60,11 @@ namespace Frostnux {
 				{
 					int s = i;
 					while (i < n && (isIdentChar(line[i]) || line[i] == U'.')) ++i;
-					out.push_back(SymbolToken(SymbolToken::Kind::Number,
-						line.substr(static_cast<std::size_t>(s), static_cast<std::size_t>(i - s)), s));
+					out.push_back(SymbolToken(SymbolToken::Kind::Number, line.substr(static_cast<std::size_t>(s), static_cast<std::size_t>(i - s)), s));
 					continue;
 				}
 
-				out.push_back(SymbolToken(SymbolToken::Kind::Punct,
-					line.substr(static_cast<std::size_t>(i), 1), i));
+				out.push_back(SymbolToken(SymbolToken::Kind::Punct, line.substr(static_cast<std::size_t>(i), 1), i));
 				++i;
 			}
 		}
@@ -121,24 +118,27 @@ namespace Frostnux {
 		std::vector<int>	scopeStack = { 0 };
 		std::vector<bool>	braceIsScope;
 		bool				pendingScope = false;
+		bool				enumBody = false;
+		int					enumBraceDepth = 0;
+		bool				enumExpectValue = true;
 	};
 
 	void SymbolIndex::rebuild(const TextBuffer& buf)
 	{
-		scopes_.clear();
-		symbols_.clear();
-		scopeSymbols_.clear();
-		symbolsByName_.clear();
-		typeNamePool_.clear();
-		typeNameLookup_.clear();
+		m_scopes.clear();
+		m_symbols.clear();
+		m_scopeSymbols.clear();
+		m_symbolsByName.clear();
+		m_typeNamePool.clear();
+		m_typeNameLookup.clear();
 
-		scopes_.emplace_back();
-		scopes_[0].parent = -1;
-		scopes_[0].kind = SymbolKind::Namespace;
-		scopeSymbols_.emplace_back();
+		m_scopes.emplace_back();
+		m_scopes[0].parent = -1;
+		m_scopes[0].kind = SymbolKind::Namespace;
+		m_scopeSymbols.emplace_back();
 
-		scopes_.reserve(64);
-		scopeSymbols_.reserve(64);
+		m_scopes.reserve(64);
+		m_scopeSymbols.reserve(64);
 
 		std::vector<SymbolToken> lineTokens;
 		lineTokens.reserve(64);
@@ -149,15 +149,76 @@ namespace Frostnux {
 		for (int i = 0; i < n; ++i)
 		{
 			tokenizeLine(buf.line(i), lineTokens);
-			if (!lineTokens.empty())
+			if (!lineTokens.empty() || ctx.enumBody)
 				processTokens(lineTokens, i, ctx);
 		}
 
-		symbolsByName_.reserve(symbols_.size());
-		for (int i = 0; i < static_cast<int>(symbols_.size()); ++i)
+		m_symbolsByName.reserve(m_symbols.size());
+		for (int i = 0; i < static_cast<int>(m_symbols.size()); ++i)
 		{
-			symbolsByName_.emplace(std::u32string_view(symbols_[i].name), i);
+			m_symbolsByName.emplace(std::u32string_view(m_symbols[i].name), i);
 		}
+	}
+
+	int SymbolIndex::consumeEnumBody(const std::vector<SymbolToken>& toks, int line, ParseContext& ctx, int start)
+	{
+		const int n = (int)toks.size();
+		int i = start;
+		while (i < n)
+		{
+			const auto& t = toks[(size_t)i];
+
+			if (t.kind == SymbolToken::Kind::Punct)
+			{
+				if (t.text == U"{")
+				{
+					++ctx.enumBraceDepth;
+					++i;
+					continue;
+				}
+				if (t.text == U"}")
+				{
+					if (ctx.enumBraceDepth > 0)
+					{
+						--ctx.enumBraceDepth;
+						++i;
+						continue;
+					}
+					ctx.enumBody = false;
+					ctx.enumBraceDepth = 0;
+					ctx.enumExpectValue = true;
+					return i + 1;
+				}
+				if (t.text == U",")
+				{
+					if (ctx.enumBraceDepth == 0) ctx.enumExpectValue = true;
+					++i;
+					continue;
+				}
+				if (t.text == U"=")
+				{
+					if (ctx.enumBraceDepth == 0) ctx.enumExpectValue = false;
+					++i;
+					continue;
+				}
+				++i;
+				continue;
+			}
+
+			if (t.kind == SymbolToken::Kind::Ident)
+			{
+				if (ctx.enumBraceDepth == 0 && ctx.enumExpectValue && !isTypeModifier(t.text) && !isControlKeyword(t.text))
+				{
+					registerSymbol(ctx, std::u32string(t.text), SymbolKind::EnumValue, {}, line, t.col);
+					ctx.enumExpectValue = false;
+				}
+				++i;
+				continue;
+			}
+
+			++i;
+		}
+		return -1;
 	}
 
 	void SymbolIndex::processTokens(const std::vector<SymbolToken>& toks, int line, ParseContext& ctx)
@@ -165,9 +226,16 @@ namespace Frostnux {
 		const int n = (int)toks.size();
 		int i = 0;
 
+		if (ctx.enumBody)
+		{
+			int next = consumeEnumBody(toks, line, ctx, 0);
+			if (next < 0) return;
+			i = next;
+		}
+
 		while (i < n)
 		{
-			const auto& t = toks[i];
+			const auto& t = toks[(size_t)i];
 
 			if (t.kind == SymbolToken::Kind::Punct)
 			{
@@ -198,19 +266,19 @@ namespace Frostnux {
 
 			if (w == U"namespace")
 			{
-				if (i + 1 < n && toks[static_cast<std::vector<Frostnux::SymbolToken, std::allocator<Frostnux::SymbolToken>>::size_type>(i) + 1].kind == SymbolToken::Kind::Ident)
+				if (i + 1 < n && toks[(size_t)i + 1].kind == SymbolToken::Kind::Ident)
 				{
 					int braceIdx = -1;
 					for (int j = i + 2; j < n; ++j)
 					{
-						if (toks[j].kind != SymbolToken::Kind::Punct) continue;
-						if (toks[j].text == U"{") { braceIdx = j; break; }
-						if (toks[j].text == U"=") { braceIdx = -1; break; }
+						if (toks[(size_t)j].kind != SymbolToken::Kind::Punct) continue;
+						if (toks[(size_t)j].text == U"{") { braceIdx = j; break; }
+						if (toks[(size_t)j].text == U"=") { braceIdx = -1; break; }
 					}
 					if (braceIdx >= 0)
 					{
-						registerSymbol(ctx, std::u32string(toks[i + 1].text), SymbolKind::Namespace, {}, line, toks[i + 1].col);
-						pushPendingScope(ctx, SymbolKind::Namespace, std::u32string(toks[static_cast<std::vector<Frostnux::SymbolToken, std::allocator<Frostnux::SymbolToken>>::size_type>(i) + 1].text), toks[static_cast<std::vector<Frostnux::SymbolToken, std::allocator<Frostnux::SymbolToken>>::size_type>(i) + 1].col);
+						registerSymbol(ctx, std::u32string(toks[(size_t)i + 1].text), SymbolKind::Namespace, {}, line, toks[(size_t)i + 1].col);
+						pushPendingScope(ctx, SymbolKind::Namespace, std::u32string(toks[(size_t)i + 1].text), toks[(size_t)i + 1].col);
 						i = braceIdx;
 						continue;
 					}
@@ -224,25 +292,26 @@ namespace Frostnux {
 			if (w == U"class" || w == U"struct" || w == U"union")
 			{
 				SymbolKind k = (w == U"class") ? SymbolKind::Class : (w == U"struct") ? SymbolKind::Struct : SymbolKind::Union;
-				if (i + 1 < n && toks[static_cast<std::vector<Frostnux::SymbolToken, std::allocator<Frostnux::SymbolToken>>::size_type>(i) + 1].kind == SymbolToken::Kind::Ident)
+
+				if (i + 1 < n && toks[(size_t)i + 1].kind == SymbolToken::Kind::Ident)
 				{
 					int braceIdx = -1;
 					for (int j = i + 2; j < n; ++j)
 					{
-						if (toks[j].kind != SymbolToken::Kind::Punct) continue;
-						if (toks[j].text == U"{") { braceIdx = j; break; }
-						if (toks[j].text == U";") { braceIdx = -2; break; }
+						if (toks[(size_t)j].kind != SymbolToken::Kind::Punct) continue;
+						if (toks[(size_t)j].text == U"{") { braceIdx = j; break; }
+						if (toks[(size_t)j].text == U";") { braceIdx = -2; break; }
 					}
 					if (braceIdx >= 0)
 					{
-						registerSymbol(ctx, std::u32string(toks[i + 1].text), SymbolKind::Namespace, {}, line, toks[i + 1].col);
-						pushPendingScope(ctx, k, std::u32string(toks[static_cast<std::vector<Frostnux::SymbolToken, std::allocator<Frostnux::SymbolToken>>::size_type>(i) + 1].text), toks[static_cast<std::vector<Frostnux::SymbolToken, std::allocator<Frostnux::SymbolToken>>::size_type>(i) + 1].col);
+						registerSymbol(ctx, std::u32string(toks[(size_t)i + 1].text), k, {}, line, toks[(size_t)i + 1].col);
+						pushPendingScope(ctx, k, std::u32string(toks[(size_t)i + 1].text), toks[(size_t)i + 1].col);
 						i = braceIdx;
 						continue;
 					}
 					if (braceIdx == -2)
 					{
-						registerSymbol(ctx, std::u32string(toks[i + 1].text), k, {}, line, toks[static_cast<std::vector<Frostnux::SymbolToken, std::allocator<Frostnux::SymbolToken>>::size_type>(i) + 1].col);
+						registerSymbol(ctx, std::u32string(toks[(size_t)i + 1].text), k, {}, line, toks[(size_t)i + 1].col);
 					}
 					i += 2;
 					continue;
@@ -254,32 +323,72 @@ namespace Frostnux {
 			if (w == U"enum")
 			{
 				int nameIdx = i + 1;
-				if (nameIdx < n && (toks[nameIdx].text == U"class" || toks[nameIdx].text == U"struct"))
+				if (nameIdx < n && (toks[(size_t)nameIdx].text == U"class" || toks[(size_t)nameIdx].text == U"struct"))
 					++nameIdx;
-				if (nameIdx < n && toks[nameIdx].kind == SymbolToken::Kind::Ident)
-				{
-					int braceIdx = -1;
-					for (int j = nameIdx + 1; j < n; ++j)
-					{
-						if (toks[j].kind == SymbolToken::Kind::Punct && toks[j].text == U"{")
-						{
-							braceIdx = j; break;
-						}
-					}
-					if (braceIdx >= 0)
-					{
-						registerSymbol(ctx, std::u32string(toks[i + 1].text), SymbolKind::Namespace, {}, line, toks[i + 1].col);
-						pushPendingScope(ctx, SymbolKind::Enum, std::u32string(toks[nameIdx].text), toks[nameIdx].col);
 
-						for (int j = braceIdx + 1; j < n; ++j)
-						{
-							if (toks[j].kind == SymbolToken::Kind::Ident && !isTypeModifier(toks[j].text))
-								registerSymbol(ctx, std::u32string(toks[j].text), SymbolKind::EnumValue, {}, line, toks[j].col);
-						}
-						i = braceIdx + 1;
+				int braceIdx = -1;
+				int semiIdx = -1;
+				for (int j = nameIdx; j < n; ++j)
+				{
+					if (toks[(size_t)j].kind != SymbolToken::Kind::Punct) continue;
+					if (toks[(size_t)j].text == U"{") { braceIdx = j; break; }
+					if (toks[(size_t)j].text == U";") { semiIdx = j; break; }
+				}
+
+				const bool hasName = (nameIdx < n && toks[(size_t)nameIdx].kind == SymbolToken::Kind::Ident);
+
+				if (braceIdx >= 0)
+				{
+					if (hasName)
+					{
+						registerSymbol(ctx, std::u32string(toks[(size_t)nameIdx].text), SymbolKind::Enum, {}, line, toks[(size_t)nameIdx].col);
+						pushPendingScope(ctx, SymbolKind::Enum, std::u32string(toks[(size_t)nameIdx].text), toks[(size_t)nameIdx].col);
+					}
+
+					ctx.enumBody = true;
+					ctx.enumBraceDepth = 0;
+					ctx.enumExpectValue = true;
+					int next = consumeEnumBody(toks, line, ctx, braceIdx + 1);
+					if (next < 0) return;
+					i = next;
+					continue;
+				}
+				if (semiIdx >= 0 && hasName)
+				{
+					registerSymbol(ctx, std::u32string(toks[(size_t)nameIdx].text), SymbolKind::Enum, {}, line, toks[(size_t)nameIdx].col);
+					i = semiIdx + 1;
+					continue;
+				}
+				i += 2;
+				continue;
+			}
+
+			if (w == U"using" && i + 2 < n && toks[(size_t)i + 1].kind == SymbolToken::Kind::Ident && toks[(size_t)i + 2].kind == SymbolToken::Kind::Punct && toks[(size_t)i + 2].text == U"=")
+			{
+				registerSymbol(ctx, std::u32string(toks[(size_t)i + 1].text), SymbolKind::Typedef, {}, line, toks[(size_t)i + 1].col);
+				++i;
+				continue;
+			}
+
+			if (w == U"typedef")
+			{
+				int nameIdx = -1;
+				for (int j = n - 1; j > i; --j)
+				{
+					if (toks[(size_t)j].kind == SymbolToken::Kind::Punct && toks[(size_t)j].text == U";")
 						continue;
+					if (toks[(size_t)j].kind == SymbolToken::Kind::Ident && !isTypeModifier(toks[(size_t)j].text))
+					{
+						nameIdx = j;
+						break;
 					}
 				}
+				if (nameIdx > i)
+				{
+					registerSymbol(ctx, std::u32string(toks[(size_t)nameIdx].text), SymbolKind::Typedef, {}, line, toks[(size_t)nameIdx].col);
+				}
+				++i;
+				continue;
 			}
 
 			++i;
@@ -288,7 +397,7 @@ namespace Frostnux {
 		if (!ctx.scopeStack.empty())
 		{
 			const int sid = ctx.scopeStack.back();
-			const auto k = scopes_[sid].kind;
+			const auto k = m_scopes[(size_t)sid].kind;
 			if (k == SymbolKind::Namespace || k == SymbolKind::Class || k == SymbolKind::Struct || k == SymbolKind::Union)
 			{
 				tryParseDeclaration(toks, line, ctx);
@@ -304,11 +413,11 @@ namespace Frostnux {
 		int parenIdx = -1;
 		for (int i = 0; i < n; ++i)
 		{
-			if (toks[i].kind == SymbolToken::Kind::Punct && toks[i].text == U"(")
+			if (toks[(size_t)i].kind == SymbolToken::Kind::Punct && toks[(size_t)i].text == U"(")
 			{
 				parenIdx = i; break;
 			}
-			if (toks[i].kind == SymbolToken::Kind::Punct && toks[i].text == U";")
+			if (toks[(size_t)i].kind == SymbolToken::Kind::Punct && toks[(size_t)i].text == U";")
 				break;
 		}
 
@@ -317,8 +426,8 @@ namespace Frostnux {
 			int nameIdx = -1;
 			for (int i = parenIdx - 1; i >= 0; --i)
 			{
-				if (toks[i].kind != SymbolToken::Kind::Ident) continue;
-				if (isTypeModifier(toks[i].text) || isControlKeyword(toks[i].text))
+				if (toks[(size_t)i].kind != SymbolToken::Kind::Ident) continue;
+				if (isTypeModifier(toks[(size_t)i].text) || isControlKeyword(toks[(size_t)i].text))
 					continue;
 				nameIdx = i;
 				break;
@@ -328,15 +437,14 @@ namespace Frostnux {
 				int retIdx = -1;
 				for (int i = nameIdx - 1; i >= 0; --i)
 				{
-					if (toks[i].kind != SymbolToken::Kind::Ident) continue;
-					if (isTypeModifier(toks[i].text)) continue;
+					if (toks[(size_t)i].kind != SymbolToken::Kind::Ident) continue;
+					if (isTypeModifier(toks[(size_t)i].text)) continue;
 					retIdx = i;
 					break;
 				}
 				if (retIdx >= 0)
 				{
-					registerSymbol(ctx, std::u32string(toks[nameIdx].text), SymbolKind::Function,
-						std::u32string(toks[retIdx].text), line, toks[nameIdx].col);
+					registerSymbol(ctx, std::u32string(toks[(size_t)nameIdx].text), SymbolKind::Function, std::u32string(toks[(size_t)retIdx].text), line, toks[(size_t)nameIdx].col);
 				}
 			}
 			return;
@@ -348,16 +456,16 @@ namespace Frostnux {
 		int nameIdx = -1;
 		for (int i = n - 2; i >= 0; --i)
 		{
-			if (toks[i].kind == SymbolToken::Kind::Punct)
+			if (toks[(size_t)i].kind == SymbolToken::Kind::Punct)
 			{
-				if (toks[i].text == U"=") continue;
-				if (toks[i].text == U",") break;
-				if (toks[i].text == U")" || toks[i].text == U"(") return;
-				if (toks[i].text == U">") return;
+				if (toks[(size_t)i].text == U"=") continue;
+				if (toks[(size_t)i].text == U",") break;
+				if (toks[(size_t)i].text == U")" || toks[(size_t)i].text == U"(") return;
+				if (toks[(size_t)i].text == U">") return;
 				continue;
 			}
-			if (toks[i].kind != SymbolToken::Kind::Ident) continue;
-			if (isTypeModifier(toks[i].text) || isControlKeyword(toks[i].text))
+			if (toks[(size_t)i].kind != SymbolToken::Kind::Ident) continue;
+			if (isTypeModifier(toks[(size_t)i].text) || isControlKeyword(toks[(size_t)i].text))
 				continue;
 			nameIdx = i;
 			break;
@@ -367,53 +475,50 @@ namespace Frostnux {
 		int typeIdx = -1;
 		for (int i = nameIdx - 1; i >= 0; --i)
 		{
-			if (toks[i].kind != SymbolToken::Kind::Ident) continue;
-			if (isTypeModifier(toks[i].text)) continue;
+			if (toks[(size_t)i].kind != SymbolToken::Kind::Ident) continue;
+			if (isTypeModifier(toks[(size_t)i].text)) continue;
 			typeIdx = i;
 			break;
 		}
 		if (typeIdx < 0) return;
 
-		registerSymbol(ctx, std::u32string(toks[nameIdx].text), SymbolKind::Variable,
-			std::u32string(toks[typeIdx].text), line, toks[nameIdx].col);
+		registerSymbol(ctx, std::u32string(toks[(size_t)nameIdx].text), SymbolKind::Variable, std::u32string(toks[(size_t)typeIdx].text), line, toks[(size_t)nameIdx].col);
 	}
 
-	void SymbolIndex::pushPendingScope(ParseContext& ctx, SymbolKind kind,
-		const std::u32string& name, int col)
+	void SymbolIndex::pushPendingScope(ParseContext& ctx, SymbolKind kind, const std::u32string& name, int col)
 	{
 		const int parent = ctx.scopeStack.back();
 
-		auto it = scopes_[parent].children.find(name);
+		auto it = m_scopes[(size_t)parent].children.find(name);
 		int id;
-		if (it != scopes_[parent].children.end())
+		if (it != m_scopes[(size_t)parent].children.end())
 		{
 			id = it->second;
 		}
 		else
 		{
-			id = (int)scopes_.size();
+			id = (int)m_scopes.size();
 			Scope s;
 			s.name = name;
 			s.kind = kind;
 			s.parent = parent;
 			s.col = col;
-			s.qualified = scopes_[parent].qualified.empty() ? name : scopes_[parent].qualified + U"::" + name;
-			scopes_.push_back(std::move(s));
-			scopes_[parent].children[name] = id;
-			scopeSymbols_.emplace_back();
+			s.qualified = m_scopes[(size_t)parent].qualified.empty() ? name : m_scopes[(size_t)parent].qualified + U"::" + name;
+			m_scopes.push_back(std::move(s));
+			m_scopes[(size_t)parent].children[name] = id;
+			m_scopeSymbols.emplace_back();
 		}
 
 		ctx.scopeStack.push_back(id);
 		ctx.pendingScope = true;
 	}
 
-	void SymbolIndex::registerSymbol(ParseContext& ctx, std::u32string name, SymbolKind kind,
-		std::u32string typeName, int line, int col)
+	void SymbolIndex::registerSymbol(ParseContext& ctx, std::u32string name, SymbolKind kind, std::u32string typeName, int line, int col)
 	{
 		if (name.empty()) return;
 		const int sid = ctx.scopeStack.back();
 
-		auto& table = scopeSymbols_[sid];
+		auto& table = m_scopeSymbols[(size_t)sid];
 
 		SymbolKey probe{ std::u32string_view(name), kind };
 		if (table.byNameKind.find(probe) != table.byNameKind.end())
@@ -429,25 +534,25 @@ namespace Frostnux {
 		s.line = line;
 		s.col = col;
 
-		const int idx = static_cast<int>(symbols_.size());
-		symbols_.push_back(std::move(s));
+		const int idx = static_cast<int>(m_symbols.size());
+		m_symbols.push_back(std::move(s));
 
 		table.indices.push_back(idx);
 
-		table.byNameKind.emplace(SymbolKey{ std::u32string_view(symbols_[idx].name), kind }, idx);
+		table.byNameKind.emplace(SymbolKey{ std::u32string_view(m_symbols[(size_t)idx].name), kind }, idx);
 	}
 
 	int SymbolIndex::internTypeName(const std::u32string& tn)
 	{
 		if (tn.empty()) return -1;
 
-		auto it = typeNameLookup_.find(tn);
-		if (it != typeNameLookup_.end())
+		auto it = m_typeNameLookup.find(tn);
+		if (it != m_typeNameLookup.end())
 			return it->second;
 
-		const int id = static_cast<int>(typeNamePool_.size());
-		typeNamePool_.push_back(tn);
-		typeNameLookup_.emplace(std::u32string_view(typeNamePool_.back()), id);
+		const int id = static_cast<int>(m_typeNamePool.size());
+		m_typeNamePool.push_back(tn);
+		m_typeNameLookup.emplace(std::u32string_view(m_typeNamePool.back()), id);
 		return id;
 	}
 
@@ -472,8 +577,8 @@ namespace Frostnux {
 		int s = 0;
 		for (const auto& p : parts)
 		{
-			auto it = scopes_[s].children.find(p);
-			if (it == scopes_[s].children.end()) return -1;
+			auto it = m_scopes[(size_t)s].children.find(p);
+			if (it == m_scopes[(size_t)s].children.end()) return -1;
 			s = it->second;
 		}
 		return s;
@@ -483,15 +588,15 @@ namespace Frostnux {
 	{
 		while (scopeId >= 0)
 		{
-			if (scopeId < static_cast<int>(scopeSymbols_.size()))
+			if (scopeId < static_cast<int>(m_scopeSymbols.size()))
 			{
-				for (int idx : scopeSymbols_[scopeId].indices)
+				for (int idx : m_scopeSymbols[(size_t)scopeId].indices)
 				{
-					if (symbols_[idx].name == name)
-						return &symbols_[idx];
+					if (m_symbols[(size_t)idx].name == name)
+						return &m_symbols[(size_t)idx];
 				}
 			}
-			scopeId = scopes_[scopeId].parent;
+			scopeId = m_scopes[(size_t)scopeId].parent;
 		}
 		return nullptr;
 	}
@@ -499,28 +604,28 @@ namespace Frostnux {
 	std::vector<const Symbol*> SymbolIndex::symbolsInScope(int scopeId) const
 	{
 		std::vector<const Symbol*> out;
-		if (scopeId < 0 || scopeId >= static_cast<int>(scopeSymbols_.size()))
+		if (scopeId < 0 || scopeId >= static_cast<int>(m_scopeSymbols.size()))
 			return out;
 
-		const auto& indices = scopeSymbols_[scopeId].indices;
+		const auto& indices = m_scopeSymbols[(size_t)scopeId].indices;
 		out.reserve(indices.size());
 		for (int idx : indices)
-			out.push_back(&symbols_[idx]);
+			out.push_back(&m_symbols[(size_t)idx]);
 		return out;
 	}
 
 	std::vector<const Symbol*> SymbolIndex::allSymbols() const
 	{
 		std::vector<const Symbol*> out;
-		out.reserve(symbols_.size());
-		for (const auto& s : symbols_) out.push_back(&s);
+		out.reserve(m_symbols.size());
+		for (const auto& s : m_symbols) out.push_back(&s);
 		return out;
 	}
 
 	const Symbol* SymbolIndex::findSymbolAnywhere(std::u32string_view name) const
 	{
-		auto it = symbolsByName_.find(name);
-		return it == symbolsByName_.end() ? nullptr : &symbols_[it->second];
+		auto it = m_symbolsByName.find(name);
+		return it == m_symbolsByName.end() ? nullptr : &m_symbols[(size_t)it->second];
 	}
 
 }

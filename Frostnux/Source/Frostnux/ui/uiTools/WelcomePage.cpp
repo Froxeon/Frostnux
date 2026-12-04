@@ -153,7 +153,7 @@ namespace Frostnux {
 
 	void WelcomePage::DrawRect(float x, float y, float w, float h, Color c)
 	{
-		Renderer2D::DrawQuad(x, y, w, h, c.r, c.g, c.b, c.a);
+		Renderer2D::DrawRoundedQuad(x, y, w, h, 12.0f, c.r, c.g, c.b, c.a);
 	}
 
 	void WelcomePage::RefreshText()

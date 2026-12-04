@@ -69,8 +69,8 @@ namespace Frostnux {
 		}
 
 		glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
-		glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6);
-		glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_COMPAT_PROFILE);
+		glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 5);
+		glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 		glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
 
 		GLFWwindow* sharedContext = nullptr;
@@ -246,7 +246,7 @@ namespace Frostnux {
 
 	bool LinuxWindow::IsVSync() const { return m_Data.VSync; }
 
-	void LinuxWindow::SetUnsemi_transparency(unsigned int value)
+	void LinuxWindow::SetUnsemi_transparency(double value)
 	{
 #ifdef FX_PLATFORM_LINUX
 		if (m_Data.unsemi_transparency == value)

@@ -11,6 +11,7 @@
 namespace Frostnux {
 
 	namespace {
+
 		std::wstring Utf8ToWide(const std::string& s)
 		{
 			if (s.empty()) return {};
@@ -39,6 +40,7 @@ namespace Frostnux {
 			out += L'\0';
 			return out;
 		}
+
 	}
 
 	std::string SaveFileDialog(const std::string& defaultName, const std::string& filter)

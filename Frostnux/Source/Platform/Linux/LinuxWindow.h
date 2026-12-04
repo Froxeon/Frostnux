@@ -26,7 +26,7 @@ namespace Frostnux {
 		void Close() override;
 		bool ShouldClose() const override;
 
-		void SetUnsemi_transparency(unsigned int value);
+		void SetUnsemi_transparency(double value) override;
 
 		void SetWindowIcon(GLFWwindow* window) override;
 

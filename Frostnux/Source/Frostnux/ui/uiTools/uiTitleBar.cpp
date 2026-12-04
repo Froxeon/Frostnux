@@ -8,10 +8,6 @@
 #include "../CodeEditor/CodeEditor.h"
 #include "Frostnux/Core/Application.h"
 #include "Frostnux/Events/Event.h"
-#ifdef FX_PLATFORM_WINDOWS
-#define GLFW_EXPOSE_NATIVE_WIN32
-#endif
-#include <GLFW/glfw3native.h>
 #include "Frostnux/Core/FileDialog.h"
 
 namespace Frostnux

@@ -13,7 +13,7 @@
 
 #ifdef FX_PLATFORM_WINDOWS
 #include "Platform/Windows/WindowsWindow.h"
-#elif define(FX_PLATFORM_LINUX)
+#elif defined(FX_PLATFORM_LINUX)
 #include "Platform/Linux/LinuxWindow.h"
 #endif
 
@@ -21,7 +21,6 @@
 #include "Frostnux/Managers/SettingsManager.h"
 
 #ifdef FX_PLATFORM_WINDOWS
-#include <windows.h>
 #include <shellscalingapi.h>
 #pragma comment(lib, "shcore.lib")
 

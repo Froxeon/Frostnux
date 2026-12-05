@@ -16,7 +16,7 @@
 请使用以下**私密渠道**之一：
 
 1. **GitHub 私密漏洞报告（首选）**：前往本仓库的 **Security** 选项卡，点击 **“Report a vulnerability”**。
-2. **邮件**：[thelinys@outlook.com]（建议使用角色邮箱，不要用个人邮箱）
+2. **邮件**：[thelinys@outlook.com]
 
 ### 报告中有用的信息
 

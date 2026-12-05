@@ -19,7 +19,6 @@
 #include <vector>
 #include <thread>
 #include <chrono>
-#include <format>
 #include <locale>
 #include <cmath>
 #include <array>

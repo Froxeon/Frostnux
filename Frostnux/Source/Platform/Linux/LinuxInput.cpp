@@ -6,6 +6,16 @@
 
 namespace Frostnux {
 
+	Input* Input::s_Instance = nullptr;
+
+	void Input::Init()
+	{
+		if (!s_Instance)
+		{
+			s_Instance = new LinuxInput();
+		}
+	}
+
 	bool LinuxInput::IsKeyPressedImpl(int keycode)
 	{
 		auto window = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());

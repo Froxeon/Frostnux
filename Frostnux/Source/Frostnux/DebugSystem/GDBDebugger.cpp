@@ -9,6 +9,7 @@
 #include <signal.h>
 #include <sys/wait.h>
 #include <sys/types.h>
+#include <cerrno>
 #endif
 
 namespace Frostnux {
@@ -32,8 +33,13 @@ namespace Frostnux {
 		m_WorkingDir = dir.generic_string();
 
 		fs::path root = fs::current_path();
+#ifdef FX_PLATFORM_WINDOWS
 		fs::path gdbPath = root / "Resources" / "Compilers" / "bin" / "gdb.exe";
 		if (!fs::exists(gdbPath)) gdbPath = "gdb.exe";
+#else
+		fs::path gdbPath = root / "Resources" / "Compilers" / "bin" / "gdb";
+		if (!fs::exists(gdbPath)) gdbPath = "gdb";
+#endif
 #ifdef FX_PLATFORM_WINDOWS
 		SECURITY_ATTRIBUTES sa{};
 		sa.nLength = sizeof(sa);

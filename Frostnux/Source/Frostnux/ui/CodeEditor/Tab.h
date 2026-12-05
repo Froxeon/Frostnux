@@ -123,6 +123,8 @@ namespace Frostnux {
 
 		void onMouseUp() { m_dragging = false; }
 
+		[[nodiscard]] bool isDragging() const { return m_dragging; }
+
 		[[nodiscard]] double trackX()	const { return m_trackX; }
 		[[nodiscard]] double trackY()	const { return m_trackY; }
 		[[nodiscard]] double trackW()	const { return m_trackW; }

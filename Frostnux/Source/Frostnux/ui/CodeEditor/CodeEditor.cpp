@@ -213,6 +213,14 @@ namespace Frostnux {
 		return m_Tabs[m_Active].get();
 	}
 
+	bool CodeEditor::IsMouseCaptured() const
+	{
+		if (m_Dragging) return true;
+		if (m_Active < 0 || m_Active >= static_cast<int>(m_Tabs.size())) return false;
+		const Tab& t = *m_Tabs[(size_t)m_Active];
+		return t.vbar.isDragging() || t.hbar.isDragging();
+	}
+
 	bool CodeEditor::OnEvent(Event& e)
 	{
 		EventDispatcher d(e);
@@ -639,11 +647,17 @@ namespace Frostnux {
 	bool CodeEditor::onMouseButtonReleased(MouseButtonReleasedEvent& e)
 	{
 		if (e.GetMouseButton() != 0) return false;
+
+		bool wasDragging = m_Dragging;
 		Tab* t = activeTab();
-		if (t) { t->vbar.onMouseUp(); t->hbar.onMouseUp(); }
-		const bool was = m_Dragging;
+		if (t)
+		{
+			wasDragging = wasDragging || t->vbar.isDragging() || t->hbar.isDragging();
+			t->vbar.onMouseUp();
+			t->hbar.onMouseUp();
+		}
 		m_Dragging = false;
-		return was;
+		return wasDragging;
 	}
 
 	bool CodeEditor::onMouseMoved(MouseMovedEvent& e)

@@ -2296,7 +2296,7 @@ namespace Frostnux {
 				m_TabDragSourceIndex = -1;
 				m_IsDraggingTab = false;
 
-				return false;
+				return true;
 			}
 
 			return false;

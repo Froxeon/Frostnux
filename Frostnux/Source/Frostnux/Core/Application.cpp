@@ -1,6 +1,5 @@
 #include <fxpch.h>
 
-#define GLFW_EXPOSE_NATIVE_WIN32
 #include "Application.h"
 #include "Frostnux/Events/ApplicationEvent.h"
 #include "Log.h"
@@ -9,7 +8,6 @@
 
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
-#include <GLFW/glfw3native.h>
 
 #ifdef FX_PLATFORM_WINDOWS
 #include "Platform/Windows/WindowsWindow.h"
@@ -127,8 +125,7 @@ namespace Frostnux {
 		dispatcher.Dispatch<WindowCloseEvent>(BIND_EVENT_FN(OnWindowClose));
 		for (auto it = m_LayerStack.end(); it != m_LayerStack.begin(); )
 		{
-			(*--it)->OnEvent(e);
-			if (e.m_Handled)
+			if ((*--it)->OnEvent(e) || e.m_Handled)
 				break;
 		}
 	}

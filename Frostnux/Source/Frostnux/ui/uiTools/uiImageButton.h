@@ -48,6 +48,7 @@ namespace Frostnux {
 		float m_HoverTintAlpha = 0.08f;
 
 		bool m_Hovered = false;
+		bool m_Pressed = false;
 		bool m_UseThemeColor = true;
 
 		std::function<void()> m_Callback;

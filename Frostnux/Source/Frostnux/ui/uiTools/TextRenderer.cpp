@@ -137,6 +137,8 @@ namespace Frostnux
 
 		m_Faces.push_back(std::move(face));
 		m_Initialized = true;
+		m_GlyphCache.reserve(4096);
+		m_AdvanceCache.reserve(4096);
 
 		FX_CORE_INFO("Font loaded: {} (atlas {}x{})", fontPath, m_Faces.back().atlasW, m_Faces.back().atlasH);
 		return true;
@@ -155,11 +157,15 @@ namespace Frostnux
 			return false;
 
 		m_Faces.push_back(std::move(face));
+		for (auto& g : m_AsciiGlyphs)
+			if (g.faceIdx == -2) g.faceIdx = -1;
+		m_AsciiAdvanceState.fill(0);
+		m_AdvanceCache.clear();
 		FX_CORE_INFO("Fallback font loaded: {} (atlas {}x{})", fontPath, m_Faces.back().atlasW, m_Faces.back().atlasH);
 		return true;
 	}
 
-	TextRenderer::BakeStatus TextRenderer::BakeGlyphToFace(FontFace& face, unsigned int cp, CharInfo& out) const
+	TextRenderer::BakeStatus TextRenderer::BakeGlyphToFace(FontFace& face, unsigned int cp, CharInfo& out)
 	{
 		if (stbtt_FindGlyphIndex(&face.info, cp) == 0)
 			return BakeStatus::GlyphMissing;
@@ -203,12 +209,12 @@ namespace Frostnux
 				return BakeStatus::AtlasFull;
 			}
 
-			std::vector<unsigned char> bitmap(static_cast<size_t>(w) * static_cast<size_t>(h));
-			stbtt_MakeCodepointBitmap(&face.info, bitmap.data(), w, h, w, face.scale, face.scale, cp);
+			m_ScratchBitmap.resize(static_cast<size_t>(w) * static_cast<size_t>(h));
+			stbtt_MakeCodepointBitmap(&face.info, m_ScratchBitmap.data(), w, h, w, face.scale, face.scale, cp);
 
 			glBindTexture(GL_TEXTURE_2D, face.textureID);
 			glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-			glTexSubImage2D(GL_TEXTURE_2D, 0, face.atlasX, face.atlasY, w, h, GL_RED, GL_UNSIGNED_BYTE, bitmap.data());
+			glTexSubImage2D(GL_TEXTURE_2D, 0, face.atlasX, face.atlasY, w, h, GL_RED, GL_UNSIGNED_BYTE, m_ScratchBitmap.data());
 			glBindTexture(GL_TEXTURE_2D, 0);
 
 			ci.x0 = static_cast<float>(face.atlasX) / face.atlasW;
@@ -285,6 +291,14 @@ namespace Frostnux
 				cached.info.x1 *= sx;
 				cached.info.y1 *= sy;
 			}
+			for (auto& cached : m_AsciiGlyphs)
+			{
+				if (cached.faceIdx != faceIdx) continue;
+				cached.info.x0 *= sx;
+				cached.info.y0 *= sy;
+				cached.info.x1 *= sx;
+				cached.info.y1 *= sy;
+			}
 		}
 
 		FX_CORE_INFO("Font atlas grown: {}x{} -> {}x{}", oldW, oldH, newW, newH);
@@ -293,11 +307,25 @@ namespace Frostnux
 
 	const TextRenderer::CharInfo* TextRenderer::GetOrCreateGlyph(unsigned int cp, int& outFaceIdx)
 	{
-		auto it = m_GlyphCache.find(cp);
-		if (it != m_GlyphCache.end())
+		CachedGlyph* asciiSlot = cp < 128 ? &m_AsciiGlyphs[cp] : nullptr;
+		if (asciiSlot)
 		{
-			outFaceIdx = it->second.faceIdx;
-			return &it->second.info;
+			if (asciiSlot->faceIdx >= 0)
+			{
+				outFaceIdx = asciiSlot->faceIdx;
+				return &asciiSlot->info;
+			}
+			if (asciiSlot->faceIdx == -2)
+				return nullptr;
+		}
+		else
+		{
+			auto it = m_GlyphCache.find(cp);
+			if (it != m_GlyphCache.end())
+			{
+				outFaceIdx = it->second.faceIdx;
+				return &it->second.info;
+			}
 		}
 
 		for (int i = 0; i < static_cast<int>(m_Faces.size()); ++i)
@@ -324,6 +352,14 @@ namespace Frostnux
 				}
 			}
 
+			if (asciiSlot)
+			{
+				asciiSlot->faceIdx = i;
+				asciiSlot->info = ci;
+				outFaceIdx = i;
+				return &asciiSlot->info;
+			}
+
 			CachedGlyph cg;
 			cg.faceIdx = i;
 			cg.info = ci;
@@ -333,6 +369,8 @@ namespace Frostnux
 			return &res.first->second.info;
 		}
 
+		if (asciiSlot)
+			asciiSlot->faceIdx = -2;
 		return nullptr;
 	}
 
@@ -341,24 +379,30 @@ namespace Frostnux
 		if (!m_Initialized || m_Faces.empty()) return;
 		if (text.empty()) return;
 
-		for (char32_t cp : text)
+		m_GlyphScratch.assign(text.size(), DrawGlyph{});
+
+		for (size_t i = 0; i < text.size(); ++i)
 		{
+			const char32_t cp = text[i];
 			if (cp == U'\t' || cp == U'\n' || cp == U'\r') continue;
-			int fi;
-			GetOrCreateGlyph(static_cast<unsigned int>(cp), fi);
+			int fi = -1;
+			const CharInfo* ci = GetOrCreateGlyph(static_cast<unsigned int>(cp), fi);
+			if (ci)
+				m_GlyphScratch[i] = DrawGlyph{ ci, fi };
 		}
 
 		float curX = x;
 		float curY = y;
 
-		for (char32_t cp : text)
+		for (size_t i = 0; i < text.size(); ++i)
 		{
+			const char32_t cp = text[i];
 			if (cp == U'\t') { curX += GetUTF8CharWidth('\t'); continue; }
 			if (cp == U'\r') continue;
 			if (cp == U'\n') { curX = x; curY += GetLineHeight(); continue; }
 
-			int fi = -1;
-			const CharInfo* ci = GetOrCreateGlyph(static_cast<unsigned int>(cp), fi);
+			const DrawGlyph& glyph = m_GlyphScratch[i];
+			const CharInfo* ci = glyph.info;
 			if (!ci) continue;
 
 			if (ci->width > 0.0f && ci->height > 0.0f)
@@ -366,7 +410,7 @@ namespace Frostnux
 				const float xpos = curX + ci->xoff;
 				const float ypos = curY + ci->yoff;
 
-				Renderer2D::DrawTextQuad(xpos, ypos, ci->width, ci->height, ci->x0, ci->y0, ci->x1, ci->y1, m_Faces[fi].textureID, r, g, b, a);
+				Renderer2D::DrawTextQuad(xpos, ypos, ci->width, ci->height, ci->x0, ci->y0, ci->x1, ci->y1, m_Faces[(size_t)glyph.faceIdx].textureID, r, g, b, a);
 			}
 			curX += ci->advance;
 		}
@@ -374,20 +418,52 @@ namespace Frostnux
 
 	void TextRenderer::DrawTextUTF8(const std::string& text, float x, float y, float r, float g, float b, float a)
 	{
-		if (text.empty())
+		if (!m_Initialized || m_Faces.empty() || text.empty())
 			return;
 
-		std::u32string u32;
-		u32.reserve(text.size());
+		m_GlyphScratch.clear();
 		size_t i = 0;
 		while (i < text.size())
 		{
-			unsigned int cp = DecodeUTF8(text, i);
-			if (cp == 0)
-				break;
-			u32.push_back(static_cast<char32_t>(cp));
+			const unsigned int cp = DecodeUTF8(text, i);
+			if (cp == 0) break;
+			if (cp == '\t' || cp == '\n' || cp == '\r')
+			{
+				m_GlyphScratch.push_back(DrawGlyph{});
+				continue;
+			}
+			int fi = -1;
+			const CharInfo* ci = GetOrCreateGlyph(cp, fi);
+			m_GlyphScratch.push_back(ci ? DrawGlyph{ ci, fi } : DrawGlyph{});
 		}
-		DrawTextUTF32(u32, x, y, r, g, b, a);
+
+		float curX = x;
+		float curY = y;
+		size_t idx = 0;
+		i = 0;
+		while (i < text.size())
+		{
+			const unsigned int cp = DecodeUTF8(text, i);
+			if (cp == 0) break;
+
+			const DrawGlyph& glyph = m_GlyphScratch[idx++];
+
+			if (cp == '\t') { curX += GetUTF8CharWidth('\t'); continue; }
+			if (cp == '\r') continue;
+			if (cp == '\n') { curX = x; curY += GetLineHeight(); continue; }
+
+			const CharInfo* ci = glyph.info;
+			if (!ci) continue;
+
+			if (ci->width > 0.0f && ci->height > 0.0f)
+			{
+				const float xpos = curX + ci->xoff;
+				const float ypos = curY + ci->yoff;
+
+				Renderer2D::DrawTextQuad(xpos, ypos, ci->width, ci->height, ci->x0, ci->y0, ci->x1, ci->y1, m_Faces[(size_t)glyph.faceIdx].textureID, r, g, b, a);
+			}
+			curX += ci->advance;
+		}
 	}
 
 	float TextRenderer::GetTextWidthUTF32(std::u32string_view text) const
@@ -436,9 +512,44 @@ namespace Frostnux
 		if (codepoint == '\n' || codepoint == '\r')
 			return 0.0f;
 
+		if (codepoint < 128)
+		{
+			const uint8_t state = m_AsciiAdvanceState[codepoint];
+			if (state == 1) return m_AsciiAdvance[codepoint];
+			if (state == 2) return 0.0f;
+
+			if (m_AsciiGlyphs[codepoint].faceIdx >= 0)
+			{
+				const float advance = m_AsciiGlyphs[codepoint].info.advance;
+				m_AsciiAdvance[codepoint] = advance;
+				m_AsciiAdvanceState[codepoint] = 1;
+				return advance;
+			}
+
+			for (const auto& face : m_Faces)
+			{
+				if (stbtt_FindGlyphIndex(&face.info, codepoint) != 0)
+				{
+					int advance = 0, lsb = 0;
+					stbtt_GetCodepointHMetrics(&face.info, codepoint, &advance, &lsb);
+					const float value = static_cast<float>(advance) * face.scale;
+					m_AsciiAdvance[codepoint] = value;
+					m_AsciiAdvanceState[codepoint] = 1;
+					return value;
+				}
+			}
+
+			m_AsciiAdvanceState[codepoint] = 2;
+			return 0.0f;
+		}
+
 		auto it = m_GlyphCache.find(codepoint);
 		if (it != m_GlyphCache.end())
 			return it->second.info.advance;
+
+		auto ai = m_AdvanceCache.find(codepoint);
+		if (ai != m_AdvanceCache.end())
+			return ai->second;
 
 		for (const auto& face : m_Faces)
 		{
@@ -446,7 +557,9 @@ namespace Frostnux
 			{
 				int advance = 0, lsb = 0;
 				stbtt_GetCodepointHMetrics(&face.info, codepoint, &advance, &lsb);
-				return static_cast<float>(advance) * face.scale;
+				const float value = static_cast<float>(advance) * face.scale;
+				m_AdvanceCache.emplace(codepoint, value);
+				return value;
 			}
 		}
 		return 0.0f;
@@ -488,6 +601,12 @@ namespace Frostnux
 		}
 		m_Faces.clear();
 		m_GlyphCache.clear();
+		m_AdvanceCache.clear();
+		m_AsciiGlyphs.fill(CachedGlyph{});
+		m_AsciiAdvance.fill(0.0f);
+		m_AsciiAdvanceState.fill(0);
+		m_GlyphScratch.clear();
+		m_ScratchBitmap.clear();
 
 		m_Initialized = false;
 		m_FontSize = 0.0f;

@@ -159,7 +159,11 @@ namespace Frostnux {
 		}
 		else if (st.mode == LineState::Mode::RawString) [[unlikely]]
 		{
-			std::string closer = ")" + st.rawDelim + "\"";
+			std::string closer;
+			closer.reserve(static_cast<size_t>(st.delimLen) + 2);
+			closer += ')';
+			closer.append(st.rawDelim, st.delimLen);
+			closer += '"';
 			std::u32string cu(closer.begin(), closer.end());
 			auto pos = s.find(std::u32string_view(cu));
 			if (pos != std::u32string_view::npos)
@@ -167,7 +171,7 @@ namespace Frostnux {
 				push(0, (int)(pos + cu.size()), TokenType::String);
 				i = (int)(pos + cu.size());
 				st.mode = LineState::Mode::Normal;
-				st.rawDelim.clear();
+				st.clearDelim();
 			}
 			else
 			{
@@ -247,7 +251,7 @@ namespace Frostnux {
 					{
 						push(i, n, TokenType::String);
 						st.mode = LineState::Mode::RawString;
-						st.rawDelim = delim;
+						st.setDelim(delim);
 						end = st; return;
 					}
 					continue;

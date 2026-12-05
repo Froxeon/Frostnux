@@ -9,15 +9,15 @@ project "Sandbox"
 
    includedirs
    {
-        "Source",
-        "../Frostnux/Source",
-        "../Frostnux/vendor/GLFW/include",
-        "../Frostnux/vendor/Glad/include",
-        "../Frostnux/vendor/glm",
-        "../Frostnux/vendor/stb_image",
-        "../Frostnux/vendor/spdlog/include",
-        "../Frostnux/vendor/nlohmann_json/include",
-        "../Frostnux/vendor"
+		"Source",
+		"../Frostnux/Source",
+		"../Frostnux/vendor/GLFW/include",
+		"../Frostnux/vendor/Glad/include",
+		"../Frostnux/vendor/glm",
+		"../Frostnux/vendor/stb_image",
+		"../Frostnux/vendor/spdlog/include",
+		"../Frostnux/vendor/nlohmann_json/include",
+		"../Frostnux/vendor"
    }
 
    links { "Frostnux" }
@@ -25,26 +25,49 @@ project "Sandbox"
    targetdir ("../Binaries/" .. OutputDir)
    objdir ("../Binaries-Intermediates/" .. OutputDir)
 
+   multiprocessorcompile "On"
+
    filter "system:windows"
-       systemversion "latest"
-       defines { "WINDOWS", "FX_PLATFORM_WINDOWS" }
+	   systemversion "latest"
+	   defines { "WINDOWS", "FX_PLATFORM_WINDOWS" }
 
    filter "system:linux"
-       defines { "LINUX", "FX_PLATFORM_LINUX" }
+	   defines { "LINUX", "FX_PLATFORM_LINUX" }
+	   links {
+		   "Frostnux",
+		   "GLFW", "Glad", "GLM", "stb_image",
+		   "GL", "dl",
+		   "X11", "Xrandr", "Xi", "Xcursor", "Xinerama",
+		   "pthread", "m"
+	   }
 
    filter "configurations:Debug"
-       defines { "DEBUG" }
-       runtime "Debug"
-       symbols "On"
+	   defines { "DEBUG", "FX_ENABLE_ASSERTS" }
+	   runtime "Debug"
+	   symbols "On"
 
    filter "configurations:Release"
-       defines { "RELEASE" }
-       runtime "Release"
-       optimize "On"
-       symbols "On"
+	   defines { "RELEASE", "NDEBUG" }
+	   runtime "Release"
+	   optimize "On"
+	   symbols "On"
+
+   filter { "configurations:Release", "system:windows" }
+	   buildoptions { "/Oi", "/Ot", "/Gy", "/Gw" }
+
+   filter { "configurations:Release", "system:linux" }
+	   buildoptions { "-ffunction-sections", "-fdata-sections" }
+	   linkoptions { "-Wl,--gc-sections" }
 
    filter "configurations:Dist"
-       defines { "DIST" }
-       runtime "Release"
-       optimize "On"
-       symbols "Off"
+	   defines { "DIST", "NDEBUG" }
+	   runtime "Release"
+	   optimize "On"
+	   symbols "Off"
+
+   filter { "configurations:Dist", "system:windows" }
+	   buildoptions { "/Oi", "/Ot", "/Gy", "/Gw" }
+
+   filter { "configurations:Dist", "system:linux" }
+	   buildoptions { "-ffunction-sections", "-fdata-sections" }
+	   linkoptions { "-Wl,--gc-sections" }

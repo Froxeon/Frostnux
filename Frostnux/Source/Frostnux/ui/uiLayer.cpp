@@ -783,6 +783,26 @@ namespace Frostnux
 	bool uiLayer::OnEvent(Event& event)
 	{
 		const auto etype = event.GetEventType();
+		const bool isMouse = (etype == EventType::MouseMoved || etype == EventType::MouseButtonPressed || etype == EventType::MouseButtonReleased || etype == EventType::MouseScrolled);
+		const bool isLeftPress = (etype == EventType::MouseButtonPressed && static_cast<MouseButtonPressedEvent&>(event).GetMouseButton() == 0);
+		const bool isLeftRelease = (etype == EventType::MouseButtonReleased && static_cast<MouseButtonReleasedEvent&>(event).GetMouseButton() == 0);
+
+		if (isMouse)
+			MouseCircle::Get().OnEvent(event);
+
+		auto clearCapture = [this]()
+			{
+				m_MouseCapture = MouseCapture::None;
+				m_CapturedWindow = nullptr;
+			};
+
+		auto isWindowAlive = [this](uiWindow* w) -> bool
+			{
+				if (!w) return false;
+				for (auto* x : m_Windows) if (x == w) return true;
+				for (auto* x : DockSystem::Get().GetFloatingWindows()) if (x == w) return true;
+				return false;
+			};
 
 		{
 			EventDispatcher dispatcher(event);
@@ -796,11 +816,82 @@ namespace Frostnux
 		if (uiMessageBox::Get().IsOpen())
 		{
 			uiMessageBox::Get().OnEvent(event);
+			if (isLeftRelease) clearCapture();
 			return true;
 		}
 
-		if (PopupMenu::Get().HandleEvent(&event)) return true;
-		if (TextInputDialog::Get().OnEvent(event)) return true;
+		if (PopupMenu::Get().HandleEvent(&event))
+		{
+			if (isLeftRelease) clearCapture();
+			return true;
+		}
+
+		if (TextInputDialog::Get().OnEvent(event))
+		{
+			if (isLeftRelease) clearCapture();
+			return true;
+		}
+
+		if (etype == EventType::MouseMoved || isLeftRelease)
+		{
+			switch (m_MouseCapture)
+			{
+			case MouseCapture::Window:
+				if (m_CapturedWindow && isWindowAlive(m_CapturedWindow))
+				{
+					m_CapturedWindow->OnEvent(event);
+					if (isLeftRelease) clearCapture();
+					return true;
+				}
+				clearCapture();
+				break;
+
+			case MouseCapture::Editor:
+				m_Editor.OnEvent(event);
+				if (m_Editor.tabCount() == 0)
+					m_WelcomePage.OnEvent(event);
+				if (isLeftRelease) clearCapture();
+				return true;
+
+			case MouseCapture::Dock:
+				DockSystem::Get().OnEvent(event);
+				DockSystem::Get().HandleSplitterEvent(event);
+				if (isLeftRelease) clearCapture();
+				return true;
+
+			case MouseCapture::Overlay:
+				if (m_TitleBar) m_TitleBar->OnEvent(event);
+				if (m_ShortcutBar) m_ShortcutBar->OnEvent(event);
+				if (isLeftRelease) clearCapture();
+				return true;
+
+			default:
+				break;
+			}
+		}
+
+		if (etype == EventType::MouseMoved || isLeftRelease)
+		{
+			if (DockSystem::Get().HasActiveMouseDrag())
+			{
+				m_MouseCapture = MouseCapture::Dock;
+				DockSystem::Get().OnEvent(event);
+				DockSystem::Get().HandleSplitterEvent(event);
+				if (isLeftRelease) clearCapture();
+				return true;
+			}
+
+			if (m_Editor.IsMouseCaptured())
+			{
+				m_MouseCapture = MouseCapture::Editor;
+				m_Editor.OnEvent(event);
+				if (isLeftRelease) clearCapture();
+				return true;
+			}
+		}
+
+		if (isLeftPress)
+			clearCapture();
 
 		if (etype == EventType::KeyPressed)
 		{
@@ -835,16 +926,6 @@ namespace Frostnux
 			}
 		}
 
-		const bool isMouse = (etype == EventType::MouseMoved || etype == EventType::MouseButtonPressed || etype == EventType::MouseButtonReleased || etype == EventType::MouseScrolled);
-
-		auto isWindowAlive = [this](uiWindow* w) -> bool
-			{
-				if (!w) return false;
-				for (auto* x : m_Windows) if (x == w) return true;
-				for (auto* x : DockSystem::Get().GetFloatingWindows()) if (x == w) return true;
-				return false;
-			};
-
 		if (isMouse)
 		{
 			float wmx = 0.0f, wmy = 0.0f;
@@ -870,21 +951,6 @@ namespace Frostnux
 				wmx = (float)mx; wmy = (float)my;
 			}
 
-			if (m_CapturedWindow && (etype == EventType::MouseMoved || etype == EventType::MouseButtonReleased))
-			{
-				if (!isWindowAlive(m_CapturedWindow))
-				{
-					m_CapturedWindow = nullptr;
-				}
-				else
-				{
-					m_CapturedWindow->OnEvent(event);
-					if (etype == EventType::MouseButtonReleased)
-						m_CapturedWindow = nullptr;
-					return true;
-				}
-			}
-
 			const auto& floatsRef = DockSystem::Get().GetFloatingWindows();
 			std::vector<uiWindow*> floats(floatsRef.begin(), floatsRef.end());
 
@@ -900,8 +966,11 @@ namespace Frostnux
 				if (wmx >= win->m_RectX && wmx <= win->m_RectX + win->m_RectWidth && wmy >= win->m_RectY && wmy <= win->m_RectY + win->m_RectHeight)
 				{
 					win->OnEvent(event);
-					if (etype == EventType::MouseButtonPressed)
+					if (isLeftPress)
+					{
 						m_CapturedWindow = win;
+						m_MouseCapture = MouseCapture::Window;
+					}
 					return true;
 				}
 			}
@@ -916,14 +985,25 @@ namespace Frostnux
 				if (wmx >= win->m_RectX && wmx <= win->m_RectX + win->m_RectWidth && wmy >= win->m_RectY && wmy <= win->m_RectY + win->m_RectHeight)
 				{
 					win->OnEvent(event);
-					if (etype == EventType::MouseButtonPressed)
+					if (isLeftPress)
+					{
 						m_CapturedWindow = win;
+						m_MouseCapture = MouseCapture::Window;
+					}
 					return true;
 				}
 			}
 
-			if (DockSystem::Get().OnEvent(event)) return true;
-			if (DockSystem::Get().HandleSplitterEvent(event)) return true;
+			if (DockSystem::Get().OnEvent(event))
+			{
+				if (isLeftPress) m_MouseCapture = MouseCapture::Dock;
+				return true;
+			}
+			if (DockSystem::Get().HandleSplitterEvent(event))
+			{
+				if (isLeftPress) m_MouseCapture = MouseCapture::Dock;
+				return true;
+			}
 		}
 		else
 		{
@@ -941,12 +1021,18 @@ namespace Frostnux
 			if (m_Editor.tabCount() > 0 && m_Editor.OnEvent(event)) return true;
 		}
 
-		MouseCircle::Get().OnEvent(event);
+		if (m_TitleBar && m_TitleBar->OnEvent(event))
+		{
+			if (isLeftPress) m_MouseCapture = MouseCapture::Overlay;
+			return true;
+		}
+		if (m_ShortcutBar && m_ShortcutBar->OnEvent(event))
+		{
+			if (isLeftPress) m_MouseCapture = MouseCapture::Overlay;
+			return true;
+		}
 
-		if (m_TitleBar && m_TitleBar->OnEvent(event)) return true;
-		if (m_ShortcutBar && m_ShortcutBar->OnEvent(event)) return true;
-
-		if (isMouse && !DockSystem::Get().IsDragging())
+		if (isMouse && !DockSystem::Get().HasActiveMouseDrag())
 		{
 			float mmx = 0.0f, mmy = 0.0f;
 			if (etype == EventType::MouseButtonPressed)
@@ -974,8 +1060,12 @@ namespace Frostnux
 			auto& dock = DockSystem::Get();
 			if (mmx >= dock.GetCenterX() && mmx <= dock.GetCenterX() + dock.GetCenterW() && mmy >= dock.GetCenterY() && mmy <= dock.GetCenterY() + dock.GetCenterH())
 			{
-				if ((m_Editor.tabCount() > 0) ? m_Editor.OnEvent(event) : m_WelcomePage.OnEvent(event))
+				const bool handled = (m_Editor.tabCount() > 0) ? m_Editor.OnEvent(event) : m_WelcomePage.OnEvent(event);
+				if (handled)
+				{
+					if (isLeftPress) m_MouseCapture = MouseCapture::Editor;
 					return true;
+				}
 			}
 		}
 

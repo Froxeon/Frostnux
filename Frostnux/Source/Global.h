@@ -1,14 +1,20 @@
 #pragma once
 
+#include <string>
+#include <string_view>
+#include <filesystem>
+
+#include "Frostnux/Core/Log.h"
+
 namespace Frostnux
 {
 
-	static std::string s_MainVersion = "2027.1-Alpha";
-	static std::string s_DetailedVersion = "2027.1-Alpha";
-	static float s_FontSize = 24.0f;
-	static bool s_FontLoaded = false;
+	inline const std::string s_MainVersion = "2027.1-Alpha";
+	inline const std::string s_DetailedVersion = "2027.1-Alpha";
+	inline float s_FontSize = 24.0f;
+	inline bool s_FontLoaded = false;
 
-	static bool CreateFolder(const std::string &path)
+	inline bool CreateFolder(const std::string& path)
 	{
 		try
 		{
@@ -23,7 +29,7 @@ namespace Frostnux
 				return true;
 			}
 		}
-		catch (const std::filesystem::filesystem_error &e)
+		catch (const std::filesystem::filesystem_error& e)
 		{
 			FX_CORE_ERROR("Failed to create directory: {}", e.what());
 			return false;

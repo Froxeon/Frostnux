@@ -171,8 +171,21 @@ namespace Frostnux {
 			MouseButtonPressedEvent& e = (MouseButtonPressedEvent&)event;
 			if (e.GetMouseButton() == FX_MOUSE_BUTTON_LEFT && IsPointInside(e.GetMouseX(), e.GetMouseY(), parentX, parentY))
 			{
-				if (m_Callback) m_Callback();
+				m_Pressed = true;
+				m_Hovered = true;
 				return true;
+			}
+		}
+		else if (event.GetEventType() == EventType::MouseButtonReleased)
+		{
+			MouseButtonReleasedEvent& e = (MouseButtonReleasedEvent&)event;
+			if (e.GetMouseButton() == FX_MOUSE_BUTTON_LEFT)
+			{
+				const bool fire = m_Pressed && IsPointInside(e.GetMouseX(), e.GetMouseY(), parentX, parentY);
+				const bool wasPressed = m_Pressed;
+				m_Pressed = false;
+				if (fire && m_Callback) m_Callback();
+				return wasPressed;
 			}
 		}
 		return false;

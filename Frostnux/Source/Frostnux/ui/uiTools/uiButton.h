@@ -48,6 +48,7 @@ namespace Frostnux {
 		float m_X, m_Y, m_Width, m_Height;
 		float m_Color[4];
 		bool m_Hovered = false;
+		bool m_Pressed = false;
 		std::function<void()> m_Callback;
 		ButtonStyles m_ButtonStyle;
 

@@ -4,6 +4,8 @@
 #include <unordered_map>
 #include <vector>
 #include <optional>
+#include <array>
+#include <cstdint>
 #include <stb_truetype.h>
 
 namespace Frostnux {
@@ -64,12 +66,18 @@ namespace Frostnux {
 			CharInfo	info{};
 		};
 
+		struct DrawGlyph
+		{
+			const CharInfo* info = nullptr;
+			int				faceIdx = -1;
+		};
+
 		enum class BakeStatus { Ok, GlyphMissing, AtlasFull };
 
 		bool LoadFace(FontFace& face, const std::string& path, float fontSize, int atlasSize);
 		void CreateAtlas(FontFace& face, int w, int h);
 
-		BakeStatus BakeGlyphToFace(FontFace& face, unsigned int cp, CharInfo& out) const;
+		BakeStatus BakeGlyphToFace(FontFace& face, unsigned int cp, CharInfo& out);
 
 		bool GrowAtlas(FontFace& face);
 
@@ -82,6 +90,14 @@ namespace Frostnux {
 
 		std::vector<FontFace> m_Faces;
 		std::unordered_map<unsigned int, CachedGlyph> m_GlyphCache;
+		std::array<CachedGlyph, 128> m_AsciiGlyphs{};
+
+		mutable std::array<float, 128> m_AsciiAdvance{};
+		mutable std::array<uint8_t, 128> m_AsciiAdvanceState{};
+		mutable std::unordered_map<unsigned int, float> m_AdvanceCache;
+
+		std::vector<DrawGlyph> m_GlyphScratch;
+		std::vector<unsigned char> m_ScratchBitmap;
 	};
 
 }

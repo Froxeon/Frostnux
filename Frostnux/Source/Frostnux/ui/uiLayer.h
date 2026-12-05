@@ -91,6 +91,9 @@ namespace Frostnux {
 		ProjectSettingsWindow* m_ProjectSettingsWindow = nullptr;
 		uiWindow* m_CapturedWindow = nullptr;
 
+		enum class MouseCapture : uint8_t { None, Window, Editor, Dock, Overlay };
+		MouseCapture m_MouseCapture = MouseCapture::None;
+
 		ProjectIndex m_ProjectIndex;
 		WelcomePage m_WelcomePage;
 		Solution m_Solution;

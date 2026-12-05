@@ -7,6 +7,8 @@
 
 #ifdef FX_PLATFORM_WINDOWS
 #include <windows.h>
+#else
+#include <sys/types.h>
 #endif
 
 namespace Frostnux {

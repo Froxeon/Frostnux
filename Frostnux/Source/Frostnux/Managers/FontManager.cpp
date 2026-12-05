@@ -3,6 +3,8 @@
 
 namespace Frostnux {
 
+	uint64_t FontManager::s_Generation = 0;
+
 	FontManager& FontManager::Get()
 	{
 		static FontManager instance;
@@ -17,14 +19,17 @@ namespace Frostnux {
 		{
 			it->second->Unload();
 			m_Fonts.erase(it);
+			++s_Generation;
 		}
 		auto font = std::make_unique<TextRenderer>();
 		if (!font->LoadFont(filepath, size))
 		{
 			FX_CORE_ERROR("Failed to load font: {} at size {}", filepath, size);
+			++s_Generation;
 			return false;
 		}
 		m_Fonts[key] = std::move(font);
+		++s_Generation;
 		return true;
 	}
 
@@ -51,6 +56,7 @@ namespace Frostnux {
 	void FontManager::UnloadAll()
 	{
 		m_Fonts.clear();
+		++s_Generation;
 	}
 
 }

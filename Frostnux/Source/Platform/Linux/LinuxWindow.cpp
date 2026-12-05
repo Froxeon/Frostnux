@@ -52,12 +52,6 @@ namespace Frostnux {
 
 		m_Data.WindowPtr = this;
 
-		m_CursorArrow = glfwCreateStandardCursor(GLFW_ARROW_CURSOR);
-		m_CursorHResize = glfwCreateStandardCursor(GLFW_HRESIZE_CURSOR);
-		m_CursorVResize = glfwCreateStandardCursor(GLFW_VRESIZE_CURSOR);
-		m_CursorNWSE = glfwCreateStandardCursor(GLFW_RESIZE_NWSE_CURSOR);
-		m_CursorNESW = glfwCreateStandardCursor(GLFW_RESIZE_NESW_CURSOR);
-
 		FX_CORE_INFO("Creating window {0} ({1}, {2})", props.Title, props.Width, props.Height);
 
 		if (!s_GLFWInitialized)
@@ -68,10 +62,17 @@ namespace Frostnux {
 			s_GLFWInitialized = true;
 		}
 
+		m_CursorArrow = glfwCreateStandardCursor(GLFW_ARROW_CURSOR);
+		m_CursorHResize = glfwCreateStandardCursor(GLFW_HRESIZE_CURSOR);
+		m_CursorVResize = glfwCreateStandardCursor(GLFW_VRESIZE_CURSOR);
+		m_CursorNWSE = glfwCreateStandardCursor(GLFW_RESIZE_NWSE_CURSOR);
+		m_CursorNESW = glfwCreateStandardCursor(GLFW_RESIZE_NESW_CURSOR);
+
 		glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
 		glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 5);
 		glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 		glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
+		glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
 
 		GLFWwindow* sharedContext = nullptr;
 
@@ -81,6 +82,24 @@ namespace Frostnux {
 			sharedContext = static_cast<GLFWwindow*>(app->GetWindow().GetNativeWindow());
 		}
 		m_Window = glfwCreateWindow((int)props.Width, (int)props.Height, m_Data.Title.c_str(), nullptr, sharedContext);
+
+		if (!m_Window)
+		{
+			glfwDefaultWindowHints();
+			glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+			glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+			glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+			glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
+			glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
+			m_Window = glfwCreateWindow((int)props.Width, (int)props.Height, m_Data.Title.c_str(), nullptr, sharedContext);
+		}
+
+		if (!m_Window)
+		{
+			FX_CORE_FATAL("Failed to create GLFW window!");
+			return;
+		}
+
 		glfwMakeContextCurrent(m_Window);
 		int status = gladLoadGLLoader((GLADloadproc)glfwGetProcAddress);
 		FX_CORE_ASSERT(status, "Could not initialize Glad!");
@@ -206,9 +225,6 @@ namespace Frostnux {
 					self->UpdateResizeCursor(edge);
 				}
 
-				int edge = self->GetResizeEdge((float)xPos, (float)yPos);
-				self->UpdateResizeCursor(edge);
-
 				MouseMovedEvent event((float)xPos, (float)yPos);
 				if (data.EventCallback) data.EventCallback(event);
 			});
@@ -224,11 +240,23 @@ namespace Frostnux {
 
 	void LinuxWindow::Shutdown()
 	{
-		glfwDestroyWindow(m_Window);
+		if (m_CursorArrow) { glfwDestroyCursor(m_CursorArrow); m_CursorArrow = nullptr; }
+		if (m_CursorHResize) { glfwDestroyCursor(m_CursorHResize); m_CursorHResize = nullptr; }
+		if (m_CursorVResize) { glfwDestroyCursor(m_CursorVResize); m_CursorVResize = nullptr; }
+		if (m_CursorNWSE) { glfwDestroyCursor(m_CursorNWSE); m_CursorNWSE = nullptr; }
+		if (m_CursorNESW) { glfwDestroyCursor(m_CursorNESW); m_CursorNESW = nullptr; }
+
+		if (m_Window)
+		{
+			glfwDestroyWindow(m_Window);
+			m_Window = nullptr;
+		}
 	}
 
 	void LinuxWindow::OnUpdate()
 	{
+		if (!m_Window)
+			return;
 		glfwPollEvents();
 		glfwSwapBuffers(m_Window);
 	}
@@ -241,13 +269,17 @@ namespace Frostnux {
 	void LinuxWindow::SetVSync(bool enabled)
 	{
 		m_Data.VSync = enabled;
-		glfwSwapInterval(enabled ? 1 : 0);
+		if (m_Window)
+			glfwSwapInterval(enabled ? 1 : 0);
 	}
 
 	bool LinuxWindow::IsVSync() const { return m_Data.VSync; }
 
 	void LinuxWindow::SetUnsemi_transparency(double value)
 	{
+		if (!m_Window)
+			return;
+
 #ifdef FX_PLATFORM_LINUX
 		if (m_Data.unsemi_transparency == value)
 			return;
@@ -255,7 +287,7 @@ namespace Frostnux {
 		m_Data.unsemi_transparency = value;
 
 		Display* display = glfwGetX11Display();
-		Window x11Window = glfwGetX11Window(m_Window);
+		::Window x11Window = glfwGetX11Window(m_Window);
 		if (!display || !x11Window) return;
 
 		unsigned long Value = (unsigned long)(value * 0xFFFFFFFF);
@@ -272,6 +304,8 @@ namespace Frostnux {
 
 	int LinuxWindow::GetResizeEdge(float mx, float my) const
 	{
+		if (!m_Window)
+			return 0;
 		if (glfwGetWindowAttrib(m_Window, GLFW_MAXIMIZED))
 			return 0;
 
@@ -298,6 +332,9 @@ namespace Frostnux {
 
 	void LinuxWindow::UpdateResizeCursor(int edge)
 	{
+		if (!m_Window)
+			return;
+
 		GLFWcursor* cursor = m_CursorArrow;
 		switch (edge)
 		{
@@ -312,6 +349,9 @@ namespace Frostnux {
 
 	void LinuxWindow::StartResizeWindow(int edge, int mouseX, int mouseY)
 	{
+		if (!m_Window)
+			return;
+
 		m_IsResizingWindow = true;
 		m_ResizeEdgeType = edge;
 		m_ResizeStartMouseX = mouseX;
@@ -323,7 +363,7 @@ namespace Frostnux {
 
 	void LinuxWindow::DoResizeWindow(int mouseX, int mouseY)
 	{
-		if (!m_IsResizingWindow) return;
+		if (!m_IsResizingWindow || !m_Window) return;
 		int dx = mouseX - m_ResizeStartMouseX;
 		int dy = mouseY - m_ResizeStartMouseY;
 		int newX = m_ResizeStartWindowX;
@@ -375,16 +415,20 @@ namespace Frostnux {
 		{
 			glfwSetWindowPos(m_Window, newX, newY);
 		}
-		SettingsManager::Get().Save();
 	}
 
 	void LinuxWindow::StopResizeWindow()
 	{
+		if (m_IsResizingWindow)
+			SettingsManager::Get().Save();
 		m_IsResizingWindow = false;
 	}
 
 	void LinuxWindow::SetWindowIcon(GLFWwindow* window)
 	{
+		if (!window)
+			return;
+
 		int width, height, channels;
 		std::string iconPath;
 		iconPath = "Resources/Images/Frostnux.png";
@@ -402,39 +446,46 @@ namespace Frostnux {
 		image.height = height;
 		image.pixels = data;
 		glfwSetWindowIcon(window, 1, &image);
+		stbi_image_free(data);
 	}
 
 	void LinuxWindow::Close()
 	{
-		glfwSetWindowShouldClose(m_Window, GLFW_TRUE);
+		if (m_Window)
+			glfwSetWindowShouldClose(m_Window, GLFW_TRUE);
 	}
 
 	bool LinuxWindow::ShouldClose() const
 	{
-		return glfwWindowShouldClose(m_Window) == GLFW_TRUE;
+		return !m_Window || glfwWindowShouldClose(m_Window) == GLFW_TRUE;
 	}
 
 	void LinuxWindow::Maximize()
 	{
-		glfwMaximizeWindow(m_Window);
+		if (m_Window)
+			glfwMaximizeWindow(m_Window);
 	}
 
 	bool LinuxWindow::IsMaximized() const
 	{
-		return glfwGetWindowAttrib(m_Window, GLFW_MAXIMIZED) == GLFW_TRUE;
+		return m_Window && glfwGetWindowAttrib(m_Window, GLFW_MAXIMIZED) == GLFW_TRUE;
 	}
 
 	float LinuxWindow::GetContentScaleX() const
 	{
+		if (!m_Window)
+			return 1.0f;
 		float xs = 1.0f, ys = 1.0f;
-		glfwGetWindowContentScale(static_cast<GLFWwindow*>(m_Window), &xs, &ys);
+		glfwGetWindowContentScale(m_Window, &xs, &ys);
 		return xs;
 	}
 
 	float LinuxWindow::GetContentScaleY() const
 	{
+		if (!m_Window)
+			return 1.0f;
 		float xs = 1.0f, ys = 1.0f;
-		glfwGetWindowContentScale(static_cast<GLFWwindow*>(m_Window), &xs, &ys);
+		glfwGetWindowContentScale(m_Window, &xs, &ys);
 		return ys;
 	}
 

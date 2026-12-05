@@ -54,6 +54,7 @@ namespace Frostnux {
 		Tab& newFile(const std::string& title = "Untitled");
 		[[nodiscard]] int activeIndex()	const { return m_Active; }
 		[[nodiscard]] int tabCount()	const { return static_cast<int>(m_Tabs.size()); }
+		[[nodiscard]] bool IsMouseCaptured() const;
 		Tab* GetTab(int idx);
 
 		void update(double dt, double now);

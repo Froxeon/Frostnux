@@ -85,11 +85,7 @@ namespace Frostnux {
 		bool IsDragging() const { return m_DraggingWindow != nullptr; }
 		bool HasActiveMouseDrag() const
 		{
-			return m_DraggingWindow != nullptr
-				|| m_IsDraggingTab
-				|| m_TabDragCandidate != nullptr
-				|| m_TabDragSourceLeaf != nullptr
-				|| m_DragSplitter != nullptr;
+			return m_DraggingWindow != nullptr || m_IsDraggingTab || m_TabDragCandidate != nullptr || m_TabDragSourceLeaf != nullptr || m_DragSplitter != nullptr;
 		}
 		uiWindow* GetDraggingWindow() const { return m_DraggingWindow; }
 

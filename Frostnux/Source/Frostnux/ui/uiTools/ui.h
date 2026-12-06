@@ -16,6 +16,7 @@
 #include "SolutionExplorer.h"
 #include "PropertiesWindow.h"
 #include "OutputPanel.h"
+#include "ErrorListPanel.h"
 #include "WelcomePage.h"
 #include "TextInputDialog.h"
 

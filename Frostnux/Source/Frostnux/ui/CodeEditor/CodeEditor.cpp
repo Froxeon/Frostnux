@@ -9,6 +9,42 @@ namespace Frostnux {
 
 	namespace {
 
+		std::string normalizeDiagPath(const std::string& p)
+		{
+			std::error_code ec;
+			auto abs = std::filesystem::weakly_canonical(std::filesystem::path(p), ec);
+			if (ec) abs = std::filesystem::absolute(std::filesystem::path(p), ec);
+
+			std::string s = abs.generic_string();
+			for (auto& c : s)
+			{
+				if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+			}
+			return s;
+		}
+
+		int byteColumnToIndex(std::u32string_view line, int byteColumn)
+		{
+			if (byteColumn <= 1) return 0;
+
+			int remaining = byteColumn - 1;
+			int index = 0;
+
+			for (char32_t c : line)
+			{
+				int bytes = 1;
+				if (c >= 0x10000) bytes = 4;
+				else if (c >= 0x800) bytes = 3;
+				else if (c >= 0x80) bytes = 2;
+
+				if (bytes > remaining) break;
+
+				remaining -= bytes;
+				++index;
+			}
+			return index;
+		}
+
 		char32_t toLowerUnicode(char32_t c)
 		{
 			if (c >= U'A' && c <= U'Z') return c + 32;
@@ -1326,6 +1362,17 @@ namespace Frostnux {
 			const float closeX = tx + w - kCloseSize - 6.0f;
 			const float closeY = m_vpY + (m_TabBarH - kCloseSize) * 0.5f;
 
+			if (!tab.path.empty())
+			{
+				const int errCount = DiagnosticCountFor(tab.path, true);
+				const int allCount = DiagnosticCountFor(tab.path, false);
+				if (allCount > 0)
+				{
+					const Color dot = errCount > 0 ? Color{ 0.92f, 0.28f, 0.28f, 1.0f } : Color{ 0.92f, 0.72f, 0.22f, 1.0f };
+					m_Renderer->drawRect(closeX - 14.0f, m_vpY + m_TabBarH * 0.5f - 3.0f, 6.0f, 6.0f, dot);
+				}
+			}
+
 			if (i == hoveredClose)
 			{
 				Color btnBg = { 0.30f, 0.30f, 0.32f, 0.9f };
@@ -1432,6 +1479,11 @@ namespace Frostnux {
 			{
 				m_Renderer->drawText(text.substr(cursor), x, y, m_CharScale, m_Theme.text);
 			}
+		}
+
+		if (!t.path.empty())
+		{
+			drawDiagnosticUnderlines(t, textX, textY, textH, cachedNormPath(t.path));
 		}
 	}
 
@@ -3239,6 +3291,97 @@ namespace Frostnux {
 		t->selection.clear(p);
 		t->desiredCol = p.col;
 		ensureCursorVisible(*t);
+	}
+
+	void CodeEditor::ClearDiagnostics()
+	{
+		m_Diags.clear();
+	}
+
+	const std::string& CodeEditor::cachedNormPath(const std::string& raw) const
+	{
+		auto it = m_NormPathCache.find(raw);
+		if (it != m_NormPathCache.end()) return it->second;
+		return m_NormPathCache.emplace(raw, normalizeDiagPath(raw)).first->second;
+	}
+
+	void CodeEditor::SetDiagnostics(const std::vector<Diagnostic>& diags)
+	{
+		m_Diags.clear();
+
+		for (const auto& d : diags)
+		{
+			if (d.file.empty() || d.line <= 0) continue;
+			if (d.severity == DiagnosticSeverity::Note) continue;
+
+			LineDiag ld;
+			ld.line = d.line;
+			ld.column = d.column > 0 ? d.column : 1;
+			ld.isError = (d.severity == DiagnosticSeverity::Error);
+
+			m_Diags[cachedNormPath(d.file.string())].push_back(ld);
+		}
+
+		for (auto& [path, list] : m_Diags)
+		{
+			std::sort(list.begin(), list.end(), [](const LineDiag& a, const LineDiag& b)
+				{
+					if (a.line != b.line) return a.line < b.line;
+					return a.column < b.column;
+				});
+		}
+	}
+
+	int CodeEditor::DiagnosticCountFor(const std::string& path, bool errorsOnly) const
+	{
+		if (path.empty()) return 0;
+
+		auto it = m_Diags.find(cachedNormPath(path));
+		if (it == m_Diags.end()) return 0;
+
+		int count = 0;
+		for (const auto& d : it->second)
+		{
+			if (!errorsOnly || d.isError) ++count;
+		}
+		return count;
+	}
+
+	void CodeEditor::drawDiagnosticUnderlines(Tab& t, float textX, float textY, float textH, const std::string& normPath)
+	{
+		auto it = m_Diags.find(normPath);
+		if (it == m_Diags.end()) return;
+
+		const int firstRow = std::max(0, static_cast<int>(t.scrollY / m_LineHeight));
+		const int visRows = static_cast<int>(textH / m_LineHeight) + 2;
+		const int totalRows = visualRowCount(t);
+
+		for (int row = firstRow; row < std::min(totalRows, firstRow + visRows); ++row)
+		{
+			const int line = visualRowToLine(t, row);          // 0-based
+			const float y = textY + static_cast<float>(row) * m_LineHeight - static_cast<float>(t.scrollY);
+
+			const auto text = t.buffer.line(line);
+			const int textLen = static_cast<int>(text.size());
+
+			for (const auto& d : it->second)
+			{
+				if (d.line != line + 1) continue;
+
+				const int start = byteColumnToIndex(text, d.column);
+				int end = start;
+				while (end < textLen && text[end] != U' ' && text[end] != U'\t' && text[end] != U',' && text[end] != U')' && text[end] != U';')
+					++end;
+				if (end <= start) end = std::min(start + 1, textLen);
+
+				const float x0 = textX - static_cast<float>(t.scrollX) + colToX(t, line, start);
+				const float x1 = textX - static_cast<float>(t.scrollX) + colToX(t, line, end);
+				if (x1 - x0 < 2.0f) continue;
+
+				const Color c = d.isError ? Color{ 0.95f, 0.30f, 0.30f, 1.0f } : Color{ 0.95f, 0.72f, 0.25f, 1.0f };
+				m_Renderer->drawRect(x0, y + m_LineHeight - 4.0f, x1 - x0, 1.5f, c);
+			}
+		}
 	}
 
 }

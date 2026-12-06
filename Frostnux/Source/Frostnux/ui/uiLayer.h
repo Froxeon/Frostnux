@@ -8,6 +8,7 @@
 #include "uiTools/ui.h"
 #include "Frostnux/DebugSystem/Debugger.h"
 #include "uiTools/ProjectSettingsWindow.h"
+#include "Frostnux/BuildSystem/Diagnostic.h"
 #include "Frostnux/Core/Application.h"
 
 #include <vector>
@@ -88,6 +89,7 @@ namespace Frostnux {
 		SolutionExplorer* m_SolutionExplorer = nullptr;
 		PropertiesWindow* m_Properties = nullptr;
 		OutputPanel* m_OutputPanel = nullptr;
+		ErrorListPanel* m_ErrorListPanel = nullptr;
 		ProjectSettingsWindow* m_ProjectSettingsWindow = nullptr;
 		uiWindow* m_CapturedWindow = nullptr;
 
@@ -104,6 +106,10 @@ namespace Frostnux {
 		std::thread m_BuildThread;
 		std::mutex m_OutputMutex;
 		std::queue<std::string> m_OutputQueue;
+
+		std::mutex m_DiagnosticMutex;
+		std::vector<Diagnostic> m_DiagnosticQueue;
+		std::vector<Diagnostic> m_AllDiagnostics;
 
 		bool m_CurrentIsDarkTheme = false;
 		std::atomic<bool> m_IsBuilding{ false };
@@ -133,6 +139,8 @@ namespace Frostnux {
 		void QueueOutput(const std::string& line);
 		void QueueOutputBlock(const std::vector<std::string>& lines);
 		void FlushOutputQueue();
+		void FlushDiagnosticQueue();
+		void EnqueueDiagnostics(const std::vector<Diagnostic>& diags);
 		void RefreshUIText();
 		void PollBuildStatus();
 		static std::string TranslateText(const std::string& key, const std::string& fallback);

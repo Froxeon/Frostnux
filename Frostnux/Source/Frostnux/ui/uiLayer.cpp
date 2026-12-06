@@ -126,7 +126,6 @@ namespace Frostnux
 			return h;
 		}
 
-		// 目标文件名取自源文件相对路径，不同目录下的同名源文件不会再互相覆盖
 		std::filesystem::path ObjectPathFor(const std::filesystem::path& objDir, const std::filesystem::path& srcRel)
 		{
 			std::string key = srcRel.generic_string();
@@ -138,7 +137,6 @@ namespace Frostnux
 			return objDir / (key + ".o");
 		}
 
-		// 读取 g++ -MMD 生成的依赖清单，只取第一条规则，-MP 补的伪目标在空行之后
 		std::vector<std::filesystem::path> ReadDepfile(const std::filesystem::path& depPath)
 		{
 			std::vector<std::filesystem::path> deps;
@@ -164,7 +162,6 @@ namespace Frostnux
 				break;
 			}
 
-			// 目标路径里带盘符（H:/...），所以用 ": " 而不是 ':' 做分隔
 			const auto sep = joined.find(": ");
 			if (sep == std::string::npos) return deps;
 
@@ -210,7 +207,6 @@ namespace Frostnux
 
 			for (auto d : deps)
 			{
-				// .d 里的相对路径是相对项目目录的，不能拿当前进程目录去 stat
 				if (d.is_relative()) d = baseDir / d;
 
 				const uint64_t t = GetFileTimestamp(d);
@@ -364,6 +360,13 @@ namespace Frostnux
 			});
 		m_OutputPanel = new OutputPanel(j.value("Output", "Output"));
 
+		m_ErrorListPanel = new ErrorListPanel(j.value("Error List", "Error List"));
+		m_ErrorListPanel->OnDiagnosticClicked = [this](const Diagnostic& d)
+			{
+				if (d.file.empty() || d.line <= 0) return;
+				m_Editor.GotoLocation(d.file.string(), d.line);
+			};
+
 		m_Debugger = CreateDebugger();
 
 		m_DebugPanel = new DebugPanel(j.value("Debug", "Debug"), m_Debugger.get());
@@ -400,6 +403,7 @@ namespace Frostnux
 
 		m_Windows.push_back(m_ProjectSettingsWindow);
 		m_Windows.push_back(m_OutputPanel);
+		m_Windows.push_back(m_ErrorListPanel);
 		m_Windows.push_back(m_SolutionExplorer);
 		m_Windows.push_back(m_Properties);
 		m_Windows.push_back(m_DebugPanel);
@@ -408,6 +412,7 @@ namespace Frostnux
 		dock.RegisterWindow("Solution Explorer", m_SolutionExplorer);
 		dock.RegisterWindow("Properties", m_Properties);
 		dock.RegisterWindow("Output", m_OutputPanel);
+		dock.RegisterWindow("Error List", m_ErrorListPanel);
 		dock.RegisterWindow("Debug", m_DebugPanel);
 
 		const std::filesystem::path layoutPath = std::filesystem::current_path() / "Resources" / "layout.json";
@@ -629,6 +634,7 @@ namespace Frostnux
 		}
 
 		FlushOutputQueue();
+		FlushDiagnosticQueue();
 		FlushDebugQueue();
 
 		std::string langCode = LanguageManager::GetLanguageCode();
@@ -1050,7 +1056,6 @@ namespace Frostnux
 		m_OutputQueue.push(line);
 	}
 
-	// 并行编译时按 job 整段入队，避免多个线程的输出在面板里交错
 	void uiLayer::QueueOutputBlock(const std::vector<std::string>& lines)
 	{
 		std::lock_guard<std::mutex> lock(m_OutputMutex);
@@ -1070,6 +1075,30 @@ namespace Frostnux
 		}
 	}
 
+	void uiLayer::EnqueueDiagnostics(const std::vector<Diagnostic>& diags)
+	{
+		if (diags.empty()) return;
+
+		std::lock_guard<std::mutex> lock(m_DiagnosticMutex);
+		m_DiagnosticQueue.insert(m_DiagnosticQueue.end(), diags.begin(), diags.end());
+	}
+
+	void uiLayer::FlushDiagnosticQueue()
+	{
+		if (!m_ErrorListPanel) return;
+
+		std::vector<Diagnostic> drained;
+		{
+			std::lock_guard<std::mutex> lock(m_DiagnosticMutex);
+			if (m_DiagnosticQueue.empty()) return;
+			drained.swap(m_DiagnosticQueue);
+		}
+		m_ErrorListPanel->AppendDiagnostics(drained);
+
+		m_AllDiagnostics.insert(m_AllDiagnostics.end(), drained.begin(), drained.end());
+		m_Editor.SetDiagnostics(m_AllDiagnostics);
+	}
+
 	void uiLayer::BuildSolution()
 	{
 		if (m_IsBuilding) return;
@@ -1082,6 +1111,13 @@ namespace Frostnux
 		}
 
 		if (m_OutputPanel) m_OutputPanel->Clear();
+		if (m_ErrorListPanel) m_ErrorListPanel->Clear();
+		m_AllDiagnostics.clear();
+		m_Editor.ClearDiagnostics();
+		{
+			std::lock_guard<std::mutex> lock(m_DiagnosticMutex);
+			m_DiagnosticQueue.clear();
+		}
 		m_IsBuilding = true;
 
 		if (m_BuildThread.joinable())
@@ -1169,7 +1205,6 @@ namespace Frostnux
 			std::error_code ec;
 			std::filesystem::create_directories(objDir, ec);
 
-			// 编译器路径 + 全部编译与链接参数一起参与签名，参数变了必须整体重编
 			const std::string signature = tc.compiler.generic_string() + "|" + baseFlags + "|" + cfgFlags + "|" + depFlags;
 			const auto sigPath = objDir / "build.signature";
 			const uint64_t sigHash = HashString(signature);
@@ -1245,6 +1280,14 @@ namespace Frostnux
 						lines.push_back("  [Error] Failed compiling " + job.src.filename().string());
 					QueueOutputBlock(lines);
 
+					std::vector<Diagnostic> diags;
+					for (const auto& l : lines)
+					{
+						Diagnostic d;
+						if (ParseDiagnosticLine(l, d)) diags.push_back(d);
+					}
+					EnqueueDiagnostics(diags);
+
 					if (exitCode != 0)
 					{
 						std::lock_guard<std::mutex> lock(failMutex);
@@ -1303,8 +1346,11 @@ namespace Frostnux
 				{
 					QueueOutput("[Build] Archiving " + proj->name + "...");
 
-					// ar rcs 只添加或替换，不删除旧成员，先删掉旧库避免残留已移除源文件的符号
 					std::error_code rmEc;
+					if (std::filesystem::exists(libPath, rmEc))
+					{
+						QueueOutput("[Link] Replacing stale " + libPath.filename().string());
+					}
 					std::filesystem::remove(libPath, rmEc);
 
 					std::string arCmd = QuotePath(tc.archiver) + " rcs " + QuotePath(libPath);

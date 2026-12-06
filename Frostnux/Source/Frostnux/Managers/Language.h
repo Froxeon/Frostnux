@@ -47,7 +47,6 @@ namespace Frostnux {
 			}
 		}
 
-		// 返回当前语言的文本表，只在首次访问或切换语言后读盘
 		static const nlohmann::json& GetText();
 
 		static std::string Translate(const std::string& key, const std::string& fallback)

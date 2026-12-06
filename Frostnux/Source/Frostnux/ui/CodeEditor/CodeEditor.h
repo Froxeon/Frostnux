@@ -1,5 +1,6 @@
 #pragma once
 #include "Tab.h"
+#include "Frostnux/BuildSystem/Diagnostic.h"
 
 #include "Frostnux/Events/Event.h"
 #include "Frostnux/Events/KeyEvent.h"
@@ -120,6 +121,10 @@ namespace Frostnux {
 		void ClearExecutionLine();
 
 		void GotoLocation(const std::string& file, int line);
+
+		void SetDiagnostics(const std::vector<Diagnostic>& diags);
+		void ClearDiagnostics();
+		[[nodiscard]] int DiagnosticCountFor(const std::string& path, bool errorsOnly) const;
 	private:
 		std::function<std::string()>			m_GetClipboard;
 		std::function<void(const std::string&)>	m_SetClipboard;
@@ -135,6 +140,18 @@ namespace Frostnux {
 
 		std::vector<std::unique_ptr<Tab>> m_Tabs;
 		std::map<std::string, std::set<int>> m_Breakpoints;
+
+		struct LineDiag
+		{
+			int		line = 1;
+			int		column = 1;
+			bool	isError = true;
+		};
+
+		std::map<std::string, std::vector<LineDiag>> m_Diags;
+		mutable std::map<std::string, std::string> m_NormPathCache;
+		const std::string& cachedNormPath(const std::string& raw) const;
+		void drawDiagnosticUnderlines(Tab& t, float textX, float textY, float textH, const std::string& normPath);
 		std::string	m_ExecFullname;
 		int			m_ExecLine = 0;
 		int m_Active = -1;

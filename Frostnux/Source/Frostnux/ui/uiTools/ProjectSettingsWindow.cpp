@@ -44,10 +44,7 @@ namespace Frostnux {
 
 	void ProjectSettingsWindow::DrawContent()
 	{
-		std::string path = "Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json";
-		std::ifstream file(path);
-		nlohmann::json j;
-		file >> j;
+		const nlohmann::json& j = LanguageManager::GetText();
 		uiWindow::DrawContent();
 		if (!m_Project) return;
 
@@ -82,15 +79,13 @@ namespace Frostnux {
 
 	void ProjectSettingsWindow::DrawGeneralTab(float x, float y, float w)
 	{
-		std::string path = "Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json";
-		std::ifstream file(path);
-		nlohmann::json j;
-		file >> j;
+		const nlohmann::json& j = LanguageManager::GetText();
 
 		TextRenderer::Get().DrawTextUTF8(j.value("Project Type", "Project Type"), x, y, 0.7f, 0.7f, 0.7f, 1);
 		y += 25;
 
-		const char* types[] = { j.value("Console App", "Console App").c_str(), j.value("Static Library", "Static Library").c_str(), j.value("Dynamic Library", "Dynamic Library").c_str() };
+		const std::string types[] = { j.value("Console App", "Console App"), j.value("Static Library", "Static Library"), j.value("Dynamic Library", "Dynamic Library") };
+
 		float btnW = 120.0f;
 		for (int i = 0; i < 3; ++i)
 		{
@@ -122,10 +117,7 @@ namespace Frostnux {
 
 	void ProjectSettingsWindow::DrawCompilerTab(float x, float y, float w)
 	{
-		std::string path = "Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json";
-		std::ifstream file(path);
-		nlohmann::json j;
-		file >> j;
+		const nlohmann::json& j = LanguageManager::GetText();
 
 		ProjectConfig* cfg = GetActiveConfig();
 		if (!cfg) return;
@@ -178,10 +170,7 @@ namespace Frostnux {
 
 	void ProjectSettingsWindow::DrawLinkerTab(float x, float y, float w)
 	{
-		std::string path = "Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json";
-		std::ifstream file(path);
-		nlohmann::json j;
-		file >> j;
+		const nlohmann::json& j = LanguageManager::GetText();
 
 		ProjectConfig* cfg = GetActiveConfig();
 		if (!cfg) return;

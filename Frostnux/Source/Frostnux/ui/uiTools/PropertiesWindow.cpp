@@ -129,10 +129,7 @@ namespace Frostnux {
 
 	void PropertiesWindow::RefreshText()
 	{
-		nlohmann::json j;
-		std::string path = "Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json";
-		std::ifstream file(path);
-		file >> j;
+		const nlohmann::json& j = LanguageManager::GetText();
 
 		std::string selection = j.value("Selection", "Selection");
 		std::string type = j.value("Type", "Type");

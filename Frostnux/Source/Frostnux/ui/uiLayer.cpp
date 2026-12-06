@@ -115,24 +115,108 @@ namespace Frostnux
 			return time.time_since_epoch().count();
 		}
 
-		uint64_t GetLatestHeaderTimestamp(Project* proj)
+		uint64_t HashString(const std::string& s)
 		{
-			uint64_t latest = 0;
-			std::error_code ec;
-			auto base = proj->Directory();
-			for (auto it = std::filesystem::recursive_directory_iterator(base, ec); !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec))
+			uint64_t h = 14695981039346656037ull;
+			for (unsigned char c : s)
 			{
-				if (it->is_regular_file())
-				{
-					auto ext = it->path().extension().string();
-					if (ext == ".h" || ext == ".hpp" || ext == ".hxx")
-					{
-						uint64_t t = GetFileTimestamp(it->path());
-						if (t > latest) latest = t;
-					}
-				}
+				h ^= c;
+				h *= 1099511628211ull;
 			}
-			return latest;
+			return h;
+		}
+
+		// 目标文件名取自源文件相对路径，不同目录下的同名源文件不会再互相覆盖
+		std::filesystem::path ObjectPathFor(const std::filesystem::path& objDir, const std::filesystem::path& srcRel)
+		{
+			std::string key = srcRel.generic_string();
+			for (auto& c : key)
+			{
+				if (c == '/' || c == '\\' || c == ':' || c == ' ')
+					c = '_';
+			}
+			return objDir / (key + ".o");
+		}
+
+		// 读取 g++ -MMD 生成的依赖清单，只取第一条规则，-MP 补的伪目标在空行之后
+		std::vector<std::filesystem::path> ReadDepfile(const std::filesystem::path& depPath)
+		{
+			std::vector<std::filesystem::path> deps;
+
+			std::ifstream file(depPath, std::ios::binary);
+			if (!file) return deps;
+
+			std::string line;
+			std::string joined;
+			while (std::getline(file, line))
+			{
+				if (!line.empty() && line.back() == '\r') line.pop_back();
+
+				if (!line.empty() && line.back() == '\\')
+				{
+					line.pop_back();
+					joined += line;
+					joined += ' ';
+					continue;
+				}
+
+				joined += line;
+				break;
+			}
+
+			// 目标路径里带盘符（H:/...），所以用 ": " 而不是 ':' 做分隔
+			const auto sep = joined.find(": ");
+			if (sep == std::string::npos) return deps;
+
+			const std::string rest = joined.substr(sep + 2);
+
+			std::string token;
+			for (size_t i = 0; i < rest.size(); ++i)
+			{
+				const char c = rest[i];
+
+				if (c == '\\' && i + 1 < rest.size() && rest[i + 1] == ' ')
+				{
+					token += ' ';
+					++i;
+					continue;
+				}
+
+				if (c == ' ' || c == '\t')
+				{
+					if (!token.empty())
+					{
+						deps.emplace_back(token);
+						token.clear();
+					}
+					continue;
+				}
+
+				token += c;
+			}
+
+			if (!token.empty()) deps.emplace_back(token);
+
+			return deps;
+		}
+
+		bool NeedsCompile(const std::filesystem::path& obj, const std::filesystem::path& dep, const std::filesystem::path& baseDir)
+		{
+			const uint64_t objTime = GetFileTimestamp(obj);
+			if (objTime == 0) return true;
+
+			const auto deps = ReadDepfile(dep);
+			if (deps.empty()) return true;
+
+			for (auto d : deps)
+			{
+				// .d 里的相对路径是相对项目目录的，不能拿当前进程目录去 stat
+				if (d.is_relative()) d = baseDir / d;
+
+				const uint64_t t = GetFileTimestamp(d);
+				if (t == 0 || t > objTime) return true;
+			}
+			return false;
 		}
 
 	}
@@ -253,10 +337,7 @@ namespace Frostnux
 
 		auto& settings = SettingsManager::Get().GetSettings();
 
-		std::string path = "Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json";
-		std::ifstream file(path);
-		nlohmann::json j;
-		file >> j;
+		const nlohmann::json& j = LanguageManager::GetText();
 
 		m_StatusBar = new uiStatusBar();
 		m_StatusBar->OnAttach();
@@ -618,168 +699,6 @@ namespace Frostnux
 		Renderer2D::End();
 	}
 
-	//bool uiLayer::OnEvent(Event& event)
-	//{
-	//	const auto etype = event.GetEventType();
-
-	//	if (uiMessageBox::Get().IsOpen())
-	//	{
-	//		if (uiMessageBox::Get().OnEvent(event)) return true;
-	//	}
-
-	//	if (PopupMenu::Get().HandleEvent(&event)) return true;
-	//	if (TextInputDialog::Get().OnEvent(event)) return true;
-
-	//	if (etype == EventType::KeyPressed)
-	//	{
-	//		KeyPressedEvent& e = (KeyPressedEvent&)event;
-	//		const int key = e.GetKeyCode();
-	//		const int mods = e.GetMods();
-	//		const bool ctrl = (mods & FX_KEY_CONTROL) != 0;
-	//		const bool shift = (mods & FX_KEY_SHIFT) != 0;
-
-	//		if (key == FX_KEY_F7) { BuildSolution(); return true; }
-	//		if (key == FX_KEY_F9)
-	//		{
-	//			if (Tab* t = m_Editor.activeTab(); t && !t->path.empty())
-	//			{
-	//				int line = t->selection.active().line + 1;
-	//				m_Editor.ToggleBreakpoint(t->path, line);
-	//				SyncBreakpointsToGdb();
-	//			}
-	//			return true;
-	//		}
-	//		if (key == FX_KEY_F5 && !shift) { StartOrContinueDebug();  return true; }
-	//		if (key == FX_KEY_F5 && shift) { if (m_Debugger) m_Debugger->Stop(); return true; }
-	//		if (key == FX_KEY_F10) { if (m_Debugger) m_Debugger->StepOver(); return true; }
-	//		if (key == FX_KEY_F11 && !shift) { if (m_Debugger) m_Debugger->StepInto(); return true; }
-	//		if (key == FX_KEY_F11 && shift) { if (m_Debugger) m_Debugger->StepOut();  return true; }
-	//		if (ctrl && key == FX_KEY_S)
-	//		{
-	//			if (shift) m_Editor.SaveActiveTab(true);
-	//			else m_Editor.SaveActiveTab(false);
-	//			return true;
-	//		}
-	//		if (ctrl && key == FX_KEY_F5) { RunLastBuild(); return true; }
-	//	}
-
-	//	const bool isMouse = (etype == EventType::MouseMoved || etype == EventType::MouseButtonPressed || etype == EventType::MouseButtonReleased || etype == EventType::MouseScrolled);
-
-	//	if (isMouse)
-	//	{
-	//		float wmx = 0.0f, wmy = 0.0f;
-	//		if (etype == EventType::MouseButtonPressed)
-	//		{
-	//			auto& pe = static_cast<MouseButtonPressedEvent&>(event);
-	//			wmx = pe.GetMouseX(); wmy = pe.GetMouseY();
-	//		}
-	//		else if (etype == EventType::MouseButtonReleased)
-	//		{
-	//			auto& re = static_cast<MouseButtonReleasedEvent&>(event);
-	//			wmx = re.GetMouseX(); wmy = re.GetMouseY();
-	//		}
-	//		else if (etype == EventType::MouseMoved)
-	//		{
-	//			auto& me = static_cast<MouseMovedEvent&>(event);
-	//			wmx = me.GetX(); wmy = me.GetY();
-	//		}
-	//		else
-	//		{
-	//			double mx, my;
-	//			glfwGetCursorPos(static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow()), &mx, &my);
-	//			wmx = (float)mx; wmy = (float)my;
-	//		}
-
-	//		if (m_CapturedWindow && (etype == EventType::MouseMoved || etype == EventType::MouseButtonReleased))
-	//		{
-	//			if (m_CapturedWindow->OnEvent(event))
-	//			{
-	//				if (etype == EventType::MouseButtonReleased) m_CapturedWindow = nullptr;
-	//				return true;
-	//			}
-	//		}
-
-	//		const auto& floats = DockSystem::Get().GetFloatingWindows();
-	//		for (auto it = floats.rbegin(); it != floats.rend(); ++it)
-	//		{
-	//			uiWindow* win = *it;
-	//			if (!win || !win->IsVisible()) continue;
-	//			if (wmx >= win->m_RectX && wmx <= win->m_RectX + win->m_RectWidth && wmy >= win->m_RectY && wmy <= win->m_RectY + win->m_RectHeight)
-	//			{
-	//				if (win->OnEvent(event))
-	//				{
-	//					if (etype == EventType::MouseButtonPressed) m_CapturedWindow = win;
-	//					return true;
-	//				}
-	//			}
-	//		}
-
-	//		for (auto it = m_Windows.rbegin(); it != m_Windows.rend(); ++it)
-	//		{
-	//			uiWindow* win = *it;
-	//			if (!win || !win->IsVisible()) continue;
-	//			if (wmx >= win->m_RectX && wmx <= win->m_RectX + win->m_RectWidth && wmy >= win->m_RectY && wmy <= win->m_RectY + win->m_RectHeight)
-	//			{
-	//				if (win->OnEvent(event))
-	//				{
-	//					if (etype == EventType::MouseButtonPressed) m_CapturedWindow = win;
-	//					return true;
-	//				}
-	//			}
-	//		}
-
-	//		if (DockSystem::Get().OnEvent(event)) return true;
-	//		if (DockSystem::Get().HandleSplitterEvent(event)) return true;
-	//	}
-	//	else
-	//	{
-	//		if (DockSystem::Get().OnEvent(event)) return true;
-	//		if (DockSystem::Get().HandleSplitterEvent(event)) return true;
-	//	}
-
-	//	if (etype == EventType::KeyPressed || etype == EventType::Char)
-	//	{
-	//		auto* focused = DockSystem::Get().GetFocusedWindow();
-	//		if (focused && focused->IsVisible())
-	//		{
-	//			if (focused->OnEvent(event)) return true;
-	//		}
-	//		else if (m_Editor.tabCount() > 0)
-	//		{
-	//			if (m_Editor.OnEvent(event)) return true;
-	//		}
-	//	}
-
-	//	MouseCircle::Get().OnEvent(event);
-
-	//	if (m_TitleBar && m_TitleBar->OnEvent(event)) return true;
-	//	if (m_ShortcutBar && m_ShortcutBar->OnEvent(event)) return true;
-
-	//	if (isMouse && !DockSystem::Get().IsDragging())
-	//	{
-	//		float mmx = 0.0f, mmy = 0.0f;
-	//		if (etype == EventType::MouseButtonPressed) { auto& pe = static_cast<MouseButtonPressedEvent&>(event); mmx = pe.GetMouseX(); mmy = pe.GetMouseY(); }
-	//		else if (etype == EventType::MouseButtonReleased) { auto& re = static_cast<MouseButtonReleasedEvent&>(event); mmx = re.GetMouseX(); mmy = re.GetMouseY(); }
-	//		else if (etype == EventType::MouseMoved) { auto& me = static_cast<MouseMovedEvent&>(event); mmx = me.GetX(); mmy = me.GetY(); }
-	//		else { double mx, my; glfwGetCursorPos(static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow()), &mx, &my); mmx = (float)mx; mmy = (float)my; }
-
-	//		auto& dock = DockSystem::Get();
-	//		if (mmx >= dock.GetCenterX() && mmx <= dock.GetCenterX() + dock.GetCenterW() && mmy >= dock.GetCenterY() && mmy <= dock.GetCenterY() + dock.GetCenterH())
-	//		{
-	//			if ((m_Editor.tabCount() > 0) ? m_Editor.OnEvent(event) : m_WelcomePage.OnEvent(event)) return true;
-	//		}
-	//	}
-
-	//	EventDispatcher dispatcher(event);
-	//	dispatcher.Dispatch<WindowResizeEvent>([this](WindowResizeEvent& e)
-	//		{
-	//			DockSystem::Get().Initialize(0.0f, 130.0f, (float)e.GetWidth(), (float)e.GetHeight() - 160.0f);
-	//			return false;
-	//		});
-
-	//	return false;
-	//}
-
 	bool uiLayer::OnEvent(Event& event)
 	{
 		const auto etype = event.GetEventType();
@@ -1104,11 +1023,7 @@ namespace Frostnux
 
 	void uiLayer::RefreshUIText()
 	{
-		std::string path = "Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json";
-		std::ifstream file(path);
-		nlohmann::json j;
-		if (file)
-			file >> j;
+		const nlohmann::json& j = LanguageManager::GetText();
 
 		if (m_TitleBar)
 		{
@@ -1133,6 +1048,14 @@ namespace Frostnux
 	{
 		std::lock_guard<std::mutex> lock(m_OutputMutex);
 		m_OutputQueue.push(line);
+	}
+
+	// 并行编译时按 job 整段入队，避免多个线程的输出在面板里交错
+	void uiLayer::QueueOutputBlock(const std::vector<std::string>& lines)
+	{
+		std::lock_guard<std::mutex> lock(m_OutputMutex);
+		for (const auto& line : lines)
+			m_OutputQueue.push(line);
 	}
 
 	void uiLayer::FlushOutputQueue()
@@ -1200,7 +1123,7 @@ namespace Frostnux
 			proj->ScanSources();
 			totalSteps += static_cast<int>(proj->sources.size());
 		}
-		int currentStep = 0;
+		std::atomic<int> currentStep{ 0 };
 		m_BuildProgress.store(0.0f);
 
 		struct Artifact
@@ -1246,58 +1169,129 @@ namespace Frostnux
 			std::error_code ec;
 			std::filesystem::create_directories(objDir, ec);
 
-			uint64_t latestHeaderTime = GetLatestHeaderTimestamp(proj);
-			bool needFullRebuild = false;
+			// 编译器路径 + 全部编译与链接参数一起参与签名，参数变了必须整体重编
+			const std::string signature = tc.compiler.generic_string() + "|" + baseFlags + "|" + cfgFlags + "|" + depFlags;
+			const auto sigPath = objDir / "build.signature";
+			const uint64_t sigHash = HashString(signature);
+
+			bool flagsChanged = true;
+			{
+				std::ifstream sigIn(sigPath, std::ios::binary);
+				uint64_t stored = 0;
+				if (sigIn >> stored)
+					flagsChanged = (stored != sigHash);
+			}
 
 			std::vector<std::filesystem::path> objs;
 			objs.reserve(proj->sources.size());
 
 			QueueOutput("[Build] Checking " + proj->name + "...");
 
-			int projectCompiledCount = 0;
+			if (flagsChanged)
+				QueueOutput("  [Flags changed] Rebuilding all sources in " + proj->name);
+
+			struct CompileJob
+			{
+				std::filesystem::path	src;
+				std::string				cmd;
+			};
+
+			std::vector<CompileJob> jobs;
+			jobs.reserve(proj->sources.size());
 
 			for (const auto& srcRel : proj->sources)
 			{
 				auto src = proj->Directory() / srcRel;
-				auto obj = objDir / (src.stem().string() + ".o");
+				auto obj = ObjectPathFor(objDir, srcRel);
+				auto dep = obj;
+				dep.replace_extension(".d");
+
 				objs.push_back(obj);
 
-				uint64_t srcTime = GetFileTimestamp(src);
-				uint64_t objTime = GetFileTimestamp(obj);
-
-				bool needsCompile = (objTime == 0) || (srcTime > objTime) || (latestHeaderTime > objTime);
-
-				if (needsCompile)
+				if (!flagsChanged && !NeedsCompile(obj, dep, proj->Directory()))
 				{
-					projectCompiledCount++;
-
-					if (latestHeaderTime > objTime && srcTime <= objTime && !needFullRebuild)
-					{
-						QueueOutput("  [Header changed] Rebuilding all sources in " + proj->name);
-						needFullRebuild = true;
-					}
-
-					QueueOutput("  Compiling " + src.filename().string() + "...");
-					const std::string cmd = QuotePath(tc.compiler) + baseFlags + " -c " + QuotePath(src) + " -o " + QuotePath(obj) + depFlags + cfgFlags;
-
-					int exitCode = ProcessRunner::RunSync(cmd, proj->Directory().string(), [this](const std::string& line) { QueueOutput(line); });
-					if (exitCode != 0)
-					{
-						QueueOutput("[Build] Failed compiling " + src.filename().string());
-						allOk = false;
-						break;
-					}
+					const int step = currentStep.fetch_add(1, std::memory_order_relaxed) + 1;
+					m_BuildProgress.store(static_cast<float>(step) / static_cast<float>(totalSteps));
+					continue;
 				}
 
-				currentStep++;
-				m_BuildProgress.store(static_cast<float>(currentStep) / static_cast<float>(totalSteps));
+				const std::string cmd = QuotePath(tc.compiler) + baseFlags + " -MMD -MP -c " + QuotePath(src) + " -o " + QuotePath(obj) + depFlags + cfgFlags;
+				jobs.push_back({ src, cmd });
+			}
+
+			std::atomic<size_t>	nextJob{ 0 };
+			std::atomic<int>	compiledCount{ 0 };
+			std::atomic<bool>	stop{ false };
+			std::mutex			failMutex;
+			std::string			failedSource;
+
+			const int jobThreadCount = std::max(1, std::min(16, static_cast<int>(std::thread::hardware_concurrency())));
+
+			auto compileWorker = [&]()
+			{
+				while (!stop.load(std::memory_order_relaxed))
+				{
+					const size_t index = nextJob.fetch_add(1, std::memory_order_relaxed);
+					if (index >= jobs.size()) return;
+
+					const CompileJob& job = jobs[index];
+
+					std::vector<std::string> lines;
+					const int exitCode = ProcessRunner::RunSync(job.cmd, proj->Directory().string(),
+						[&lines](const std::string& line) { lines.push_back(line); });
+
+					lines.insert(lines.begin(), "  Compiling " + job.src.filename().string() + "...");
+					if (exitCode != 0)
+						lines.push_back("  [Error] Failed compiling " + job.src.filename().string());
+					QueueOutputBlock(lines);
+
+					if (exitCode != 0)
+					{
+						std::lock_guard<std::mutex> lock(failMutex);
+						if (failedSource.empty()) failedSource = job.src.filename().string();
+						stop.store(true);
+					}
+					else
+					{
+						compiledCount.fetch_add(1);
+					}
+
+					const int step = currentStep.fetch_add(1, std::memory_order_relaxed) + 1;
+					m_BuildProgress.store(static_cast<float>(step) / static_cast<float>(totalSteps));
+				}
+			};
+
+			if (!jobs.empty())
+			{
+				const int threadCount = std::min<int>(jobThreadCount, static_cast<int>(jobs.size()));
+
+				std::vector<std::thread> pool;
+				pool.reserve(static_cast<size_t>(threadCount > 0 ? threadCount - 1 : 0));
+				for (int i = 1; i < threadCount; ++i)
+					pool.emplace_back(compileWorker);
+
+				compileWorker();
+
+				for (auto& worker : pool)
+					worker.join();
+			}
+
+			if (!failedSource.empty())
+			{
+				QueueOutput("[Build] Failed compiling " + failedSource);
+				allOk = false;
 			}
 
 			if (!allOk) break;
 
-			if (projectCompiledCount == 0)
+			if (compiledCount.load() == 0)
 			{
 				QueueOutput("  " + proj->name + " is up-to-date.");
+			}
+
+			{
+				std::ofstream sigOut(sigPath, std::ios::binary | std::ios::trunc);
+				sigOut << sigHash;
 			}
 
 			int exitCode = 0;
@@ -1305,9 +1299,14 @@ namespace Frostnux
 			if (proj->kind == ProjectKind::StaticLib)
 			{
 				const auto libPath = outDir / (std::string(kStaticLibPrefix) + proj->name + kStaticLibExt);
-				if (projectCompiledCount > 0 || !std::filesystem::exists(libPath))
+				if (compiledCount.load() > 0 || !std::filesystem::exists(libPath))
 				{
 					QueueOutput("[Build] Archiving " + proj->name + "...");
+
+					// ar rcs 只添加或替换，不删除旧成员，先删掉旧库避免残留已移除源文件的符号
+					std::error_code rmEc;
+					std::filesystem::remove(libPath, rmEc);
+
 					std::string arCmd = QuotePath(tc.archiver) + " rcs " + QuotePath(libPath);
 					for (const auto& o : objs) arCmd += " " + QuotePath(o);
 					exitCode = ProcessRunner::RunSync(arCmd, proj->Directory().string(), [this](const std::string& line) { QueueOutput(line); });
@@ -1320,7 +1319,7 @@ namespace Frostnux
 				bool isDll = (proj->kind == ProjectKind::DynamicLib);
 				const auto out = outDir / (isDll ? (std::string(kSharedLibPrefix) + proj->name + kSharedLibExt) : (proj->name + kExeExt));
 
-				if (projectCompiledCount > 0 || !std::filesystem::exists(out))
+				if (compiledCount.load() > 0 || !std::filesystem::exists(out))
 				{
 					QueueOutput("[Build] Linking " + proj->name + "...");
 					std::string cmd = QuotePath(tc.compiler) + baseFlags + (isDll ? " -shared " : " ");
@@ -1381,11 +1380,7 @@ namespace Frostnux
 			return;
 
 		m_ShortcutBar->Clear();
-		std::string langPath = "Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json";
-		std::ifstream file(langPath);
-		nlohmann::json j;
-		if (file)
-			file >> j;
+		const nlohmann::json& j = LanguageManager::GetText();
 
 		const bool dark = ThemeManager::IsDarkTheme();
 		const std::string suffix = dark ? "_White" : "_Black";

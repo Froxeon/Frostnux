@@ -131,6 +131,7 @@ namespace Frostnux {
 		void InitShortcutBar();
 		void BuildThreadFunc();
 		void QueueOutput(const std::string& line);
+		void QueueOutputBlock(const std::vector<std::string>& lines);
 		void FlushOutputQueue();
 		void RefreshUIText();
 		void PollBuildStatus();

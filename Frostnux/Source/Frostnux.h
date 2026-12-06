@@ -8,7 +8,7 @@
 #include "Frostnux/Events/Event.h"
 
 // UI
-#include "Frostnux/ui/uiLayer.h"
+#include "Frostnux/UI/uiLayer.h"
 
 // Codes
 #include "Frostnux/Core/KeyCodes.h"

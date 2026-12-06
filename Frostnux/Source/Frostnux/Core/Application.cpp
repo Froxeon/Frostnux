@@ -59,10 +59,7 @@ namespace Frostnux {
 
 		SettingsManager::Get().Load();
 
-		std::string path = "Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json";
-		std::ifstream file(path);
-		nlohmann::json j;
-		file >> j;
+		const nlohmann::json& j = LanguageManager::GetText();
 		
 		FX_CORE_INFO("Frostnux is running on theme: {}, language: {}, version: {}",
 			ThemeManager::GetThemeName(),

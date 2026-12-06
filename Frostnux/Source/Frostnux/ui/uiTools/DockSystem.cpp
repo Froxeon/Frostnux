@@ -2193,7 +2193,6 @@ namespace Frostnux {
 				return true;
 			}
 
-			//if (m_TabDragCandidate && !m_IsDraggingTab)
 			if (m_TabDragCandidate)
 			{
 				const float dx = e.GetX() - m_TabDragStartX;

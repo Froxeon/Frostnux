@@ -24,8 +24,7 @@ namespace Frostnux {
 
 	namespace {
 
-		void MeasureMenu(const std::vector<PopupMenu::Item>& items,
-			float& outW, float& outH)
+		void MeasureMenu(const std::vector<PopupMenu::Item>& items, float& outW, float& outH)
 		{
 			float w = kMinW;
 			float h = 4.0f;

@@ -28,10 +28,7 @@ namespace Frostnux {
 
 	void DebugPanel::DrawToolbar(float x, float y, float w)
 	{
-		std::string path = "Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json";
-		std::ifstream file(path);
-		nlohmann::json j;
-		file >> j;
+		const nlohmann::json& j = LanguageManager::GetText();
 
 		bool isDark = ThemeManager::IsDarkTheme();
 		Color bg = isDark ? Color{ 0.13f,0.13f,0.15f,1 } : Color{ 0.92f,0.92f,0.94f,1 };
@@ -74,10 +71,7 @@ namespace Frostnux {
 
 	void DebugPanel::DrawStack(float x, float y, float w, float h)
 	{
-		std::string path = "Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json";
-		std::ifstream file(path);
-		nlohmann::json j;
-		file >> j;
+		const nlohmann::json& j = LanguageManager::GetText();
 
 		TextRenderer::Get().DrawTextUTF8(j.value("Call Stack", "Call Stack"), x, y, 0.8f, 0.85f, 1.0f, 1.0f);
 		float cy = y + 24.0f;
@@ -105,10 +99,7 @@ namespace Frostnux {
 
 	void DebugPanel::DrawVars(float x, float y, float w, float h)
 	{
-		std::string path = "Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json";
-		std::ifstream file(path);
-		nlohmann::json j;
-		file >> j;
+		const nlohmann::json& j = LanguageManager::GetText();
 
 		TextRenderer::Get().DrawTextUTF8(j.value("Variables", "Variables"), x, y, 0.8f, 0.85f, 1.0f, 1.0f);
 		float cy = y + 24.0f;
@@ -130,10 +121,7 @@ namespace Frostnux {
 	{
 		uiWindow::DrawContent();
 
-		std::string path = "Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json";
-		std::ifstream file(path);
-		nlohmann::json j;
-		file >> j;
+		const nlohmann::json& j = LanguageManager::GetText();
 
 		float x = static_cast<float>(GetX());
 		float y = static_cast<float>(GetY());

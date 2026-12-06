@@ -112,10 +112,7 @@ namespace Frostnux {
 		float winH = (float)app.GetWindow().GetHeight();
 		Renderer2D::DrawRoundedQuad(0.0f, 0.0f, winW, winH, 12.0f, 0.0f, 0.0f, 0.0f, 0.4f);
 
-		nlohmann::json j;
-		std::string path = "Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json";
-		std::ifstream file(path);
-		j << file;
+		const nlohmann::json& j = LanguageManager::GetText();
 
 		bool isDark = ThemeManager::IsDarkTheme();
 		Color bg = isDark ? Color{ 0.16f, 0.16f, 0.18f, 1.0f } : Color{ 0.95f, 0.95f, 0.97f, 1.0f };

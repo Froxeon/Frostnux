@@ -2436,10 +2436,7 @@ namespace Frostnux {
 		if (!m_Search.active) return;
 		if (!m_Renderer) return;
 
-		std::string path = "Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json";
-		std::ifstream file(path);
-		nlohmann::json j;
-		file >> j;
+		const nlohmann::json& j = LanguageManager::GetText();
 	
 		constexpr float panelW = 640.0f;
 		const float panelH = m_Search.replaceMode ? 74.0f : 46.0f;
@@ -2904,10 +2901,7 @@ namespace Frostnux {
 		m_Renderer->drawRect(px - 1, py - 1, pw + 2, ph + 2, border);
 		m_Renderer->drawRect(px, py, pw, ph, bg);
 
-		std::string path = "Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json";
-		std::ifstream file(path);
-		nlohmann::json j;
-		file >> j;
+		const nlohmann::json& j = LanguageManager::GetText();
 
 		std::u32string shown = m_InputPopup.text;
 		if (m_InputPopup.mode == InputPopupMode::GoToLine && shown.empty())

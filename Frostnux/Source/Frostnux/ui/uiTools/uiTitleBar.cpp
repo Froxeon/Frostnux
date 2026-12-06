@@ -37,10 +37,7 @@ namespace Frostnux
 		float buttonHeight = 40.0f;
 
 		std::string Names[] = { "File", "Edit", "View", "Project", "Build", "Debug", "Tools", "Help", "Search" };
-		std::string path = "Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json";
-		std::ifstream file(path);
-		nlohmann::json j;
-		file >> j;
+		const nlohmann::json& j = LanguageManager::GetText();
 		Names[0] = j.value("File", "File");
 		Names[1] = j.value("Edit", "Edit");
 		Names[2] = j.value("View", "View");
@@ -332,10 +329,7 @@ namespace Frostnux
 		float width = static_cast<float>(app.GetWindow().GetWidth());
 		auto [r, g, b] = ThemeManager::GetBGColor();
 
-		std::string path = "Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json";
-		std::ifstream file(path);
-		nlohmann::json j;
-		file >> j;
+		const nlohmann::json& j = LanguageManager::GetText();
 
 		const int	kSteps = 8;
 		const float	kH = 40.0f;

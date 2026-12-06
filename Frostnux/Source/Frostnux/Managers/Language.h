@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <nlohmann/json.hpp>
 
 namespace Frostnux {
 
@@ -16,7 +17,11 @@ namespace Frostnux {
 	{
 	public:
 		static LanguageType GetCurrentLanguage() { return s_CurrentLanguageType; }
-		static void SetLanguage(LanguageType languageType) { s_CurrentLanguageType = languageType; }
+		static void SetLanguage(LanguageType languageType)
+		{
+			s_CurrentLanguageType = languageType;
+			s_TextLoaded = false;
+		}
 		static std::string GetLanguageName()
 		{
 			switch (s_CurrentLanguageType)
@@ -42,6 +47,19 @@ namespace Frostnux {
 			}
 		}
 
+		// 返回当前语言的文本表，只在首次访问或切换语言后读盘
+		static const nlohmann::json& GetText();
+
+		static std::string Translate(const std::string& key, const std::string& fallback)
+		{
+			const auto& table = GetText();
+			if (!table.is_object()) return fallback;
+
+			auto it = table.find(key);
+			if (it == table.end() || !it->is_string()) return fallback;
+			return it->get<std::string>();
+		}
+
 		static int GetLanguageCount() { return 5; }
 	private:
 		LanguageManager() = default;
@@ -53,6 +71,8 @@ namespace Frostnux {
 		LanguageManager& operator=(const LanguageManager&&) = delete;
 
 		static LanguageType s_CurrentLanguageType;
+		static nlohmann::json s_Text;
+		static bool s_TextLoaded;
 	};
 
 }

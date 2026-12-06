@@ -401,9 +401,7 @@ namespace Frostnux {
 					if (mx < contentX || mx > contentX + contentW || my < contentY || my > contentY + contentH)
 						return false;
 
-					nlohmann::json j;
-					std::ifstream file("Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json");
-					file >> j;
+					const nlohmann::json& j = LanguageManager::GetText();
 
 					m_VisibleNodes.clear();
 					float yOffset = 0.0f;

@@ -17,9 +17,7 @@ namespace Frostnux {
 		m_Logo.reset(new PhotoRenderer());
 		m_Logo->LoadFromFile("Resources/Images/Frostnux.png");
 
-		nlohmann::json j;
-		std::ifstream file("Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json");
-		file >> j;
+		const nlohmann::json& j = LanguageManager::GetText();
 
 		m_Buttons.resize(3);
 		RefreshText();
@@ -73,9 +71,7 @@ namespace Frostnux {
 			m_Logo->Draw(lx, ly, logoSize, logoSize);
 		}
 
-		nlohmann::json j;
-		std::ifstream file("Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json");
-		file >> j;
+		const nlohmann::json& j = LanguageManager::GetText();
 
 		std::string title = j.value("Welcome", "Welcome to Frostnux!");
 		float titleW = TextRenderer::Get().GetTextWidth(title);
@@ -158,9 +154,7 @@ namespace Frostnux {
 
 	void WelcomePage::RefreshText()
 	{
-		nlohmann::json j;
-		std::ifstream file("Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json");
-		file >> j;
+		const nlohmann::json& j = LanguageManager::GetText();
 
 		m_Buttons[0].label = j.value("New Project", "New Project");
 		m_Buttons[0].desc = j.value("New Project Desc", "Create a new C++ project");

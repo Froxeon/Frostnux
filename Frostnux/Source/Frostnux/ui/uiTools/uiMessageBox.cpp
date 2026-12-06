@@ -59,9 +59,7 @@ namespace Frostnux {
 		float winW = (float)app.GetWindow().GetWidth();
 		float winH = (float)app.GetWindow().GetHeight();
 
-		nlohmann::json j;
-		std::ifstream file("Resources/Languages/" + LanguageManager::GetLanguageCode() + ".json");
-		file >> j;
+		const nlohmann::json& j = LanguageManager::GetText();
 
 		CalculateLayout(winW, winH);
 

@@ -19,6 +19,7 @@ namespace Frostnux {
 		int						column = 0;
 		DiagnosticSeverity		severity = DiagnosticSeverity::Error;
 		std::string				message;
+		std::string				project;
 	};
 
 	bool ParseDiagnosticLine(const std::string& line, Diagnostic& out);

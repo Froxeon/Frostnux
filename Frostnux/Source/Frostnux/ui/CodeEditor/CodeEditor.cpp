@@ -3281,17 +3281,26 @@ namespace Frostnux {
 		return m_Tabs[idx].get();
 	}
 
-	void CodeEditor::GotoLocation(const std::string& file, int line)
+	void CodeEditor::GotoLocation(const std::string& file, int line, int column)
 	{
 		Tab* t = openFile(file);
 		if (!t) return;
 
 		Position p{ line - 1, 0 };
 		p = t->buffer.clamp(p);
+
+		if (column > 1)
+		{
+			const auto text = t->buffer.line(p.line);
+			p.col = byteColumnToIndex(text, column);
+			p = t->buffer.clamp(p);
+		}
+
 		t->selection.clear(p);
 		t->desiredCol = p.col;
 		ensureCursorVisible(*t);
 	}
+
 
 	void CodeEditor::ClearDiagnostics()
 	{

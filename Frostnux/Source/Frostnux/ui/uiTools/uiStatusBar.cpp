@@ -101,6 +101,12 @@ namespace Frostnux
 
 			Renderer2D::DrawTriangle(startX + 2.5f, textY + m_Height - 15.0f, width - 5.0f, startY - 10.0f, width - 5.0f, textY + m_Height - 15.0f, 0.5f, 0.5f, 0.5f, 1.0f);
 		}
+
+		if (!m_RightText.empty())
+		{
+			const float tw = TextRenderer::Get().GetTextWidth(m_RightText);
+			TextRenderer::Get().DrawTextUTF8(m_RightText, width - rightTextOffset - tw - 6.0f, textY, 0.92f, 0.58f, 0.36f, 1.0f);
+		}
 	}
 
 	void uiStatusBar::DrawProgress() const
@@ -143,6 +149,11 @@ namespace Frostnux
 		float textY = barY + (barH - TextRenderer::Get().GetTextHeight()) * 0.5f;
 
 		TextRenderer::Get().DrawTextUTF8(buf, textX, textY, 1.0f, 1.0f, 1.0f, 1.0f);
+	}
+
+	void uiStatusBar::SetRightText(const std::string& text)
+	{
+		m_RightText = text;
 	}
 
 }

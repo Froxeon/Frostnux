@@ -54,6 +54,7 @@ namespace Frostnux {
 	void DockSystem::Initialize(float x, float y, float w, float h)
 	{
 		m_MainX = x; m_MainY = y; m_MainW = w; m_MainH = h;
+		m_LayoutPath = std::filesystem::current_path() / "Resources" / "layout.json";
 		m_Initialized = true;
 		RebuildLayout(true);
 	}
@@ -181,6 +182,36 @@ namespace Frostnux {
 
 		RebuildLayout();
 	}
+
+	bool DockSystem::IsWindowDocked(const uiWindow* window) const
+	{
+		if (!window || !m_Root) return false;
+
+		bool found = false;
+		std::function<void(const DockNode*)> rec = [&](const DockNode* n)
+			{
+				if (!n || found) return;
+				if (n->IsLeaf())
+				{
+					for (const auto* w : n->tabs)
+					{
+						if (w == window) { found = true; return; }
+					}
+					return;
+				}
+				rec(n->a.get());
+				rec(n->b.get());
+			};
+		rec(m_Root.get());
+		return found;
+	}
+
+	void DockSystem::SaveLayoutAuto()
+	{
+		if (m_LayoutPath.empty()) return;
+		SaveLayout(m_LayoutPath);
+	}
+
 
 	void DockSystem::SplitWindow(uiWindow* target, uiWindow* newWindow, DockSplitSide side, float newWindowShare)
 	{
@@ -2483,6 +2514,7 @@ namespace Frostnux {
 		if (!newRoot) return false;
 
 		m_Root = std::move(newRoot);
+		m_LayoutPath = path;
 		m_MaximizedLeaf = nullptr;
 		m_FocusedWindow = nullptr;
 

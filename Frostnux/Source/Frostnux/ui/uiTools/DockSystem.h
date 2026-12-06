@@ -68,6 +68,8 @@ namespace Frostnux {
 
 		void SetRootWindow(uiWindow* window);
 		void AddAsTab(uiWindow* target, uiWindow* newWindow);
+		bool IsWindowDocked(const uiWindow* window) const;
+		void SaveLayoutAuto();
 		void SplitWindow(uiWindow* target, uiWindow* newWindow, DockSplitSide side, float newWindowShare = 0.25f);
 		void FloatWindow(uiWindow* window);
 		void ActivateTab(uiWindow* window);
@@ -209,6 +211,7 @@ namespace Frostnux {
 		double m_LastClickTime = 0.0;
 		float  m_LastClickX = 0.0f;
 		float  m_LastClickY = 0.0f;
+		std::filesystem::path m_LayoutPath;
 		const void* m_LastClickTarget = nullptr;
 
 		uiWindow* m_TabDragCandidate = nullptr;

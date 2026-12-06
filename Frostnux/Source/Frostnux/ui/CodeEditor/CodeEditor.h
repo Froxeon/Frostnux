@@ -120,7 +120,7 @@ namespace Frostnux {
 		void SetExecutionLine(const std::string& fullname, int line);
 		void ClearExecutionLine();
 
-		void GotoLocation(const std::string& file, int line);
+		void GotoLocation(const std::string& file, int line, int column = 1);
 
 		void SetDiagnostics(const std::vector<Diagnostic>& diags);
 		void ClearDiagnostics();

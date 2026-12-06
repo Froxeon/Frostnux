@@ -364,7 +364,7 @@ namespace Frostnux
 		m_ErrorListPanel->OnDiagnosticClicked = [this](const Diagnostic& d)
 			{
 				if (d.file.empty() || d.line <= 0) return;
-				m_Editor.GotoLocation(d.file.string(), d.line);
+				m_Editor.GotoLocation(d.file.string(), d.line, d.column);
 			};
 
 		m_Debugger = CreateDebugger();
@@ -379,17 +379,17 @@ namespace Frostnux
 		m_Debugger->OnRunning = [this]()
 			{
 				std::lock_guard<std::mutex> g(m_DebugEventMutex);
-				m_DebugEventQueue.push({ DebugEvent::Type::Running,{} });
+				m_DebugEventQueue.push({ DebugEvent::Type::Running, {} });
 			};
 		m_Debugger->OnExited = [this]()
 			{
 				std::lock_guard<std::mutex> g(m_DebugEventMutex);
-				m_DebugEventQueue.push({ DebugEvent::Type::Exited,{} });
+				m_DebugEventQueue.push({ DebugEvent::Type::Exited, {} });
 			};
 		m_Debugger->OnError = [this](const std::string& msg)
 			{
 				std::lock_guard<std::mutex> g(m_DebugEventMutex);
-				m_DebugEventQueue.push({ DebugEvent::Type::Error,{}, msg });
+				m_DebugEventQueue.push({ DebugEvent::Type::Error, {}, msg });
 			};
 		m_DebugPanel->OnFrameClicked = [this](const MI::Frame& f)
 			{
@@ -423,8 +423,24 @@ namespace Frostnux
 			dock.DockWindow(m_SolutionExplorer, DockRegion::Left);
 			dock.DockWindow(m_Properties, DockRegion::Right);
 			dock.DockWindow(m_OutputPanel, DockRegion::Bottom);
-			dock.DockWindow(m_DebugPanel, DockRegion::Bottom);
+			dock.AddAsTab(m_OutputPanel, m_ErrorListPanel);
+			dock.AddAsTab(m_OutputPanel, m_DebugPanel);
 		}
+		else
+		{
+			for (auto* win : m_Windows)
+			{
+				if (dock.IsWindowDocked(win) || win->IsFloating()) continue;
+
+				if (win == m_ErrorListPanel || win == m_DebugPanel || win == m_OutputPanel)
+					dock.AddAsTab(m_OutputPanel, win);
+				else if (win == m_Properties)
+					dock.DockWindow(win, DockRegion::Right);
+				else
+					dock.DockWindow(win, DockRegion::Left);
+			}
+		}
+
 
 		for (auto* win : m_Windows)
 		{
@@ -1097,6 +1113,12 @@ namespace Frostnux
 
 		m_AllDiagnostics.insert(m_AllDiagnostics.end(), drained.begin(), drained.end());
 		m_Editor.SetDiagnostics(m_AllDiagnostics);
+		if (m_StatusBar && m_ErrorListPanel)
+		{
+			const int ec = m_ErrorListPanel->GetErrorCount();
+			const int wc = m_ErrorListPanel->GetWarningCount();
+			m_StatusBar->SetRightText(ec == 0 && wc == 0 ? std::string{} : std::to_string(ec) + " error(s), " + std::to_string(wc) + " warning(s)");
+		}
 	}
 
 	void uiLayer::BuildSolution()
@@ -1114,6 +1136,7 @@ namespace Frostnux
 		if (m_ErrorListPanel) m_ErrorListPanel->Clear();
 		m_AllDiagnostics.clear();
 		m_Editor.ClearDiagnostics();
+		if (m_StatusBar) m_StatusBar->SetRightText("");
 		{
 			std::lock_guard<std::mutex> lock(m_DiagnosticMutex);
 			m_DiagnosticQueue.clear();
@@ -1198,7 +1221,7 @@ namespace Frostnux
 				for (const auto& lib : cfg->libraries) cfgFlags += " -l" + lib;
 			}
 
-			const std::string baseFlags = " -std=" + proj->standard + " " + optFlags + " -Wall" + tc.compilerExtraFlags;
+			const std::string baseFlags = " -std=" + proj->standard + " " + optFlags + " -Wall -fdiagnostics-column-unit=byte" + tc.compilerExtraFlags;
 
 			const auto outDir = proj->Directory() / proj->outputDir / proj->activeConfig;
 			const auto objDir = outDir / "obj";
@@ -1284,7 +1307,11 @@ namespace Frostnux
 					for (const auto& l : lines)
 					{
 						Diagnostic d;
-						if (ParseDiagnosticLine(l, d)) diags.push_back(d);
+						if (ParseDiagnosticLine(l, d))
+						{
+							d.project = proj->name;
+							diags.push_back(d);
+						}
 					}
 					EnqueueDiagnostics(diags);
 

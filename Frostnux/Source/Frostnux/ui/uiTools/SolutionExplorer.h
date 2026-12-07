@@ -43,6 +43,10 @@ namespace Frostnux {
 
 			NodeKind			kind = NodeKind::File;
 			bool				expanded = false;
+
+			float				expandT = 1.0f;
+			float				visHeight = 0.0f;
+			float				blockHeight = 0.0f;
 		};
 
 		struct VisibleNode
@@ -101,8 +105,10 @@ namespace Frostnux {
 		void InsertFolderRecursive(Node& parent, const std::filesystem::path& relPath);
 
 		void DrawNode(const Node& node, int depth, float& y, float x, float width);
-		void CalcTreeHeight(const Node& node, float& total) const;
-		void BuildVisibleList(const Node& node, int depth, float startY, float& yOffset) const;
+		void UpdateAnim(float dt);
+		void UpdateHeights(Node& node);
+		void BuildVisibleList(const Node& node, int depth, float& y) const;
+		void DrawTwisty(float cx, float cy, float e) const;
 
 		void DrawFolderIcon(float x, float y, bool expanded) const;
 		void DrawFileIcon(float x, float y, const std::string& filepath) const;

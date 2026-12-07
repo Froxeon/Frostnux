@@ -1,0 +1,74 @@
+#pragma once
+#include "SymbolIndex.h"
+#include "TextBuffer.h"
+#include "Frostnux/Semantic/DeclarationIndex.h"
+#include <atomic>
+#include <memory>
+#include <shared_mutex>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+namespace Frostnux {
+
+	struct SymbolMatch
+	{
+		std::shared_ptr<const SymbolIndex> owner;
+		const Symbol* symbol = nullptr;
+		std::string		filePath;
+		int				priority = 0;
+	};
+
+	class ProjectIndex
+	{
+	public:
+		ProjectIndex() = default;
+		~ProjectIndex();
+
+		ProjectIndex(const ProjectIndex&) = delete;
+		ProjectIndex& operator=(const ProjectIndex&) = delete;
+
+		void SetRoot(const std::string& root) { m_Root = root; }
+		[[nodiscard]] const std::string& GetRoot() const { return m_Root; }
+
+		void Scan();
+		void ScanAsync();
+		void WaitScan();
+		[[nodiscard]] bool IsScanning() const { return m_Scanning.load(std::memory_order_acquire); }
+
+		void IndexFile(const std::string& path);
+		void RemoveFile(const std::string& path);
+
+		[[nodiscard]] std::vector<SymbolMatch> FindSymbol(std::u32string_view name, const std::string& fromFile, int maxResults = 16) const;
+
+		[[nodiscard]] std::vector<Semantic::DeclarationHit> FindDeclaration(std::string_view name, int maxResults = 16) const;
+
+		[[nodiscard]] bool IsIndexed(const std::string& path) const;
+		[[nodiscard]] size_t FileCount() const;
+	private:
+		struct Data
+		{
+			std::unordered_map<std::string, std::shared_ptr<SymbolIndex>>	m_Indices;
+			std::unordered_map<std::string, std::vector<std::string>>		m_Includes;
+			std::unordered_map<std::u32string, std::vector<std::string>>	m_NameToFiles;
+			Semantic::DeclarationIndex										m_Declarations;
+		};
+
+		void ScanDir(const std::string& dir, Data& out) const;
+		void IndexFileInto(const std::string& path, Data& out) const;
+		void RemoveFileFrom(const std::string& path, Data& out) const;
+		void ParseIncludes(const std::string& path, const TextBuffer& buffer, std::vector<std::string>& out) const;
+
+		std::string					m_Root;
+		mutable std::shared_mutex	m_Mutex;
+		Data						m_Data;
+		std::vector<std::string>	m_PendingReindex;
+
+		std::thread			m_ScanThread;
+		std::atomic<bool>	m_Scanning{ false };
+	};
+
+}

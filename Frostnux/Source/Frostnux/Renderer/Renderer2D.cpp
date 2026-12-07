@@ -14,6 +14,32 @@ namespace Frostnux
 	static size_t s_EboQuads = 0;
 	static GLuint s_CurrentTexture = 0;
 	static float s_WindowW = 0, s_WindowH = 0;
+	static std::vector<glm::vec4> s_ClipStack;
+
+	static void ApplyClip()
+	{
+		if (s_ClipStack.empty())
+		{
+			glDisable(GL_SCISSOR_TEST);
+			return;
+		}
+
+		const glm::vec4& r = s_ClipStack.back();
+
+		GLint vp[4];
+		glGetIntegerv(GL_VIEWPORT, vp);
+
+		const float sx = (s_WindowW > 0.0f) ? (static_cast<float>(vp[2]) / s_WindowW) : 1.0f;
+		const float sy = (s_WindowH > 0.0f) ? (static_cast<float>(vp[3]) / s_WindowH) : 1.0f;
+
+		const int px = static_cast<int>(static_cast<float>(vp[0]) + r.x * sx);
+		const int py = static_cast<int>(static_cast<float>(vp[1]) + (s_WindowH - r.y - r.w) * sy);
+		const int pw = static_cast<int>(r.z * sx);
+		const int ph = static_cast<int>(r.w * sy);
+
+		glEnable(GL_SCISSOR_TEST);
+		glScissor(px, py, (pw > 0) ? pw : 0, (ph > 0) ? ph : 0);
+	}
 
 	const char* vertSrc = R"(
 		#version 330 core
@@ -262,11 +288,43 @@ namespace Frostnux
 		s_Vertices.clear();
 		s_QuadCount = 0;
 		s_CurrentTexture = 0;
+		s_ClipStack.clear();
+		glDisable(GL_SCISSOR_TEST);
 	}
 
 	void Renderer2D::End()
 	{
 		Flush();
+	}
+
+	void Renderer2D::PushClip(float x, float y, float w, float h)
+	{
+		Flush();
+
+		glm::vec4 r(x, y, w, h);
+
+		if (!s_ClipStack.empty())
+		{
+			const glm::vec4& p = s_ClipStack.back();
+			const float x0 = std::max(p.x, r.x);
+			const float y0 = std::max(p.y, r.y);
+			const float x1 = std::min(p.x + p.z, r.x + r.z);
+			const float y1 = std::min(p.y + p.w, r.y + r.w);
+			r = glm::vec4(x0, y0, std::max(0.0f, x1 - x0), std::max(0.0f, y1 - y0));
+		}
+
+		s_ClipStack.push_back(r);
+		ApplyClip();
+	}
+
+	void Renderer2D::PopClip()
+	{
+		Flush();
+
+		if (!s_ClipStack.empty())
+			s_ClipStack.pop_back();
+
+		ApplyClip();
 	}
 
 	void Renderer2D::DrawQuad(float x, float y, float w, float h, float r, float g, float b, float a)

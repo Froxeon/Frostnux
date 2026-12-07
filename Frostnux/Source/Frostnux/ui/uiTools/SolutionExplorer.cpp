@@ -33,6 +33,14 @@ namespace Frostnux {
 			return false;
 		}
 
+constexpr float kExpandDuration = 0.13f;
+
+		constexpr float EaseOutCubic(float t)
+		{
+			const float u = 1.0f - t;
+			return 1.0f - u * u * u;
+		}
+
 	}
 
 	SolutionExplorer::SolutionExplorer(const std::string& name, Solution* solution, PropertiesWindow* properties)
@@ -333,13 +341,48 @@ namespace Frostnux {
 
 	void SolutionExplorer::OnUpdate(float deltaTime)
 	{
-		(void)deltaTime;
 		if (!IsVisible()) return;
 
 		if (m_CurrentIsDarkTheme != ThemeManager::IsDarkTheme())
 			RefreshThemeIcons();
 
+		UpdateAnim(deltaTime);
+		UpdateHeights(m_Root);
+
 		DrawContent();
+	}
+
+	void SolutionExplorer::UpdateAnim(float dt)
+	{
+		if (dt <= 0.0f) return;
+
+		std::function<void(Node&)> walk = [&](Node& n)
+			{
+				const float target = n.expanded ? 1.0f : 0.0f;
+				if (n.expandT != target)
+				{
+					const float step = dt / kExpandDuration;
+					n.expandT += (target > n.expandT) ? step : -step;
+					n.expandT = std::clamp(n.expandT, 0.0f, 1.0f);
+				}
+
+				for (auto& c : n.children)
+					walk(c);
+			};
+		walk(m_Root);
+	}
+
+	void SolutionExplorer::UpdateHeights(Node& node)
+	{
+		float block = 0.0f;
+		for (auto& c : node.children)
+		{
+			UpdateHeights(c);
+			block += c.visHeight;
+		}
+
+		node.blockHeight = IsFolderLike(node) ? block : 0.0f;
+		node.visHeight = m_LineHeight + node.blockHeight * EaseOutCubic(node.expandT);
 	}
 
 	bool SolutionExplorer::OnEvent(Event& event)
@@ -404,8 +447,8 @@ namespace Frostnux {
 					const nlohmann::json& j = LanguageManager::GetText();
 
 					m_VisibleNodes.clear();
-					float yOffset = 0.0f;
-					BuildVisibleList(m_Root, 0, contentY, yOffset);
+					float visY = contentY - m_ScrollY;
+					BuildVisibleList(m_Root, 0, visY);
 
 					const Node* clickedNode = nullptr;
 					for (const auto& vn : m_VisibleNodes)
@@ -673,8 +716,8 @@ namespace Frostnux {
 				float currentTime = (float)glfwGetTime();
 
 				m_VisibleNodes.clear();
-				float yOffset = 0.0f;
-				BuildVisibleList(m_Root, 0, contentY, yOffset);
+				float visY = contentY - m_ScrollY;
+				BuildVisibleList(m_Root, 0, visY);
 
 				const Node* clickedNode = nullptr;
 				int clickedDepth = 0;
@@ -768,8 +811,8 @@ namespace Frostnux {
 				}
 
 				m_VisibleNodes.clear();
-				float yOffset = 0.0f;
-				BuildVisibleList(m_Root, 0, contentY, yOffset);
+				float visY = contentY - m_ScrollY;
+				BuildVisibleList(m_Root, 0, visY);
 
 				m_HoveredNode = nullptr;
 				for (const auto& vn : m_VisibleNodes)
@@ -810,8 +853,7 @@ namespace Frostnux {
 		float contentW = GetWidth() - 10;
 		float contentH = GetHeight() - titleH;
 
-		m_TotalHeight = 0.0f;
-		CalcTreeHeight(m_Root, m_TotalHeight);
+		m_TotalHeight = m_Root.visHeight;
 
 		float maxScroll = std::max(0.0f, m_TotalHeight - contentH);
 		if (m_ScrollY > maxScroll) m_ScrollY = maxScroll;
@@ -828,69 +870,54 @@ namespace Frostnux {
 		}
 	}
 
-	void SolutionExplorer::CalcTreeHeight(const Node& node, float& total) const
+		void SolutionExplorer::DrawNode(const Node& node, int depth, float& y, float x, float width)
 	{
-		total += m_LineHeight;
-		if (IsFolderLike(node) && node.expanded)
-			for (const auto& c : node.children)
-				CalcTreeHeight(c, total);
-	}
+		const float rowY = y;
 
-	void SolutionExplorer::DrawNode(const Node& node, int depth, float& y, float x, float width)
-	{
+		const float viewTop = GetY() + 35.0f * DockSystem::Get().GetDpiScale();
+		const float viewBottom = static_cast<float>(GetY() + GetHeight());
+
+		if (rowY + node.visHeight < viewTop || rowY > viewBottom)
+		{
+			y = rowY + node.visHeight;
+			return;
+		}
+
 		float indent = depth * 16.0f;
 		float iconSize = 16.0f;
 		float textX = x + indent + iconSize + 4;
 
-		const float s = DockSystem::Get().GetDpiScale();
-		const float titleH = 35.0f * s;
-
-		if (y + m_LineHeight < GetY() + titleH || y > GetY() + GetHeight())
-		{
-			y += m_LineHeight;
-			if (IsFolderLike(node) && node.expanded)
-				for (const auto& c : node.children)
-					DrawNode(c, depth + 1, y, x, width);
-			return;
-		}
-
 		if (&node == m_HoveredNode)
 		{
 			if (ThemeManager::IsDarkTheme())
-				Renderer2D::DrawRoundedQuad(x, y, width, m_LineHeight, 12.0f, 0.2f, 0.2f, 0.2f, 0.5f);
+				Renderer2D::DrawRoundedQuad(x, rowY, width, m_LineHeight, 12.0f, 0.2f, 0.2f, 0.2f, 0.5f);
 			else
-				Renderer2D::DrawRoundedQuad(x, y, width, m_LineHeight, 12.0f, 0.8f, 0.8f, 0.8f, 0.5f);
+				Renderer2D::DrawRoundedQuad(x, rowY, width, m_LineHeight, 12.0f, 0.8f, 0.8f, 0.8f, 0.5f);
 		}
 
 		if (&node == m_SelectNode)
 		{
-			Renderer2D::DrawRoundedQuad(x, y, width, m_LineHeight, 12.0f, 0.5f, 0.5f, 0.5f, 0.5f);
+			Renderer2D::DrawRoundedQuad(x, rowY, width, m_LineHeight, 12.0f, 0.5f, 0.5f, 0.5f, 0.5f);
 
 			float r = 0.7f, g = 0.7f, b = 0.7f, a = 1.0f;
 			float thickness = 1.0f;
 
-			Renderer2D::DrawLine(x, y, x + width, y, thickness, r, g, b, a);
-			Renderer2D::DrawLine(x + width, y, x + width, y + m_LineHeight, thickness, r, g, b, a);
-			Renderer2D::DrawLine(x + width, y + m_LineHeight, x, y + m_LineHeight, thickness, r, g, b, a);
-			Renderer2D::DrawLine(x, y + m_LineHeight, x, y, thickness, r, g, b, a);
+			Renderer2D::DrawLine(x, rowY, x + width, rowY, thickness, r, g, b, a);
+			Renderer2D::DrawLine(x + width, rowY, x + width, rowY + m_LineHeight, thickness, r, g, b, a);
+			Renderer2D::DrawLine(x + width, rowY + m_LineHeight, x, rowY + m_LineHeight, thickness, r, g, b, a);
+			Renderer2D::DrawLine(x, rowY + m_LineHeight, x, rowY, thickness, r, g, b, a);
 		}
 
 		float iconX = x + indent;
-		float iconY = y + (m_LineHeight - iconSize) / 2;
+		float iconY = rowY + (m_LineHeight - iconSize) / 2;
 
 		if (IsFolderLike(node))
 		{
 			if (ThemeManager::IsDarkTheme()) glColor4f(0.8f, 0.8f, 0.8f, 1.0f);
 			else glColor4f(0.2f, 0.2f, 0.2f, 1.0f);
 
-			if (node.expanded)
-				Renderer2D::DrawTriangle(iconX, iconY, iconX + 10.0f, iconY, iconX + 5.0f, iconY + 10.0f, 0.8f, 0.8f, 0.8f, 1.0f);
-			else
-			{
-				Renderer2D::DrawLine(iconX, iconY, iconX, iconY + 10.0f, 1.0f, 0.8f, 0.8f, 0.8f, 1.0f);
-				Renderer2D::DrawLine(iconX, iconY + 10.0f, iconX + 7.0f, iconY + 5.0f, 1.0f, 0.8f, 0.8f, 0.8f, 1.0f);
-				Renderer2D::DrawLine(iconX + 7.0f, iconY + 5.0f, iconX, iconY, 1.0f, 0.8f, 0.8f, 0.8f, 1.0f);
-			}
+			DrawTwisty(iconX + 4.0f, rowY + m_LineHeight * 0.5f, node.expandT);
+
 			if (node.kind == NodeKind::SolutionRoot)
 			{
 				if (m_Solution_Icon) m_Solution_Icon->Draw(iconX + 20, iconY - 5, m_LineHeight * 0.7f, m_LineHeight * 0.7f);
@@ -909,7 +936,7 @@ namespace Frostnux {
 			}
 			else
 			{
-				if (node.expanded)
+				if (node.expandT >= 0.5f)
 					m_Folder_Open_Icon->Draw(iconX + 20, iconY - 5, m_LineHeight * 0.7f, m_LineHeight * 0.7f);
 				else
 					m_Folder_Close_Icon->Draw(iconX + 20, iconY - 5, m_LineHeight * 0.7f, m_LineHeight * 0.7f);
@@ -923,16 +950,36 @@ namespace Frostnux {
 		if (TextRenderer::Get().IsInitialized())
 		{
 			if (ThemeManager::IsDarkTheme())
-				TextRenderer::Get().DrawTextUTF8(node.name, textX + m_LineHeight, y + 2, 0.9f, 0.9f, 0.9f, 1.0f);
+				TextRenderer::Get().DrawTextUTF8(node.name, textX + m_LineHeight, rowY + 2, 0.9f, 0.9f, 0.9f, 1.0f);
 			else
-				TextRenderer::Get().DrawTextUTF8(node.name, textX + m_LineHeight, y + 2, 0.1f, 0.1f, 0.1f, 1.0f);
+				TextRenderer::Get().DrawTextUTF8(node.name, textX + m_LineHeight, rowY + 2, 0.1f, 0.1f, 0.1f, 1.0f);
 		}
 
-		y += m_LineHeight;
+		y = rowY + m_LineHeight;
 
-		if (IsFolderLike(node) && node.expanded)
-			for (const auto& c : node.children)
-				DrawNode(c, depth + 1, y, x, width);
+		if (node.blockHeight <= 0.0f || node.children.empty())
+			return;
+
+		const float e = EaseOutCubic(node.expandT);
+		if (e <= 0.0f)
+			return;
+
+		const float block = node.blockHeight;
+		const float reveal = block * e;
+		const bool animating = e < 1.0f;
+
+		if (animating)
+			Renderer2D::PushClip(x, y, width, reveal);
+
+		float localY = animating ? (y - (block - reveal)) : y;
+
+		for (const auto& c : node.children)
+			DrawNode(c, depth + 1, localY, x, width);
+
+		if (animating)
+			Renderer2D::PopClip();
+
+		y += reveal;
 	}
 
 	void SolutionExplorer::DrawFolderIcon(float x, float y, bool expanded) const
@@ -973,15 +1020,59 @@ namespace Frostnux {
 			m_File_Icon->Draw(x + 20, y - 5, m_LineHeight * 0.7f, m_LineHeight * 0.7f);
 	}
 
-	void SolutionExplorer::BuildVisibleList(const Node& node, int depth, float startY, float& yOffset) const
+	void SolutionExplorer::BuildVisibleList(const Node& node, int depth, float& y) const
 	{
-		float screenY = startY + yOffset - m_ScrollY;
-		m_VisibleNodes.push_back({ &node, depth, screenY });
-		yOffset += m_LineHeight;
+		m_VisibleNodes.push_back({ &node, depth, y });
 
-		if (IsFolderLike(node) && node.expanded)
-			for (const auto& c : node.children)
-				BuildVisibleList(c, depth + 1, startY, yOffset);
+		const float rowY = y;
+		y = rowY + m_LineHeight;
+
+		if (node.blockHeight <= 0.0f || node.children.empty())
+			return;
+
+		const float block = node.blockHeight;
+		const float reveal = block * EaseOutCubic(node.expandT);
+		if (reveal <= 0.0f)
+			return;
+
+		const float blockTop = y;
+		const bool animating = reveal < block;
+		float localY = animating ? (y - (block - reveal)) : y;
+
+		for (const auto& c : node.children)
+		{
+			if (animating && localY + m_LineHeight > blockTop + reveal)
+				break;
+
+			BuildVisibleList(c, depth + 1, localY);
+		}
+
+		y += reveal;
+	}
+
+	void SolutionExplorer::DrawTwisty(float cx, float cy, float e) const
+	{
+		const float angle = e * 1.5707963f;
+		const float c = std::cos(angle);
+		const float s = std::sin(angle);
+
+		auto rot = [&](float px, float py, float& ox, float& oy)
+			{
+				const float dx = px - cx;
+				const float dy = py - cy;
+				ox = cx + dx * c - dy * s;
+				oy = cy + dx * s + dy * c;
+			};
+
+		float x0, y0, x1, y1, x2, y2;
+		rot(cx - 3.0f, cy - 5.0f, x0, y0);
+		rot(cx + 2.0f, cy, x1, y1);
+		rot(cx - 3.0f, cy + 5.0f, x2, y2);
+
+		const float g = ThemeManager::IsDarkTheme() ? 0.8f : 0.2f;
+
+		Renderer2D::DrawLine(x0, y0, x1, y1, 1.5f, g, g, g, 1.0f);
+		Renderer2D::DrawLine(x1, y1, x2, y2, 1.5f, g, g, g, 1.0f);
 	}
 
 	void SolutionExplorer::ToggleNode(const Node* target)

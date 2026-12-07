@@ -1,0 +1,481 @@
+#include "fxpch.h"
+#include "CodeEditor.h"
+#include "TextBuffer.h"
+#include "SymbolIndex.h"
+#include "../uiLayer.h"
+#include "CodeEditorInternal.h"
+#include <glad/glad.h>
+
+namespace Frostnux {
+
+	using namespace detail;
+
+	void CodeEditor::triggerCompletion(bool force)
+	{
+		Tab* t = activeTab();
+		if (!t) return;
+
+		if (!t->selection.empty()) { cancelCompletion(); return; }
+
+		const Position cur = t->selection.active();
+		CompletionResult r = m_Completion.complete(t->buffer, t->symbols, cur, force);
+
+		if (!r.valid)
+		{
+			cancelCompletion();
+			return;
+		}
+
+		if (r.items.size() == 1)
+		{
+			const int n = r.replaceEnd - r.replaceStart;
+			if ((int)r.items[0].label.size() == n && r.items[0].label == r.items[0].insertText)
+			{
+				cancelCompletion();
+				return;
+			}
+		}
+
+		m_Comp.active = true;
+		m_Comp.items = std::move(r.items);
+		m_Comp.selected = 0;
+		m_Comp.replaceStart = r.replaceStart;
+		m_Comp.replaceEnd = r.replaceEnd;
+
+		const float lineY = m_vpY + m_TabBarH + static_cast<float>(cur.line) * m_LineHeight - static_cast<float>(t->scrollY);
+		const float caretX = m_vpX + m_GutterWidth + colToX(*t, cur.line, r.replaceStart) - static_cast<float>(t->scrollX);
+
+		m_Comp.popupX = caretX;
+		m_Comp.popupY = lineY + m_LineHeight;
+	}
+
+	void CodeEditor::cancelCompletion()
+	{
+		m_Comp.active = false;
+		m_Comp.items.clear();
+		m_Comp.selected = 0;
+	}
+
+	void CodeEditor::moveCompletion(int dir)
+	{
+		if (!m_Comp.active || m_Comp.items.empty()) return;
+		const int n = static_cast<int>(m_Comp.items.size());
+		m_Comp.selected = ((m_Comp.selected + dir) % n + n) % n;
+	}
+
+	void CodeEditor::acceptCompletion()
+	{
+		Tab* t = activeTab();
+		if (!t || !m_Comp.active || m_Comp.items.empty())
+		{
+			cancelCompletion();
+			return;
+		}
+
+		const auto& item = m_Comp.items[m_Comp.selected];
+		const Position cur = t->selection.active();
+
+		Position from { cur.line, m_Comp.replaceStart };
+		Position to { cur.line, m_Comp.replaceEnd };
+		applyEdit(*t, from, to, item.insertText);
+
+		cancelCompletion();
+	}
+
+	void CodeEditor::doCopy(Tab& t)
+	{
+		if (t.selection.empty()) return;
+		if (!m_SetClipboard) return;
+
+		const std::u32string txt = t.buffer.getText(t.selection.start(), t.selection.end());
+		if (txt.empty()) return;
+
+		m_SetClipboard(u32_to_utf8(txt));
+	}
+
+	void CodeEditor::doCut(Tab& t)
+	{
+		if (t.selection.empty()) return;
+		doCopy(t);
+		deleteSelection(t);
+	}
+
+	void CodeEditor::doPaste(Tab& t)
+	{
+		if (!m_GetClipboard) return;
+
+		const std::string utf8 = m_GetClipboard();
+		if (utf8.empty()) return;
+
+		std::u32string raw = utf8_to_u32(utf8);
+
+		std::u32string text;
+		text.reserve(raw.size());
+		for (size_t i = 0; i < raw.size(); ++i)
+		{
+			if (raw[i] == U'\r')
+			{
+				if (i + 1 < raw.size() && raw[i + 1] == U'\n')
+					continue;
+				text += U'\n';
+			}
+			else
+			{
+				text += raw[i];
+			}
+		}
+
+		std::u32string cleaned;
+		cleaned.reserve(text.size());
+		for (char32_t c : text)
+		{
+			if (c == U'\n' || c == U'\t') { cleaned += c; continue; }
+			if (c < 32) continue;
+			cleaned += c;
+		}
+
+		if (cleaned.empty()) return;
+		insertText(t, cleaned);
+	}
+
+	NavLocation CodeEditor::captureNavLocation()
+	{
+		NavLocation loc;
+		Tab* t = activeTab();
+		if (!t) return loc;
+		loc.tab = t;
+		loc.pos = t->selection.active();
+		loc.scrollX = t->scrollX;
+		loc.scrollY = t->scrollY;
+		return loc;
+	}
+
+	void CodeEditor::goToDefinition()
+	{
+		Tab* t = activeTab();
+		if (!t) return;
+
+		const Position cursor = t->selection.active();
+		auto line = t->buffer.line(cursor.line);
+		if (line.empty()) return;
+
+		int s = std::clamp(cursor.col, 0, static_cast<int>(line.size()));
+		int e = s;
+		while (s > 0 && CompletionEngine::isIdentifierChar(line[static_cast<size_t>(s) - 1])) --s;
+		while (e < static_cast<int>(line.size()) && CompletionEngine::isIdentifierChar(line[e])) ++e;
+		if (s == e) return;
+
+		const std::u32string name(line.substr(s, e - s));
+
+		if (const Symbol* sym = t->symbols.findSymbolAnywhere(name))
+		{
+			jumpTo(t, sym->line, sym->col);
+			return;
+		}
+
+		if (m_ProjectIndex && !t->path.empty() && m_ProjectIndex->IsIndexed(t->path))
+		{
+			auto matches = m_ProjectIndex->FindSymbol(name, t->path, 8);
+			if (!matches.empty())
+			{
+				const SymbolMatch& m = matches[0];
+				if (gotoFileLocation(m.filePath, m.symbol->line, m.symbol->col))
+					return;
+			}
+
+			const auto decls = m_ProjectIndex->FindDeclaration(u32_to_utf8(name), 8);
+			if (!decls.empty())
+			{
+				const Semantic::DeclarationHit& hit = decls.front();
+				if (gotoFileLocation(*hit.file, hit.decl->line, hit.decl->column))
+					return;
+			}
+		}
+
+		for (auto& other : m_Tabs)
+		{
+			if (other.get() == t) continue;
+			if (const Symbol* sym = other->symbols.findSymbolAnywhere(name))
+			{
+				jumpTo(other.get(), sym->line, sym->col);
+				return;
+			}
+		}
+	}
+
+	bool CodeEditor::gotoFileLocation(const std::string& path, int line, int col)
+	{
+		if (path.empty())
+			return false;
+
+		if (Tab* target = FindTabByPath(path))
+		{
+			jumpTo(target, line, col);
+			return true;
+		}
+
+		Tab* from = activeTab();
+		if (!from)
+			return false;
+
+		const Position cursor = from->selection.active();
+
+		NavLocation entry;
+		entry.tab = from;
+		entry.pos = cursor;
+		entry.scrollX = from->scrollX;
+		entry.scrollY = from->scrollY;
+		m_Nav.push(entry);
+
+		Tab* target = openFile(path);
+		if (!target)
+			return false;
+
+		Position p{ line, col };
+		p = target->buffer.clamp(p);
+		target->selection.clear(p);
+		target->desiredCol = p.col;
+		ensureCursorVisible(*target);
+
+		m_Nav.push(captureNavLocation());
+		return true;
+	}
+
+	Tab* CodeEditor::FindTabByPath(const std::string& path)
+	{
+		if (path.empty()) return nullptr;
+		for (auto& t : m_Tabs)
+		{
+			if (t->path == path) return t.get();
+		}
+		return nullptr;
+	}
+
+	void CodeEditor::navBack()
+	{
+		NavLocation target;
+		if (!m_Nav.back(captureNavLocation(), target)) return;
+		if (!target.tab) return;
+
+		for (int i = 0; i < static_cast<int>(m_Tabs.size()); ++i)
+		{
+			if (m_Tabs[i].get() == target.tab)
+			{
+				m_Active = i;
+				break;
+			}
+		}
+
+		target.tab->selection.clear(target.pos);
+		target.tab->desiredCol = target.pos.col;
+		target.tab->scrollX = target.scrollX;
+		target.tab->scrollY = target.scrollY;
+		ensureCursorVisible(*target.tab);
+	}
+
+	void CodeEditor::navForward()
+	{
+		NavLocation target;
+		if (!m_Nav.forward(captureNavLocation(), target)) return;
+		if (!target.tab) return;
+
+		for (int i = 0; i < static_cast<int>(m_Tabs.size()); ++i)
+		{
+			if (m_Tabs[i].get() == target.tab)
+			{
+				m_Active = i;
+				break;
+			}
+		}
+
+		target.tab->selection.clear(target.pos);
+		target.tab->desiredCol = target.pos.col;
+		target.tab->scrollX = target.scrollX;
+		target.tab->scrollY = target.scrollY;
+		ensureCursorVisible(*target.tab);
+	}
+
+	void CodeEditor::jumpToMatchingBrace(Tab& t, bool forward)
+	{
+		const Position cur = t.selection.active();
+		auto line = t.buffer.line(cur.line);
+		if (cur.col >= static_cast<int>(line.size())) return;
+
+		const char32_t c = line[cur.col];
+
+		char32_t open = 0, close = 0;
+		if (forward)
+		{
+			if (c == U'{') { open = U'{'; close = U'}'; }
+			else if (c == U'(') { open = U'('; close = U')'; }
+			else if (c == U'[') { open = U'['; close = U']'; }
+			else return;
+		}
+		else
+		{
+			if (c == U'}') { open = U'{'; close = U'}'; }
+			else if (c == U')') { open = U'('; close = U')'; }
+			else if (c == U']') { open = U'['; close = U']'; }
+			else return;
+		}
+
+		const int lineCount = t.buffer.lineCount();
+		int depth = 0;
+
+		if (forward)
+		{
+			for (int l = cur.line; l < lineCount; ++l)
+			{
+				auto ln = t.buffer.line(l);
+				const int startCol = (l == cur.line) ? cur.col : 0;
+				for (int i = startCol; i < static_cast<int>(ln.size()); ++i)
+				{
+					if (ln[i] == open)  ++depth;
+					else if (ln[i] == close)
+					{
+						--depth;
+						if (depth == 0)
+						{
+							t.selection.clear(Position{ l, i });
+							t.desiredCol = i;
+							ensureCursorVisible(t);
+							return;
+						}
+					}
+				}
+			}
+		}
+		else
+		{
+			for (int l = cur.line; l >= 0; --l)
+			{
+				auto ln = t.buffer.line(l);
+				const int startCol = (l == cur.line) ? std::min(cur.col, static_cast<int>(ln.size()) - 1) : static_cast<int>(ln.size()) - 1;
+				for (int i = startCol; i >= 0; --i)
+				{
+					if (ln[i] == close) ++depth;
+					else if (ln[i] == open)
+					{
+						--depth;
+						if (depth == 0)
+						{
+							t.selection.clear(Position{ l, i });
+							t.desiredCol = i;
+							ensureCursorVisible(t);
+							return;
+						}
+					}
+				}
+			}
+		}
+	}
+
+	void CodeEditor::updateReferenceHighlights(Tab& t)
+	{
+		const Position cur = t.selection.active();
+
+		if (cur == m_LastCursorPos && m_RefHighlight.active) return;
+		m_LastCursorPos = cur;
+
+		m_RefHighlight.occurrences.clear();
+		m_RefHighlight.active = false;
+
+		auto line = t.buffer.line(cur.line);
+		if (line.empty()) return;
+
+		int s = std::clamp(cur.col, 0, static_cast<int>(line.size()));
+		int e = s;
+		while (s > 0 && CompletionEngine::isIdentifierChar(line[static_cast<std::basic_string_view<char32_t, std::char_traits<char32_t>>::size_type>(s) - 1])) --s;
+		while (e < static_cast<int>(line.size()) && CompletionEngine::isIdentifierChar(line[e])) ++e;
+		if (s == e || e - s < 2) return;
+
+		std::u32string name(line.substr(s, e - s));
+
+		const int lineCount = t.buffer.lineCount();
+		for (int i = 0; i < lineCount; ++i)
+		{
+			auto l = t.buffer.line(i);
+			const int len = static_cast<int>(l.size());
+			int j = 0;
+			while (j < len)
+			{
+				if (!CompletionEngine::isIdentifierChar(l[j])) { ++j; continue; }
+				const int a = j;
+				while (j < len && CompletionEngine::isIdentifierChar(l[j])) ++j;
+				if (static_cast<int>(name.size()) == j - a && std::u32string_view(l).substr(a, static_cast<std::basic_string_view<char32_t, std::char_traits<char32_t>>::size_type>(j) - a) == name)
+				{
+					m_RefHighlight.occurrences.push_back({ i, { a, j } });
+				}
+			}
+		}
+
+		if (m_RefHighlight.occurrences.size() > 1)
+			m_RefHighlight.active = true;
+		else
+			m_RefHighlight.occurrences.clear();
+	}
+
+	bool CodeEditor::saveTab(Tab& t, bool saveAs)
+	{
+		std::string path = t.path;
+
+		if (saveAs || path.empty())
+		{
+			if (!m_SaveAsDialog) return false;
+			path = m_SaveAsDialog();
+			if (path.empty()) return false;
+
+			t.path = path;
+			const size_t slash = path.find_last_of("/\\");
+			const std::string base = (slash == std::string::npos)
+				? path : path.substr(slash + 1);
+			t.title = utf8_to_u32(base);
+		}
+
+		std::string out;
+		out.reserve(1024);
+		const int n = t.buffer.lineCount();
+		for (int i = 0; i < n; ++i)
+		{
+			out += u32_to_utf8(t.buffer.line(i));
+			if (i + 1 < n) out += '\n';
+		}
+
+		std::ofstream file(path, std::ios::binary | std::ios::trunc);
+		if (!file) return false;
+		file.write(out.data(), static_cast<std::streamsize>(out.size()));
+		if (!file) return false;
+
+		t.dirty = false;
+
+		if (m_ProjectIndex && !path.empty())
+			m_ProjectIndex->IndexFile(path);
+
+		return true;
+	}
+
+	void CodeEditor::jumpTo(Tab* target, int line, int col)
+	{
+		if (!target) return;
+
+		m_Nav.push(captureNavLocation());
+
+		for (int i = 0; i < static_cast<int>(m_Tabs.size()); ++i)
+		{
+			if (m_Tabs[i].get() == target)
+			{
+				m_Active = i;
+				break;
+			}
+		}
+
+		Position p { line, col };
+		p = target->buffer.clamp(p);
+		target->selection.clear(p);
+		target->desiredCol = p.col;
+		ensureCursorVisible(*target);
+
+		m_Nav.push(captureNavLocation());
+	}
+
+}

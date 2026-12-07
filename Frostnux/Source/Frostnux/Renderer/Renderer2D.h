@@ -38,6 +38,9 @@ namespace Frostnux
 		static void DrawTriangle(float x1, float y1, float x2, float y2, float x3, float y3, float r, float g, float b, float a);
 
 		static void DrawImageQuad(float x, float y, float w, float h, float u0, float v0, float u1, float v1, GLuint textureId, float r, float g, float b, float a);
+
+		static void PushClip(float x, float y, float w, float h);
+		static void PopClip();
 	private:
 		static void Flush();
 	};

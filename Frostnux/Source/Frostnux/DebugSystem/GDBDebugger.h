@@ -2,8 +2,12 @@
 #include "Debugger.h"
 #include <thread>
 #include <atomic>
+#include <deque>
 #include <mutex>
+#include <condition_variable>
 #include <map>
+#include <unordered_map>
+#include <unordered_set>
 
 #ifdef FX_PLATFORM_WINDOWS
 #include <windows.h>
@@ -31,6 +35,9 @@ namespace Frostnux {
 		void StepOut() override;
 		void Stop() override;
 
+		void SelectFrame(int level) override;
+		std::string Evaluate(const std::string& expr) override;
+
 		[[nodiscard]] DebugState State() const override { return m_State; }
 		[[nodiscard]] MI::Frame CurrentFrame() const override { return m_CurrentFrame; }
 		[[nodiscard]] std::vector<MI::Frame> Stack() const override;
@@ -41,7 +48,16 @@ namespace Frostnux {
 		std::vector<MI::Variable> GetWatches() const override;
 
 		std::vector<MI::Variable> ExpandVariable(const std::string& path) override;
+
+		void RequestExpand(const std::string& path) override;
+		bool PollExpand(ExpandResult& out) override;
 	private:
+		void SendExpandChildren(const std::string& path, const std::string& varName);
+		void FinishExpand(const std::string& path, std::vector<MI::Variable> children);
+
+		std::mutex							m_ExpandMutex;
+		std::deque<ExpandResult>			m_ExpandQueue;
+		std::unordered_set<std::string>		m_ExpandPending;
 		void SendBreakInsert(const std::string& path, int line);
 		void SendBreakDelete(int id);
 #ifdef FX_PLATFORM_WINDOWS
@@ -58,7 +74,7 @@ namespace Frostnux {
 		std::atomic<bool> m_Alive{ false };
 
 		std::atomic<DebugState> m_State{ DebugState::NotRunning };
-		int  m_NextToken = 0;
+		std::atomic<int>  m_NextToken{ 0 };
 
 		mutable std::mutex m_Mutex;
 		MI::Frame m_CurrentFrame;
@@ -76,8 +92,15 @@ namespace Frostnux {
 		std::string m_WorkingDir;
 
 		std::map<int, std::function<void(const MI::Record&)>> m_Pending;
+		std::mutex m_PendingMutex;
+
+		std::unordered_map<std::string, std::string> m_VarObjects;
+		std::vector<std::string> m_VarObjectRoots;
+		std::mutex m_VarMutex;
 
 		int  SendCmd(const std::string& cmd);
+		bool RequestSync(const std::string& cmd, MI::Record& out, int timeoutMs = 2000);
+		void DeleteVarObjects();
 		void SendRaw(const std::string& bytes);
 		void ReadLoop();
 		void HandleLine(const std::string& line);

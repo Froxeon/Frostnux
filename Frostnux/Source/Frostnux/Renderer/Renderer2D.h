@@ -7,7 +7,7 @@
 namespace Frostnux
 {
 
-	struct Vertex2D
+	struct alignas(16) Vertex2D
 	{
 		float x, y;
 		float u, v;
@@ -18,6 +18,8 @@ namespace Frostnux
 		float radius;
 		float bw, bh;
 	};
+
+	static_assert(sizeof(Vertex2D) == 48, "Vertex2D must be 16-byte aligned and 48 bytes in size, otherwise the vertex stride will span across cache lines");
 
 	class Renderer2D
 	{

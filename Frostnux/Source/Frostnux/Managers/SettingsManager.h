@@ -4,6 +4,8 @@
 #include <vector>
 #include <nlohmann/json.hpp>
 
+#include "Frostnux/UI/CodeEditor/EditorFileState.h"
+
 namespace Frostnux {
 
 	struct AppSettings
@@ -21,6 +23,7 @@ namespace Frostnux {
 	struct ProjectSettings
 	{
 		std::vector<std::string>	openFiles;
+		std::vector<EditorFileState>	fileStates;
 		float						solutionExplorerScrollY = 0.0f;
 		int							activeFileIndex = -1;
 	};

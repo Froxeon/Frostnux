@@ -10,6 +10,7 @@ namespace Frostnux
 	static GLint  s_uTexture = -1;
 	static std::vector<Vertex2D> s_Vertices;
 	static size_t s_QuadCount = 0;
+	static GLsizeiptr s_VboCapacity = 0;
 	static size_t s_EboQuads = 0;
 	static GLuint s_CurrentTexture = 0;
 	static float s_WindowW = 0, s_WindowH = 0;
@@ -250,6 +251,7 @@ namespace Frostnux
 		s_QuadCount = 0;
 		s_CurrentTexture = 0;
 		s_Vertices.clear();
+		s_VboCapacity = 0;
 		s_Vertices.shrink_to_fit();
 	}
 
@@ -348,7 +350,19 @@ namespace Frostnux
 
 		glBindVertexArray(s_VAO);
 		glBindBuffer(GL_ARRAY_BUFFER, s_VBO);
-		glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(s_Vertices.size() * sizeof(Vertex2D)), s_Vertices.data(), GL_STREAM_DRAW);
+
+		const GLsizeiptr bytes = static_cast<GLsizeiptr>(s_Vertices.size() * sizeof(Vertex2D));
+		if (bytes > s_VboCapacity)
+		{
+			glBufferData(GL_ARRAY_BUFFER, bytes, s_Vertices.data(), GL_STREAM_DRAW);
+			s_VboCapacity = bytes;
+		}
+		else
+		{
+			glBufferData(GL_ARRAY_BUFFER, s_VboCapacity, nullptr, GL_STREAM_DRAW);
+			glBufferSubData(GL_ARRAY_BUFFER, 0, bytes, s_Vertices.data());
+		}
+
 		glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(s_QuadCount * 6), GL_UNSIGNED_INT, nullptr);
 		glBindVertexArray(0);
 

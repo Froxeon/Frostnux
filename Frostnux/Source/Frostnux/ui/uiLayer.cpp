@@ -16,6 +16,7 @@
 namespace Frostnux
 {
 	float uiLayer::s_DpiScale = 1.0f;
+	static bool s_RestoringEditorState = false;
 
 	namespace {
 
@@ -273,9 +274,9 @@ namespace Frostnux
 
 		FX_CORE_INFO("Loaded Solution: {}", m_Solution.name);
 		m_ProjectIndex.SetRoot(path);
-		m_ProjectIndex.Scan();
+		m_ProjectIndex.ScanAsync();
 		m_Editor.SetProjectIndex(&m_ProjectIndex);
-		FX_CORE_INFO("ProjectIndex: indexed {} files", m_ProjectIndex.FileCount());
+		FX_CORE_INFO("ProjectIndex: background scan started for {}", path);
 
 		const std::string projectRoot = fs::path(path).parent_path().string();
 		if (SettingsManager::Get().OpenProject(projectRoot))
@@ -311,9 +312,9 @@ namespace Frostnux
 		FX_CORE_INFO("Created new Solution at: {}", path);
 
 		m_ProjectIndex.SetRoot(path);
-		m_ProjectIndex.Scan();
+		m_ProjectIndex.ScanAsync();
 		m_Editor.SetProjectIndex(&m_ProjectIndex);
-		FX_CORE_INFO("ProjectIndex: indexed {} files", m_ProjectIndex.FileCount());
+		FX_CORE_INFO("ProjectIndex: background scan started for {}", path);
 
 		const std::string projectRoot = fs::path(path).parent_path().string();
 		SettingsManager::Get().OpenProject(projectRoot);
@@ -546,8 +547,11 @@ namespace Frostnux
 			return;
 
 		const auto& projSettings = sm.GetProjectSettings();
-		const auto& openFiles = projSettings.openFiles;
+		const std::vector<std::string> openFiles = projSettings.openFiles;
+		const std::vector<EditorFileState> fileStates = projSettings.fileStates;
 		const auto& recentFiles = sm.GetSettings().recentFiles;
+
+		s_RestoringEditorState = true;
 
 		std::string activePath;
 		if (projSettings.activeFileIndex >= 0 && projSettings.activeFileIndex < (int)openFiles.size())
@@ -573,12 +577,19 @@ namespace Frostnux
 			++openIdx;
 		}
 
+		m_Editor.ApplyFileStates(fileStates);
+
 		if (activeIdx >= 0 && activeIdx < m_Editor.tabCount())
 			m_Editor.switchTabTo(activeIdx);
+
+		s_RestoringEditorState = false;
 	}
 
 	void uiLayer::SaveEditorState()
 	{
+		if (s_RestoringEditorState)
+			return;
+
 		auto& sm = SettingsManager::Get();
 		auto& settings = sm.GetSettings();
 
@@ -595,6 +606,7 @@ namespace Frostnux
 		{
 			auto& projSettings = sm.GetProjectSettings();
 			projSettings.openFiles = m_Editor.GetOpenFiles();
+			projSettings.fileStates = m_Editor.CaptureFileStates();
 
 			int activeIdx = -1;
 			const auto& openFiles = projSettings.openFiles;
@@ -1257,6 +1269,9 @@ namespace Frostnux
 			std::vector<CompileJob> jobs;
 			jobs.reserve(proj->sources.size());
 
+			const std::string cmdPrefix = QuotePath(tc.compiler) + baseFlags + " -MMD -MP -c ";
+			const std::string cmdSuffix = depFlags + cfgFlags;
+
 			for (const auto& srcRel : proj->sources)
 			{
 				auto src = proj->Directory() / srcRel;
@@ -1273,8 +1288,12 @@ namespace Frostnux
 					continue;
 				}
 
-				const std::string cmd = QuotePath(tc.compiler) + baseFlags + " -MMD -MP -c " + QuotePath(src) + " -o " + QuotePath(obj) + depFlags + cfgFlags;
-				jobs.push_back({ src, cmd });
+				std::string cmd = cmdPrefix;
+				cmd += QuotePath(src);
+				cmd += " -o ";
+				cmd += QuotePath(obj);
+				cmd += cmdSuffix;
+				jobs.push_back({ src, std::move(cmd) });
 			}
 
 			std::atomic<size_t>	nextJob{ 0 };
@@ -1532,9 +1551,9 @@ namespace Frostnux
 		FX_CORE_INFO("Opened Folder: {}", folderPath);
 
 		m_ProjectIndex.SetRoot(folderPath);
-		m_ProjectIndex.Scan();
+		m_ProjectIndex.ScanAsync();
 		m_Editor.SetProjectIndex(&m_ProjectIndex);
-		FX_CORE_INFO("ProjectIndex: indexed {} files", m_ProjectIndex.FileCount());
+		FX_CORE_INFO("ProjectIndex: background scan started for {}", folderPath);
 	}
 
 	void uiLayer::FlushDebugQueue()

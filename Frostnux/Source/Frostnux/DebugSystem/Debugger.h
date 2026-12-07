@@ -26,6 +26,9 @@ namespace Frostnux {
 		virtual void StepOut() = 0;
 		virtual void Stop() = 0;
 
+		virtual void SelectFrame(int level) = 0;
+		virtual std::string Evaluate(const std::string& expr) = 0;
+
 		[[nodiscard]] virtual DebugState State() const = 0;
 		[[nodiscard]] virtual MI::Frame CurrentFrame() const = 0;
 		[[nodiscard]] virtual std::vector<MI::Frame> Stack() const = 0;
@@ -36,6 +39,15 @@ namespace Frostnux {
 		virtual std::vector<MI::Variable> GetWatches() const = 0;
 
 		virtual std::vector<MI::Variable> ExpandVariable(const std::string& path) = 0;
+
+		struct ExpandResult
+		{
+			std::string					path;
+			std::vector<MI::Variable>	children;
+		};
+
+		virtual void RequestExpand(const std::string& path) = 0;
+		virtual bool PollExpand(ExpandResult& out) = 0;
 
 		std::function<void()> OnRunning;
 		std::function<void(const MI::Frame&)> OnStopped;

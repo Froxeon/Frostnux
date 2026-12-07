@@ -19,11 +19,69 @@
 
 #include "Frostnux/Core/Application.h"
 
+#include "Frostnux/Core/ImeInput.h"
+
 #include <stb_image.h>
 
 namespace Frostnux {
 
 	static bool s_GLFWInitialized = false;
+
+#ifdef FX_PLATFORM_WINDOWS
+#pragma comment(lib, "imm32.lib")
+
+	static WNDPROC s_OriginalWndProc = nullptr;
+
+	static LRESULT CALLBACK FrostnuxWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+	{
+		switch (msg)
+		{
+		case WM_IME_STARTCOMPOSITION:
+			ImeInput::BeginComposition();
+			break;
+
+		case WM_IME_COMPOSITION:
+		{
+			if (lParam & GCS_RESULTSTR)
+			{
+				ImeInput::EndComposition();
+			}
+			else if (lParam & GCS_COMPSTR)
+			{
+				HIMC hImc = ImmGetContext(hwnd);
+				if (hImc)
+				{
+					const LONG bytes = ImmGetCompositionStringW(hImc, GCS_COMPSTR, nullptr, 0);
+					if (bytes > 0)
+					{
+						std::wstring text(static_cast<size_t>(bytes) / sizeof(wchar_t), L'\0');
+						ImmGetCompositionStringW(hImc, GCS_COMPSTR, text.data(), bytes);
+						ImeInput::SetComposition(text);
+					}
+					else
+					{
+						ImeInput::SetComposition(L"");
+					}
+					ImmReleaseContext(hwnd, hImc);
+				}
+			}
+			break;
+		}
+
+		case WM_IME_ENDCOMPOSITION:
+			ImeInput::EndComposition();
+			break;
+
+		case WM_IME_SETCONTEXT:
+			lParam &= ~static_cast<LPARAM>(ISC_SHOWUICOMPOSITIONWINDOW);
+			break;
+		}
+
+		if (s_OriginalWndProc)
+			return CallWindowProcW(s_OriginalWndProc, hwnd, msg, wParam, lParam);
+		return DefWindowProcW(hwnd, msg, wParam, lParam);
+	}
+#endif
 
 	static void GLFWErrorCallback(int error, const char* description)
 	{
@@ -83,6 +141,14 @@ namespace Frostnux {
 		FX_CORE_ASSERT(status, "Could not initialize Glad!");
 		glfwSetWindowUserPointer(m_Window, &m_Data);
 		SetVSync(true);
+
+#ifdef FX_PLATFORM_WINDOWS
+		{
+			HWND hwnd = glfwGetWin32Window(m_Window);
+			if (hwnd)
+				s_OriginalWndProc = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(FrostnuxWndProc)));
+		}
+#endif
 
 		SetWindowIcon(m_Window);
 

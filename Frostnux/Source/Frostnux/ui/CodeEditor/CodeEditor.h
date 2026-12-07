@@ -1,5 +1,6 @@
 #pragma once
 #include "Tab.h"
+#include "EditorFileState.h"
 #include "Frostnux/BuildSystem/Diagnostic.h"
 
 #include "Frostnux/Events/Event.h"
@@ -32,6 +33,8 @@ namespace Frostnux {
 		virtual void drawLine(float x1, float y1, float x2, float y2, float thickness, Color color) = 0;
 
 		[[nodiscard]] virtual float measureText(std::u32string_view text, float scale) const = 0;
+
+		[[nodiscard]] virtual float advanceOf(char32_t c, float scale) const = 0;
 
 		[[nodiscard]] virtual float lineHeight(float scale) const = 0;
 	};
@@ -98,6 +101,9 @@ namespace Frostnux {
 		[[nodiscard]] std::vector<std::string> GetOpenFiles() const;
 		[[nodiscard]] std::string GetActiveFilePath() const;
 
+		[[nodiscard]] std::vector<EditorFileState> CaptureFileStates() const;
+		void ApplyFileStates(const std::vector<EditorFileState>& states);
+
 		void switchTabTo(int idx);
 
 		void rebuildFolds(Tab& t);
@@ -149,6 +155,7 @@ namespace Frostnux {
 		};
 
 		std::map<std::string, std::vector<LineDiag>> m_Diags;
+		std::map<std::string, std::pair<int, int>> m_DiagCounts;
 		mutable std::map<std::string, std::string> m_NormPathCache;
 		const std::string& cachedNormPath(const std::string& raw) const;
 		void drawDiagnosticUnderlines(Tab& t, float textX, float textY, float textH, const std::string& normPath);
@@ -192,6 +199,7 @@ namespace Frostnux {
 		NavigationHistory m_Nav;
 		void goToDefinition();
 		void jumpTo(Tab* target, int line, int col);
+		bool gotoFileLocation(const std::string& path, int line, int col);
 		void navBack();
 		void navForward();
 		NavLocation captureNavLocation();
@@ -256,6 +264,21 @@ namespace Frostnux {
 
 		[[nodiscard]] Position	pixelToPosition(Tab& t, float x, float y) const;
 		[[nodiscard]] float		colToX(const Tab& t, int line, int col) const;
+
+		struct WidthCacheEntry
+		{
+			uint64_t			serial = 0;
+			int					line = -1;
+			int					length = -1;
+			float				scale = 0.0f;
+			uint64_t			revision = 0;
+			std::vector<float>	prefix;
+		};
+
+		static constexpr int kWidthCacheCount = 8;
+		mutable WidthCacheEntry m_WidthCache[kWidthCacheCount];
+		mutable int m_WidthCacheNext = 0;
+
 		[[nodiscard]] int		xToCol(const Tab& t, int line, float x) const;
 
 		void drawTabBar();
@@ -388,8 +411,10 @@ namespace Frostnux {
 		};
 
 		std::vector<FoldRegion> m_Folds;
+		mutable std::vector<std::pair<int, int>> m_HiddenScratch;
 
 		void toggleFoldAt(Tab& t, int line);
+		void collectHiddenRanges(const Tab& t, std::vector<std::pair<int, int>>& out) const;
 		[[nodiscard]] bool	isLineHidden(const Tab& t, int line) const;
 		[[nodiscard]] int	lineToVisualRow(const Tab& t, int line) const;
 		[[nodiscard]] int	visualRowToLine(const Tab& t, int row) const;

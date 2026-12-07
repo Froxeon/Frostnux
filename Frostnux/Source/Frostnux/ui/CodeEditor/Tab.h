@@ -2,9 +2,17 @@
 #include "TextBuffer.h"
 #include "Highlighter.h"
 #include "SymbolIndex.h"
+#include <atomic>
+#include <cstdint>
 #include <deque>
 
 namespace Frostnux {
+
+	inline uint64_t NextTabSerial()
+	{
+		static std::atomic<uint64_t> s_Serial{ 1 };
+		return s_Serial.fetch_add(1, std::memory_order_relaxed);
+	}
 
 	class Selection
 	{
@@ -155,6 +163,8 @@ namespace Frostnux {
 
 	struct Tab
 	{
+		uint64_t		serial = NextTabSerial();
+
 		std::u32string	title = U"untitled";
 		std::string		path;
 

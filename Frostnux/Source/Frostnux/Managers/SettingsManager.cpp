@@ -11,6 +11,60 @@ namespace Frostnux {
 		constexpr std::size_t kMaxRecentFiles = 20;
 		constexpr const char* kProjectFolderName = ".fx";
 		constexpr const char* kProjectConfigName = "config.json";
+
+		nlohmann::json SerializeFileStates(const std::vector<EditorFileState>& states)
+		{
+			nlohmann::json arr = nlohmann::json::array();
+
+			for (const auto& s : states)
+			{
+				if (s.path.empty())
+					continue;
+
+				nlohmann::json item;
+				item["path"] = s.path;
+				item["line"] = s.line;
+				item["col"] = s.col;
+				item["anchorLine"] = s.anchorLine;
+				item["anchorCol"] = s.anchorCol;
+				item["desiredCol"] = s.desiredCol;
+				item["scrollX"] = s.scrollX;
+				item["scrollY"] = s.scrollY;
+				arr.push_back(std::move(item));
+			}
+
+			return arr;
+		}
+
+		void DeserializeFileStates(const nlohmann::json& arr, std::vector<EditorFileState>& out)
+		{
+			out.clear();
+
+			if (!arr.is_array())
+				return;
+
+			out.reserve(arr.size());
+
+			for (const auto& item : arr)
+			{
+				if (!item.is_object())
+					continue;
+
+				EditorFileState s;
+				s.path = item.value("path", std::string{});
+				if (s.path.empty())
+					continue;
+
+				s.line = item.value("line", 1);
+				s.col = item.value("col", 1);
+				s.anchorLine = item.value("anchorLine", s.line);
+				s.anchorCol = item.value("anchorCol", s.col);
+				s.desiredCol = item.value("desiredCol", 0);
+				s.scrollX = item.value("scrollX", 0.0);
+				s.scrollY = item.value("scrollY", 0.0);
+				out.push_back(std::move(s));
+			}
+		}
 	}
 
 	SettingsManager& SettingsManager::Get()
@@ -185,6 +239,7 @@ namespace Frostnux {
 
 			nlohmann::json j;
 			j["openFiles"] = m_ProjectSettings.openFiles;
+			j["fileStates"] = SerializeFileStates(m_ProjectSettings.fileStates);
 			j["solutionExplorerScrollY"] = m_ProjectSettings.solutionExplorerScrollY;
 			j["activeFileIndex"] = m_ProjectSettings.activeFileIndex;
 
@@ -201,6 +256,7 @@ namespace Frostnux {
 			nlohmann::json j;
 			file >> j;
 			m_ProjectSettings.openFiles = j.value("openFiles", std::vector<std::string>{});
+			DeserializeFileStates(j.contains("fileStates") ? j["fileStates"] : nlohmann::json::array(), m_ProjectSettings.fileStates);
 			m_ProjectSettings.solutionExplorerScrollY = j.value("solutionExplorerScrollY", 0.0f);
 			m_ProjectSettings.activeFileIndex = j.value("activeFileIndex", -1);
 		}
@@ -224,6 +280,7 @@ namespace Frostnux {
 
 		nlohmann::json j;
 		j["openFiles"] = m_ProjectSettings.openFiles;
+		j["fileStates"] = SerializeFileStates(m_ProjectSettings.fileStates);
 		j["solutionExplorerScrollY"] = m_ProjectSettings.solutionExplorerScrollY;
 		j["activeFileIndex"] = m_ProjectSettings.activeFileIndex;
 

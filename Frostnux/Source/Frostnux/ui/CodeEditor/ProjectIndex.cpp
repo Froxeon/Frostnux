@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <fstream>
 #include <algorithm>
+#include <mutex>
 
 namespace Frostnux {
 
@@ -30,16 +31,64 @@ namespace Frostnux {
 
 	}
 
-	void ProjectIndex::Scan()
+	ProjectIndex::~ProjectIndex()
 	{
-		if (m_Root.empty()) return;
-		m_Indices.clear();
-		m_Includes.clear();
-		m_NameToFiles.clear();
-		ScanDir(m_Root);
+		WaitScan();
 	}
 
-	void ProjectIndex::ScanDir(const std::string& dir)
+	void ProjectIndex::WaitScan()
+	{
+		if (m_ScanThread.joinable())
+			m_ScanThread.join();
+	}
+
+	void ProjectIndex::Scan()
+	{
+		if (m_Root.empty())
+			return;
+
+		Data built;
+		ScanDir(m_Root, built);
+
+		std::unique_lock<std::shared_mutex> lock(m_Mutex);
+		m_Data = std::move(built);
+
+		for (const auto& path : m_PendingReindex)
+			IndexFileInto(path, m_Data);
+
+		m_PendingReindex.clear();
+	}
+
+	void ProjectIndex::ScanAsync()
+	{
+		if (m_Scanning.load(std::memory_order_acquire))
+			return;
+		if (m_Root.empty())
+			return;
+
+		WaitScan();
+
+		m_Scanning.store(true, std::memory_order_release);
+		m_ScanThread = std::thread([this]()
+			{
+				Data built;
+				ScanDir(m_Root, built);
+
+				{
+					std::unique_lock<std::shared_mutex> lock(m_Mutex);
+					m_Data = std::move(built);
+
+					for (const auto& path : m_PendingReindex)
+						IndexFileInto(path, m_Data);
+
+					m_PendingReindex.clear();
+				}
+
+				m_Scanning.store(false, std::memory_order_release);
+			});
+	}
+
+	void ProjectIndex::ScanDir(const std::string& dir, Data& out) const
 	{
 		std::error_code ec;
 		fs::directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec);
@@ -56,21 +105,36 @@ namespace Frostnux {
 			std::error_code ec2;
 			if (entry.is_directory(ec2))
 			{
-				ScanDir(p.generic_string());
+				ScanDir(p.generic_string(), out);
 			}
 			else if (entry.is_regular_file(ec2))
 			{
 				if (IsCodeFile(p))
-					IndexFile(p.generic_string());
+					IndexFileInto(p.generic_string(), out);
 			}
 		}
 	}
 
 	void ProjectIndex::IndexFile(const std::string& path)
 	{
+		if (m_Scanning.load(std::memory_order_acquire))
+		{
+			std::unique_lock<std::shared_mutex> lock(m_Mutex);
+			m_PendingReindex.push_back(NormalizePath(path));
+			return;
+		}
+
 		const std::string key = NormalizePath(path);
 
-		RemoveFile(key);
+		std::unique_lock<std::shared_mutex> lock(m_Mutex);
+		IndexFileInto(key, m_Data);
+	}
+
+	void ProjectIndex::IndexFileInto(const std::string& path, Data& out) const
+	{
+		const std::string key = NormalizePath(path);
+
+		RemoveFileFrom(key, out);
 
 		std::ifstream file(key, std::ios::binary | std::ios::ate);
 		if (!file) return;
@@ -85,44 +149,58 @@ namespace Frostnux {
 			content.erase(0, 3);
 
 		TextBuffer buf;
-		buf.setText(utf8_to_u32(content));
+		const std::u32string text = utf8_to_u32(content);
+		buf.setText(text);
+
+		const std::vector<Semantic::Token> tokens = Semantic::Lexer::Tokenize(text);
 
 		auto idx = std::make_shared<SymbolIndex>();
 		idx->rebuild(buf);
 
+		out.m_Declarations.IndexFile(key, text, tokens);
+
 		idx->forEachSymbol([&](const Symbol& s)
 			{
-				m_NameToFiles[s.name].push_back(key);
+				out.m_NameToFiles[s.name].push_back(key);
 			});
 
 		std::vector<std::string> includes;
 		ParseIncludes(key, buf, includes);
 
-		m_Indices[key] = std::move(idx);
-		m_Includes[key] = std::move(includes);
+		out.m_Indices[key] = std::move(idx);
+		out.m_Includes[key] = std::move(includes);
 	}
 
 	void ProjectIndex::RemoveFile(const std::string& path)
 	{
 		const std::string key = NormalizePath(path);
 
-		auto it = m_Indices.find(key);
-		if (it != m_Indices.end())
+		std::unique_lock<std::shared_mutex> lock(m_Mutex);
+		RemoveFileFrom(key, m_Data);
+	}
+
+	void ProjectIndex::RemoveFileFrom(const std::string& path, Data& out) const
+	{
+		const std::string key = NormalizePath(path);
+
+		auto it = out.m_Indices.find(key);
+		if (it != out.m_Indices.end())
 		{
 			it->second->forEachSymbol([&](const Symbol& s)
 				{
-					auto nit = m_NameToFiles.find(s.name);
-					if (nit == m_NameToFiles.end()) return;
+					auto nit = out.m_NameToFiles.find(s.name);
+					if (nit == out.m_NameToFiles.end()) return;
 					auto& v = nit->second;
 					v.erase(std::remove(v.begin(), v.end(), key), v.end());
-					if (v.empty()) m_NameToFiles.erase(nit);
+					if (v.empty()) out.m_NameToFiles.erase(nit);
 				});
-			m_Indices.erase(it);
+			out.m_Indices.erase(it);
 		}
-		m_Includes.erase(key);
+		out.m_Includes.erase(key);
+		out.m_Declarations.RemoveFile(key);
 	}
 
-	void ProjectIndex::ParseIncludes(const std::string& path, const TextBuffer& buffer, std::vector<std::string>& out)
+	void ProjectIndex::ParseIncludes(const std::string& path, const TextBuffer& buffer, std::vector<std::string>& out) const
 	{
 		const fs::path dir = fs::path(path).parent_path();
 		const int n = buffer.lineCount();
@@ -178,18 +256,20 @@ namespace Frostnux {
 		std::vector<SymbolMatch> out;
 		const std::string fromKey = NormalizePath(fromFile);
 
+		std::shared_lock<std::shared_mutex> lock(m_Mutex);
+
 		const std::vector<std::string>* candidates = nullptr;
 		{
-			auto it = m_NameToFiles.find(std::u32string(name));
-			if (it == m_NameToFiles.end()) return out;
+			auto it = m_Data.m_NameToFiles.find(std::u32string(name));
+			if (it == m_Data.m_NameToFiles.end()) return out;
 			candidates = &it->second;
 		}
 
 		for (const auto& path : *candidates)
 		{
 			if (path != fromKey) continue;
-			auto ij = m_Indices.find(path);
-			if (ij == m_Indices.end()) continue;
+			auto ij = m_Data.m_Indices.find(path);
+			if (ij == m_Data.m_Indices.end()) continue;
 			if (const Symbol* s = ij->second->findSymbolAnywhere(name))
 				out.push_back({ ij->second, s, path, 0 });
 			break;
@@ -197,14 +277,14 @@ namespace Frostnux {
 
 		std::unordered_set<std::string> includeSet;
 		{
-			auto it = m_Includes.find(fromKey);
-			if (it != m_Includes.end())
+			auto it = m_Data.m_Includes.find(fromKey);
+			if (it != m_Data.m_Includes.end())
 			{
 				for (const auto& inc : it->second)
 				{
 					includeSet.insert(inc);
-					auto ij = m_Indices.find(inc);
-					if (ij == m_Indices.end()) continue;
+					auto ij = m_Data.m_Indices.find(inc);
+					if (ij == m_Data.m_Indices.end()) continue;
 					if (const Symbol* s = ij->second->findSymbolAnywhere(name))
 						out.push_back({ ij->second, s, inc, 1 });
 				}
@@ -218,8 +298,8 @@ namespace Frostnux {
 		for (const auto& path : *candidates)
 		{
 			if (seen.count(path)) continue;
-			auto ij = m_Indices.find(path);
-			if (ij == m_Indices.end()) continue;
+			auto ij = m_Data.m_Indices.find(path);
+			if (ij == m_Data.m_Indices.end()) continue;
 			if (const Symbol* s = ij->second->findSymbolAnywhere(name))
 			{
 				out.push_back({ ij->second, s, path, 2 });
@@ -237,17 +317,23 @@ namespace Frostnux {
 		return out;
 	}
 
-	const std::vector<std::string>& ProjectIndex::GetIncludes(const std::string& path) const
+	std::vector<Semantic::DeclarationHit> ProjectIndex::FindDeclaration(std::string_view name, int maxResults) const
 	{
-		static const std::vector<std::string> empty;
-		const std::string key = NormalizePath(path);
-		auto it = m_Includes.find(key);
-		return it != m_Includes.end() ? it->second : empty;
+		std::shared_lock<std::shared_mutex> lock(m_Mutex);
+		return m_Data.m_Declarations.FindByName(name, static_cast<std::size_t>(maxResults));
 	}
 
 	bool ProjectIndex::IsIndexed(const std::string& path) const
 	{
-		return m_Indices.count(NormalizePath(path)) > 0;
+		const std::string key = NormalizePath(path);
+		std::shared_lock<std::shared_mutex> lock(m_Mutex);
+		return m_Data.m_Indices.count(key) > 0;
+	}
+
+	size_t ProjectIndex::FileCount() const
+	{
+		std::shared_lock<std::shared_mutex> lock(m_Mutex);
+		return m_Data.m_Indices.size();
 	}
 
 }

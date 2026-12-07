@@ -1,5 +1,6 @@
 #include "fxpch.h"
 #include "TextBuffer.h"
+#include <iterator>
 
 namespace Frostnux {
 
@@ -65,6 +66,7 @@ namespace Frostnux {
 		if (firstNl == std::u32string_view::npos) [[likely]]
 		{
 			m_lines[(size_t)p.line].insert((size_t)p.col, text);
+			++m_Revision;
 			return;
 		}
 
@@ -78,25 +80,24 @@ namespace Frostnux {
 			size_t nl = text.find(U'\n', start);
 			if (nl == std::u32string_view::npos)
 			{
-				parts.emplace_back(text.substr(start));
+				parts.emplace_back(std::u32string_view(text.substr(start)), &m_Pool);
 				break;
 			}
-			parts.emplace_back(text.substr(start, nl - start));
+			parts.emplace_back(std::u32string_view(text.substr(start, nl - start)), &m_Pool);
 			start = nl + 1;
 		}
 
 		m_lines[(size_t)p.line] = std::move(head);
 		m_lines[(size_t)p.line] += std::move(parts.front());
 
-		for (size_t i = 1; i + 1 < parts.size(); ++i)
-		{
-			const int offset = p.line + static_cast<int>(i);
-			m_lines.insert(m_lines.begin() + offset, std::move(parts[i]));
-		}
+		m_lines.insert(m_lines.begin() + p.line + 1,
+			std::make_move_iterator(parts.begin() + 1),
+			std::make_move_iterator(parts.end() - 1));
 
 		parts.back() += std::move(tail);
 		const int lastOffset = p.line + static_cast<int>(parts.size()) - 1;
 		m_lines.insert(m_lines.begin() + lastOffset, std::move(parts.back()));
+		++m_Revision;
 	}
 
 	void TextBuffer::erase(Position from, Position to)
@@ -108,6 +109,7 @@ namespace Frostnux {
 		if (from.line == to.line) [[likely]]
 		{
 			m_lines[(size_t)from.line].erase((size_t)from.col, (size_t)(to.col - from.col));
+			++m_Revision;
 			return;
 		}
 
@@ -118,13 +120,29 @@ namespace Frostnux {
 		fromLine += toLine.substr((size_t)to.col);
 
 		m_lines.erase(m_lines.begin() + from.line + 1, m_lines.begin() + to.line + 1);
+		++m_Revision;
 	}
 
 	void TextBuffer::setText(std::u32string_view text)
 	{
 		m_lines.clear();
-		m_lines.emplace_back();
-		insert(Position{ 0, 0 }, text);
+		m_lines.reserve(static_cast<size_t>(std::count(text.begin(), text.end(), U'\n')) + 1);
+
+		size_t start = 0;
+		while (true)
+		{
+			const size_t nl = text.find(U'\n', start);
+			if (nl == std::u32string_view::npos)
+			{
+				m_lines.emplace_back(std::u32string_view(text.substr(start)), &m_Pool);
+				break;
+			}
+
+			m_lines.emplace_back(std::u32string_view(text.substr(start, nl - start)), &m_Pool);
+			start = nl + 1;
+		}
+
+		++m_Revision;
 	}
 
 	Position TextBuffer::backspaceAt(Position p, int& outDeleted)
@@ -136,6 +154,7 @@ namespace Frostnux {
 			p.col--;
 			outDeleted = 1;
 			m_lines[(size_t)p.line].erase((size_t)p.col, 1);
+			++m_Revision;
 			return p;
 		}
 		if (p.line == 0) return p;
@@ -145,6 +164,7 @@ namespace Frostnux {
 		p.line--;
 		p.col = prevLen;
 		outDeleted = 1;
+		++m_Revision;
 		return p;
 	}
 
@@ -155,11 +175,13 @@ namespace Frostnux {
 		if (p.col < (int)l.size())
 		{
 			l.erase((size_t)p.col, 1);
+			++m_Revision;
 			return true;
 		}
 		if (p.line + 1 >= lineCount()) return false;
 		l += m_lines[(size_t)p.line + 1];
 		m_lines.erase(m_lines.begin() + p.line + 1);
+		++m_Revision;
 		return true;
 	}
 

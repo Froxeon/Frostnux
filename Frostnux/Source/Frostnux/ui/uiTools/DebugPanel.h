@@ -1,6 +1,8 @@
 #pragma once
 #include "uiWindow.h"
 #include "Frostnux/DebugSystem/Debugger.h"
+#include <map>
+#include <set>
 
 namespace Frostnux {
 
@@ -24,7 +26,23 @@ namespace Frostnux {
 		struct FrameHitRect { float x, y, w, h; MI::Frame frame; };
 		std::vector<FrameHitRect> m_FrameRects;
 		int m_Hovered = -1;
+		int m_SelectedLevel = 0;
 		std::vector<std::string> m_WatchInputs;
+
+		struct VarRow
+		{
+			std::string	path;
+			int			depth = 0;
+			bool		expandable = false;
+			bool		expanded = false;
+			float		x = 0, y = 0, w = 0, h = 0;
+		};
+
+		std::map<std::string, std::vector<MI::Variable>>	m_VarChildren;
+		std::set<std::string>								m_Expanded;
+		std::vector<VarRow>									m_VarRows;
+
+		void PollExpand();
 
 		void DrawWatches(float x, float y, float w, float h);
 		void DrawToolbar(float x, float y, float w);

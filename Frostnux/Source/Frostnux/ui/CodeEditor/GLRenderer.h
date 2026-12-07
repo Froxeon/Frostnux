@@ -59,6 +59,13 @@ namespace Frostnux
 			TextRenderer* font = m_Fonts[0];
 			return font ? font->GetLineHeight() : 20.0f;
 		}
+
+		[[nodiscard]] float advanceOf(char32_t c, float) const override
+		{
+			EnsureFonts();
+			TextRenderer* font = m_Fonts[0];
+			return font ? font->GetAdvance(static_cast<unsigned int>(c)) : 0.0f;
+		}
 	private:
 		void RefreshFonts() const
 		{

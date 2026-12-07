@@ -30,8 +30,8 @@ namespace Frostnux {
 
 		struct Row
 		{
-			float		x = 0, y = 0, w = 0, h = 0;
-			Diagnostic	diag;
+			float	x = 0, y = 0, w = 0, h = 0;
+			int		index = -1;
 		};
 
 		struct HitRect
@@ -47,6 +47,7 @@ namespace Frostnux {
 		void DrawHeader(float x, float y, float w);
 		void DrawRows(float x, float y, float w, float h);
 		void DrawTooltip();
+		void EnsureDisplayCache(float descW);
 		std::string FitText(const std::string& text, float maxWidth) const;
 
 		std::vector<Diagnostic>	m_Diagnostics;
@@ -54,6 +55,13 @@ namespace Frostnux {
 		std::vector<Row>		m_Rows;
 		std::vector<HitRect>	m_FilterHits;
 		std::vector<HitRect>	m_HeaderHits;
+
+		std::vector<std::string>	m_MsgCache;
+		std::vector<std::string>	m_FileCache;
+		std::vector<std::string>	m_LineCache;
+		float						m_CacheDescW = -1.0f;
+		bool						m_CacheDirty = true;
+
 		mutable std::mutex		m_Mutex;
 
 		Filter	m_Filter = Filter::All;
@@ -61,6 +69,9 @@ namespace Frostnux {
 		bool	m_SortAsc = true;
 		bool	m_GroupByProject = false;
 		bool	m_Dirty = true;
+
+		int		m_ErrorCount = 0;
+		int		m_WarnCount = 0;
 
 		int		m_Selected = -1;
 		float	m_ScrollY = 0.0f;

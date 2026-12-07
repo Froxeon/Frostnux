@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <compare>
+#include <memory_resource>
 
 namespace Frostnux {
 
@@ -97,15 +98,16 @@ namespace Frostnux {
 			|| c > 127;
 	}
 
-	using Line = std::u32string;
+	using Line = std::pmr::u32string;
 
 	class TextBuffer
 	{
 	public:
-		TextBuffer() { m_lines.emplace_back(); }
+		TextBuffer() { m_lines.emplace_back(&m_Pool); }
 
 		[[nodiscard]] int					lineCount() const noexcept { return (int)m_lines.size(); }
 		[[nodiscard]] std::u32string_view	line(int i) const noexcept { return m_lines[i]; }
+		[[nodiscard]] uint64_t				revision() const noexcept { return m_Revision; }
 
 		[[nodiscard]] char32_t		 at(Position p) const;
 		[[nodiscard]] Position		 clamp(Position p) const;
@@ -120,7 +122,9 @@ namespace Frostnux {
 		bool	 deleteAt(Position p);
 
 	private:
+		std::pmr::unsynchronized_pool_resource m_Pool;
 		std::vector<Line> m_lines;
+		uint64_t m_Revision = 0;
 	};
 
 }

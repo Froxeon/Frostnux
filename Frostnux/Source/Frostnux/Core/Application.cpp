@@ -3,6 +3,7 @@
 #include "Application.h"
 #include "Frostnux/Events/ApplicationEvent.h"
 #include "Log.h"
+#include "CrashHandler.h"
 #include "Window.h"
 #include "Frostnux/ui/uiTools/uiWindow.h"
 
@@ -56,6 +57,8 @@ namespace Frostnux {
 
 		Log::Init();
 		FX_CORE_INFO("Initilized log!");
+
+		CrashHandler::Install(Log::LogDirectory());
 
 		SettingsManager::Get().Load();
 

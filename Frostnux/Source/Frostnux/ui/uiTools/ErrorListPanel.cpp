@@ -25,8 +25,11 @@ namespace Frostnux {
 	{
 		std::lock_guard<std::mutex> lock(m_Mutex);
 		m_Diagnostics.clear();
+		m_ErrorCount = 0;
+		m_WarnCount = 0;
 		m_ScrollY = 0.0f;
 		m_Selected = -1;
+		m_CacheDirty = true;
 		m_Dirty = true;
 	}
 
@@ -35,24 +38,28 @@ namespace Frostnux {
 		if (diags.empty()) return;
 
 		std::lock_guard<std::mutex> lock(m_Mutex);
+		m_Diagnostics.reserve(m_Diagnostics.size() + diags.size());
 		m_Diagnostics.insert(m_Diagnostics.end(), diags.begin(), diags.end());
+
+		for (const auto& d : diags)
+		{
+			if (d.severity == DiagnosticSeverity::Error) ++m_ErrorCount;
+			else if (d.severity == DiagnosticSeverity::Warning) ++m_WarnCount;
+		}
+
 		m_Dirty = true;
 	}
 
 	int ErrorListPanel::GetErrorCount() const
 	{
 		std::lock_guard<std::mutex> lock(m_Mutex);
-		int n = 0;
-		for (const auto& d : m_Diagnostics) if (d.severity == DiagnosticSeverity::Error) ++n;
-		return n;
+		return m_ErrorCount;
 	}
 
 	int ErrorListPanel::GetWarningCount() const
 	{
 		std::lock_guard<std::mutex> lock(m_Mutex);
-		int n = 0;
-		for (const auto& d : m_Diagnostics) if (d.severity == DiagnosticSeverity::Warning) ++n;
-		return n;
+		return m_WarnCount;
 	}
 
 	void ErrorListPanel::OnUpdate(float deltaTime)
@@ -100,9 +107,32 @@ namespace Frostnux {
 			});
 
 		m_Dirty = false;
+		m_CacheDirty = true;
 
 		if (m_Selected >= static_cast<int>(m_View.size()))
 			m_Selected = static_cast<int>(m_View.size()) - 1;
+	}
+
+	void ErrorListPanel::EnsureDisplayCache(float descW)
+	{
+		if (!m_CacheDirty && std::abs(m_CacheDescW - descW) < 0.5f) return;
+
+		m_MsgCache.clear();
+		m_FileCache.clear();
+		m_LineCache.clear();
+		m_MsgCache.reserve(m_View.size());
+		m_FileCache.reserve(m_View.size());
+		m_LineCache.reserve(m_View.size());
+
+		for (const auto& d : m_View)
+		{
+			m_MsgCache.push_back(FitText(d.message, descW));
+			m_FileCache.push_back(FitText(d.file.filename().string(), kLocW - 8.0f));
+			m_LineCache.push_back(std::to_string(d.line));
+		}
+
+		m_CacheDescW = descW;
+		m_CacheDirty = false;
 	}
 
 	std::string ErrorListPanel::FitText(const std::string& text, float maxWidth) const
@@ -193,11 +223,14 @@ namespace Frostnux {
 		const float lineX = x + w - kLineW - 4.0f;
 		const float descW = locX - descX - 8.0f;
 
+		EnsureDisplayCache(descW);
+
 		const float totalH = static_cast<float>(m_View.size()) * kRowH;
 		m_MaxScroll = std::max(0.0f, totalH - h);
 		m_ScrollY = std::clamp(m_ScrollY, 0.0f, m_MaxScroll);
 
 		m_Rows.clear();
+		m_Rows.reserve(std::min<size_t>(m_View.size(), static_cast<size_t>(h / kRowH) + 2));
 
 		float cy = y - m_ScrollY;
 		for (int i = 0; i < static_cast<int>(m_View.size()); ++i)
@@ -228,13 +261,12 @@ namespace Frostnux {
 
 			const float ty = rowY + (kRowH - TextRenderer::Get().GetTextHeight()) * 0.5f;
 			const float tx = descX + (isChild ? kIndent : 0.0f);
-			const std::string msg = FitText(d.message, descW - (isChild ? kIndent : 0.0f));
 
-			TextRenderer::Get().DrawTextUTF8(msg, tx, ty, 0.90f, 0.90f, 0.90f, isChild ? 0.72f : 1.0f);
-			TextRenderer::Get().DrawTextUTF8(FitText(d.file.filename().string(), kLocW - 8.0f), locX, ty, 0.66f, 0.76f, 0.86f, 1.0f);
-			TextRenderer::Get().DrawTextUTF8(std::to_string(d.line), lineX, ty, 0.66f, 0.76f, 0.86f, 1.0f);
+			TextRenderer::Get().DrawTextUTF8(m_MsgCache[i], tx, ty, 0.90f, 0.90f, 0.90f, isChild ? 0.72f : 1.0f);
+			TextRenderer::Get().DrawTextUTF8(m_FileCache[i], locX, ty, 0.66f, 0.76f, 0.86f, 1.0f);
+			TextRenderer::Get().DrawTextUTF8(m_LineCache[i], lineX, ty, 0.66f, 0.76f, 0.86f, 1.0f);
 
-			m_Rows.push_back({ x, rowY, w, kRowH, d });
+			m_Rows.push_back({ x, rowY, w, kRowH, i });
 		}
 	}
 
@@ -260,7 +292,7 @@ namespace Frostnux {
 
 		if (m_HoverRow < 0 || now - m_HoverSince < 0.45) return;
 
-		const std::string& full = m_Rows[m_HoverRow].diag.message;
+		const std::string& full = m_View[m_Rows[m_HoverRow].index].message;
 		if (full.empty()) return;
 
 		auto& tr = TextRenderer::Get();
@@ -383,15 +415,9 @@ namespace Frostnux {
 				const bool isDouble = (i == m_LastClickRow) && (now - m_LastClickTime <= 0.35);
 				m_LastClickRow = i;
 				m_LastClickTime = now;
+				m_Selected = r.index;
 
-				for (int v = 0; v < static_cast<int>(m_View.size()); ++v)
-				{
-					if (m_View[v].file != r.diag.file || m_View[v].line != r.diag.line || m_View[v].column != r.diag.column) continue;
-					m_Selected = v;
-					break;
-				}
-
-				if (isDouble && OnDiagnosticClicked) OnDiagnosticClicked(r.diag);
+				if (isDouble && OnDiagnosticClicked) OnDiagnosticClicked(m_View[r.index]);
 				return true;
 			}
 

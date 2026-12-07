@@ -3,6 +3,9 @@
 #include "MIParser.h"
 #include "Frostnux/Core/Log.h"
 
+#include <chrono>
+#include <memory>
+
 #ifdef FX_PLATFORM_LINUX
 #include <unistd.h>
 #include <fcntl.h>
@@ -13,6 +16,33 @@
 #endif
 
 namespace Frostnux {
+
+	namespace {
+
+		struct SyncWaiter
+		{
+			std::mutex				mutex;
+			std::condition_variable	cv;
+			bool					done = false;
+			MI::Record				record;
+		};
+
+		std::string EscapeMi(const std::string& text)
+		{
+			std::string out;
+			out.reserve(text.size() + 8);
+
+			for (char c : text)
+			{
+				if (c == '\\' || c == '"')
+					out.push_back('\\');
+				out.push_back(c);
+			}
+
+			return out;
+		}
+
+	}
 
 	std::unique_ptr<IDebugger> CreateDebugger()
 	{
@@ -25,6 +55,12 @@ namespace Frostnux {
 	bool GDBDebugger::Launch(const std::string& exePath, const std::string& workingDir)
 	{
 		if (m_Alive) Shutdown();
+
+		{
+			std::lock_guard<std::mutex> g(m_VarMutex);
+			m_VarObjects.clear();
+			m_VarObjectRoots.clear();
+		}
 
 		namespace fs = std::filesystem;
 		fs::path exe = exePath;
@@ -168,9 +204,46 @@ namespace Frostnux {
 
 	int GDBDebugger::SendCmd(const std::string& cmd)
 	{
-		int token = ++m_NextToken;
+		int token = m_NextToken.fetch_add(1) + 1;
 		SendRaw(std::to_string(token) + cmd + "\n");
 		return token;
+	}
+
+	bool GDBDebugger::RequestSync(const std::string& cmd, MI::Record& out, int timeoutMs)
+	{
+		if (!m_Alive) return false;
+
+		auto waiter = std::make_shared<SyncWaiter>();
+
+		const int token = m_NextToken.fetch_add(1) + 1;
+		{
+			std::lock_guard<std::mutex> g(m_PendingMutex);
+			m_Pending[token] = [waiter](const MI::Record& r)
+				{
+					{
+						std::lock_guard<std::mutex> lg(waiter->mutex);
+						waiter->record = r;
+						waiter->done = true;
+					}
+					waiter->cv.notify_one();
+				};
+		}
+
+		SendRaw(std::to_string(token) + cmd + "\n");
+
+		std::unique_lock<std::mutex> lk(waiter->mutex);
+		const bool finished = waiter->cv.wait_for(lk, std::chrono::milliseconds(timeoutMs), [&waiter] { return waiter->done; });
+
+		if (!finished)
+		{
+			std::lock_guard<std::mutex> g(m_PendingMutex);
+			m_Pending.erase(token);
+			FX_CORE_WARN("[GDB] sync request timed out: {}", cmd);
+			return false;
+		}
+
+		out = waiter->record;
+		return true;
 	}
 
 	void GDBDebugger::SendRaw(const std::string& bytes)
@@ -215,12 +288,12 @@ namespace Frostnux {
 
 	void GDBDebugger::SendBreakInsert(const std::string& path, int line) 
 	{
-		int token = ++m_NextToken;
+		int token = m_NextToken.fetch_add(1) + 1;
 		std::string key = path + ":" + std::to_string(line);
 
 		SendRaw(std::to_string(token) + "-break-insert \"" + path + ":" + std::to_string(line) + "\"\n");
 
-		m_Pending[token] = [this, key](const MI::Record& r)
+		auto callback = [this, key](const MI::Record& r)
 			{
 			if (r.m_class != "done") return;
 			if (auto* bkpt = r.Find("bkpt"))
@@ -233,6 +306,11 @@ namespace Frostnux {
 				}
 			}
 			};
+
+		{
+			std::lock_guard<std::mutex> g(m_PendingMutex);
+			m_Pending[token] = std::move(callback);
+		}
 	}
 
 	void GDBDebugger::SendBreakDelete(int id)
@@ -448,13 +526,17 @@ namespace Frostnux {
 			int token = 0;
 			try { token = std::stoi(r.token); }
 			catch (...) {}
-			auto it = m_Pending.find(token);
-			if (it != m_Pending.end())
+			std::function<void(const MI::Record&)> callback;
 			{
-				auto cb = std::move(it->second);
-				m_Pending.erase(it);
-				cb(r);
+				std::lock_guard<std::mutex> g(m_PendingMutex);
+				auto it = m_Pending.find(token);
+				if (it != m_Pending.end())
+				{
+					callback = std::move(it->second);
+					m_Pending.erase(it);
+				}
 			}
+			if (callback) callback(r);
 		}
 
 		switch (r.type)
@@ -482,6 +564,12 @@ namespace Frostnux {
 		if (reason == "exited-normally" || reason == "exited-signalled" || reason == "exited")
 		{
 			m_State = DebugState::NotRunning;
+
+			{
+				std::lock_guard<std::mutex> g(m_VarMutex);
+				m_VarObjects.clear();
+				m_VarObjectRoots.clear();
+			}
 
 			std::lock_guard<std::mutex> g(m_Mutex);
 			m_CurrentFrame = {};
@@ -525,7 +613,7 @@ namespace Frostnux {
 
 		int t1 = SendCmd("-stack-list-frames");
 
-		m_Pending[t1] = [this](const MI::Record& r)
+		auto onFrames = [this](const MI::Record& r)
 			{
 			if (r.m_class == "error")
 			{
@@ -558,9 +646,14 @@ namespace Frostnux {
 			m_Stack = std::move(frames);
 			};
 
+		{
+			std::lock_guard<std::mutex> g(m_PendingMutex);
+			m_Pending[t1] = std::move(onFrames);
+		}
+
 		int t2 = SendCmd("-stack-list-variables --all-values");
 
-		m_Pending[t2] = [this](const MI::Record& r)
+		auto onVariables = [this](const MI::Record& r)
 			{
 			if (r.m_class == "error")
 			{
@@ -588,6 +681,11 @@ namespace Frostnux {
 			std::lock_guard<std::mutex> g(m_Mutex);
 			m_Variables = std::move(vars);
 			};
+
+		{
+			std::lock_guard<std::mutex> g(m_PendingMutex);
+			m_Pending[t2] = std::move(onVariables);
+		}
 	}
 
 	void GDBDebugger::AddWatch(const std::string& expr)
@@ -628,7 +726,7 @@ namespace Frostnux {
 			const std::string& expr = m_WatchExpressions[i];
 			int token = SendCmd("-data-evaluate-expression \"" + expr + "\"");
 
-			m_Pending[token] = [this, i, expr](const MI::Record& r)
+			auto callback = [this, i](const MI::Record& r)
 				{
 				std::lock_guard<std::mutex> g(m_WatchMutex);
 				if (i < m_Watches.size())
@@ -645,12 +743,285 @@ namespace Frostnux {
 					}
 				}
 				};
+
+			{
+				std::lock_guard<std::mutex> g(m_PendingMutex);
+				m_Pending[token] = std::move(callback);
+			}
 		}
 	}
 
 	std::vector<MI::Variable> GDBDebugger::ExpandVariable(const std::string& path)
 	{
-		return {};
+		std::vector<MI::Variable> out;
+
+		if (!m_Alive || m_State != DebugState::Stopped || path.empty())
+			return out;
+
+		std::string varName;
+		{
+			std::lock_guard<std::mutex> g(m_VarMutex);
+			const auto it = m_VarObjects.find(path);
+			if (it != m_VarObjects.end())
+				varName = it->second;
+		}
+
+		if (varName.empty())
+		{
+			MI::Record created;
+			if (!RequestSync("-var-create - * \"" + EscapeMi(path) + "\"", created))
+				return out;
+
+			if (created.m_class != "done")
+			{
+				FX_CORE_WARN("[GDB] -var-create failed for '{}': {}", path, created.GetStr("msg"));
+				return out;
+			}
+
+			varName = created.GetStr("name");
+			if (varName.empty())
+				return out;
+
+			std::lock_guard<std::mutex> g(m_VarMutex);
+			m_VarObjects[path] = varName;
+			m_VarObjectRoots.push_back(varName);
+		}
+
+		MI::Record record;
+		if (!RequestSync("-var-list-children --all-values " + varName, record))
+			return out;
+
+		if (record.m_class != "done")
+		{
+			FX_CORE_WARN("[GDB] -var-list-children failed for '{}': {}", path, record.GetStr("msg"));
+			return out;
+		}
+
+		const MI::Value* children = record.Find("children");
+		if (!children)
+			return out;
+
+		std::lock_guard<std::mutex> g(m_VarMutex);
+		out.reserve(children->list.size());
+
+		for (const auto& entry : children->list)
+		{
+			const MI::Value* child = entry.Find("child");
+			if (!child)
+				continue;
+
+			MI::Variable var;
+			var.name = child->GetStr("exp");
+			var.value = child->GetStr("value");
+			var.type = child->GetStr("type");
+			var.hasChildren = child->GetInt("numchild", 0) > 0;
+
+			if (var.name.empty())
+				continue;
+
+			const std::string childVar = child->GetStr("name");
+			if (!childVar.empty())
+				m_VarObjects[path + "." + var.name] = childVar;
+
+			out.push_back(std::move(var));
+		}
+
+		return out;
+	}
+
+	void GDBDebugger::DeleteVarObjects()
+	{
+		std::vector<std::string> roots;
+		{
+			std::lock_guard<std::mutex> g(m_VarMutex);
+			roots.swap(m_VarObjectRoots);
+			m_VarObjects.clear();
+		}
+
+		{
+			std::lock_guard<std::mutex> g(m_ExpandMutex);
+			m_ExpandQueue.clear();
+			m_ExpandPending.clear();
+		}
+
+		for (const auto& name : roots)
+			SendCmd("-var-delete " + name);
+	}
+
+	void GDBDebugger::FinishExpand(const std::string& path, std::vector<MI::Variable> children)
+	{
+		std::lock_guard<std::mutex> g(m_ExpandMutex);
+		m_ExpandPending.erase(path);
+		m_ExpandQueue.push_back(ExpandResult{ path, std::move(children) });
+	}
+
+	void GDBDebugger::SendExpandChildren(const std::string& path, const std::string& varName)
+	{
+		const int token = m_NextToken.fetch_add(1) + 1;
+
+		{
+			std::lock_guard<std::mutex> g(m_PendingMutex);
+			m_Pending[token] = [this, path](const MI::Record& r)
+				{
+					std::vector<MI::Variable> children;
+
+					if (r.m_class == "done")
+					{
+						const MI::Value* list = r.Find("children");
+						if (list)
+						{
+							children.reserve(list->list.size());
+
+							for (const auto& entry : list->list)
+							{
+								const MI::Value* child = entry.Find("child");
+								if (!child)
+									continue;
+
+								MI::Variable var;
+								var.name = child->GetStr("exp");
+								var.value = child->GetStr("value");
+								var.type = child->GetStr("type");
+								var.hasChildren = child->GetInt("numchild", 0) > 0;
+
+								if (var.name.empty())
+									continue;
+
+								const std::string childVar = child->GetStr("name");
+								if (!childVar.empty())
+								{
+									std::lock_guard<std::mutex> g(m_VarMutex);
+									m_VarObjects[path + "." + var.name] = childVar;
+								}
+
+								children.push_back(std::move(var));
+							}
+						}
+					}
+
+					FinishExpand(path, std::move(children));
+				};
+		}
+
+		SendRaw(std::to_string(token) + "-var-list-children --all-values " + varName + "\n");
+	}
+
+	void GDBDebugger::RequestExpand(const std::string& path)
+	{
+		if (!m_Alive || m_State != DebugState::Stopped || path.empty())
+			return;
+
+		{
+			std::lock_guard<std::mutex> g(m_ExpandMutex);
+			if (!m_ExpandPending.insert(path).second)
+				return;
+		}
+
+		std::string varName;
+		{
+			std::lock_guard<std::mutex> g(m_VarMutex);
+			const auto it = m_VarObjects.find(path);
+			if (it != m_VarObjects.end())
+				varName = it->second;
+		}
+
+		if (!varName.empty())
+		{
+			SendExpandChildren(path, varName);
+			return;
+		}
+
+		const int token = m_NextToken.fetch_add(1) + 1;
+
+		{
+			std::lock_guard<std::mutex> g(m_PendingMutex);
+			m_Pending[token] = [this, path](const MI::Record& r)
+				{
+					if (r.m_class != "done")
+					{
+						FinishExpand(path, {});
+						return;
+					}
+
+					const std::string name = r.GetStr("name");
+					if (name.empty())
+					{
+						FinishExpand(path, {});
+						return;
+					}
+
+					{
+						std::lock_guard<std::mutex> g(m_VarMutex);
+						m_VarObjects[path] = name;
+						m_VarObjectRoots.push_back(name);
+					}
+
+					SendExpandChildren(path, name);
+				};
+		}
+
+		SendRaw(std::to_string(token) + "-var-create - * \"" + EscapeMi(path) + "\"\n");
+	}
+
+	bool GDBDebugger::PollExpand(ExpandResult& out)
+	{
+		std::lock_guard<std::mutex> g(m_ExpandMutex);
+		if (m_ExpandQueue.empty())
+			return false;
+
+		out = std::move(m_ExpandQueue.front());
+		m_ExpandQueue.pop_front();
+		return true;
+	}
+
+	void GDBDebugger::SelectFrame(int level)
+	{
+		if (!m_Alive || m_State != DebugState::Stopped)
+			return;
+
+		MI::Record record;
+		if (!RequestSync("-stack-select-frame " + std::to_string(level), record))
+			return;
+
+		if (record.m_class == "error")
+		{
+			FX_CORE_WARN("[GDB] -stack-select-frame {} failed: {}", level, record.GetStr("msg"));
+			return;
+		}
+
+		{
+			std::lock_guard<std::mutex> g(m_Mutex);
+			for (const auto& f : m_Stack)
+			{
+				if (f.level == level)
+				{
+					m_CurrentFrame = f;
+					break;
+				}
+			}
+		}
+
+		DeleteVarObjects();
+		RefreshStackAndVars();
+		RefreshWatches();
+	}
+
+	std::string GDBDebugger::Evaluate(const std::string& expr)
+	{
+		if (!m_Alive || expr.empty())
+			return {};
+
+		MI::Record record;
+		if (!RequestSync("-data-evaluate-expression \"" + EscapeMi(expr) + "\"", record))
+			return {};
+
+		if (record.m_class != "done")
+		{
+			FX_CORE_WARN("[GDB] evaluate '{}' failed: {}", expr, record.GetStr("msg"));
+			return {};
+		}
+
+		return record.GetStr("value");
 	}
 
 }

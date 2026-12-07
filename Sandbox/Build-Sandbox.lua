@@ -31,6 +31,14 @@ project "Sandbox"
 	   systemversion "latest"
 	   defines { "WINDOWS", "FX_PLATFORM_WINDOWS" }
 
+   filter { "system:windows", "configurations:Release" }
+	   kind "WindowedApp"
+	   entrypoint "wmainCRTStartup"
+
+   filter { "system:windows", "configurations:Dist" }
+	   kind "WindowedApp"
+	   entrypoint "wmainCRTStartup"
+
    filter "system:linux"
 	   defines { "LINUX", "FX_PLATFORM_LINUX" }
 	   links {

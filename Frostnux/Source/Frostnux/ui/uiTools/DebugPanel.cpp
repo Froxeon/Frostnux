@@ -24,6 +24,27 @@ namespace Frostnux {
 	void DebugPanel::OnUpdate(float dt)
 	{
 		uiWindow::OnUpdate(dt);
+
+		if (!m_Debugger || m_Debugger->State() != DebugState::Stopped)
+		{
+			if (!m_VarChildren.empty()) m_VarChildren.clear();
+			if (!m_Expanded.empty()) m_Expanded.clear();
+			return;
+		}
+
+		PollExpand();
+	}
+
+	void DebugPanel::PollExpand()
+	{
+		IDebugger::ExpandResult result;
+
+		while (m_Debugger->PollExpand(result))
+		{
+			m_VarChildren[result.path] = std::move(result.children);
+			result.children.clear();
+			result.path.clear();
+		}
 	}
 
 	void DebugPanel::DrawToolbar(float x, float y, float w)
@@ -86,6 +107,9 @@ namespace Frostnux {
 
 			m_FrameRects.push_back({ x, cy, w, kRowH, f });
 
+			if (f.level == m_SelectedLevel)
+				Renderer2D::DrawRoundedQuad(x, cy - 2.0f, w, kRowH, 2.0f, 0.20f, 0.32f, 0.50f, 1.0f);
+
 			std::string text = "#" + std::to_string(f.level) + " " + f.func;
 			TextRenderer::Get().DrawTextUTF8(text, x, cy, 0.9f, 0.9f, 0.9f, 1);
 
@@ -104,17 +128,49 @@ namespace Frostnux {
 		TextRenderer::Get().DrawTextUTF8(j.value("Variables", "Variables"), x, y, 0.8f, 0.85f, 1.0f, 1.0f);
 		float cy = y + 24.0f;
 
+		m_VarRows.clear();
+
 		if (!m_Debugger) return;
 
-		auto vars = m_Debugger->Variables();
-		for (const auto& v : vars)
-		{
-			if (cy + kRowH > y + h) break;
+		const auto vars = m_Debugger->Variables();
 
-			std::string text = v.name + " = " + v.value;
-			TextRenderer::Get().DrawTextUTF8(text, x, cy, 0.85f, 0.9f, 0.85f, 1);
-			cy += kRowH;
-		}
+		auto emit = [&](auto&& self, const std::vector<MI::Variable>& list, const std::string& parent, int depth) -> void
+			{
+				for (const auto& v : list)
+				{
+					if (cy + kRowH > y + h) return;
+
+					const std::string path = parent.empty() ? v.name : parent + "." + v.name;
+
+					VarRow row;
+					row.path = path;
+					row.depth = depth;
+					row.expandable = v.hasChildren;
+					row.expanded = m_Expanded.count(path) > 0;
+					row.x = x;
+					row.y = cy;
+					row.w = w;
+					row.h = kRowH;
+
+					std::string text;
+					if (v.hasChildren)
+						text = row.expanded ? "\xE2\x96\xBE " : "\xE2\x96\xB8 ";
+					text += v.name + " = " + v.value;
+
+					TextRenderer::Get().DrawTextUTF8(text, x + depth * 12.0f, cy, 0.85f, 0.9f, 0.85f, 1);
+
+					m_VarRows.push_back(row);
+					cy += kRowH;
+
+					if (!row.expanded) continue;
+
+					const auto it = m_VarChildren.find(path);
+					if (it != m_VarChildren.end())
+						self(self, it->second, path, depth + 1);
+				}
+			};
+
+		emit(emit, vars, std::string(), 0);
 	}
 
 	void DebugPanel::DrawContent()
@@ -187,7 +243,29 @@ namespace Frostnux {
 			{
 				if (mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h)
 				{
+					m_SelectedLevel = r.frame.level;
+					m_Debugger->SelectFrame(r.frame.level);
 					if (OnFrameClicked) OnFrameClicked(r.frame);
+					return true;
+				}
+			}
+
+			for (const auto& r : m_VarRows)
+			{
+				if (mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h)
+				{
+					if (r.expandable)
+					{
+						if (r.expanded)
+						{
+							m_Expanded.erase(r.path);
+						}
+						else
+						{
+							m_Expanded.insert(r.path);
+							m_Debugger->RequestExpand(r.path);
+						}
+					}
 					return true;
 				}
 			}

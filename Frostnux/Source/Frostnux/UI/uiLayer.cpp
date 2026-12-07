@@ -17,6 +17,8 @@ namespace Frostnux
 {
 	float uiLayer::s_DpiScale = 1.0f;
 	static bool s_RestoringEditorState = false;
+	static bool s_StateSavePending = false;
+	static double s_StateSaveAt = 0.0;
 
 	namespace {
 
@@ -75,12 +77,52 @@ namespace Frostnux
 
 		std::string OptimizationFlags(const std::string& ms)
 		{
-			if (ms == "/O2" || ms == "-O2")  return "-O2 -march=native -flto -DNDEBUG";
+			if (ms == "/O2" || ms == "-O2")  return "-O2 -flto=auto -pipe -ffunction-sections -fdata-sections -DNDEBUG";
 			if (ms == "/O1" || ms == "-O1")  return "-O1";
-			if (ms == "/Ox" || ms == "-O3")  return "-O3 -march=native -flto -DNDEBUG";
-			if (ms == "/Os" || ms == "-Os")  return "-Os -flto -DNDEBUG";
+			if (ms == "/Ox" || ms == "-O3")  return "-O3 -flto=auto -pipe -ffunction-sections -fdata-sections -DNDEBUG";
+			if (ms == "/Os" || ms == "-Os")  return "-Os -flto=auto -pipe -ffunction-sections -fdata-sections -DNDEBUG";
 			if (ms == "/Od" || ms == "-O0")  return "-O0 -g";
 			return ms.empty() ? std::string("-O2") : ms;
+		}
+
+		bool IsFlagSpace(char c)
+		{
+			return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+		}
+
+		void AppendFlags(std::vector<std::string>& out, const std::string& flags)
+		{
+			size_t i = 0;
+			while (i < flags.size())
+			{
+				while (i < flags.size() && IsFlagSpace(flags[i])) ++i;
+				if (i >= flags.size()) break;
+
+				std::string token;
+				if (flags[i] == '"')
+				{
+					++i;
+					while (i < flags.size() && flags[i] != '"') token.push_back(flags[i++]);
+					if (i < flags.size()) ++i;
+				}
+				else
+				{
+					while (i < flags.size() && !IsFlagSpace(flags[i])) token.push_back(flags[i++]);
+				}
+
+				if (!token.empty()) out.push_back(std::move(token));
+			}
+		}
+
+		std::string JoinArgs(const std::vector<std::string>& args, const char* sep)
+		{
+			std::string out;
+			for (size_t i = 0; i < args.size(); ++i)
+			{
+				if (i > 0) out += sep;
+				out += args[i];
+			}
+			return out;
 		}
 
 #ifdef FX_PLATFORM_WINDOWS
@@ -482,7 +524,7 @@ namespace Frostnux
 				if (!win) return false;
 				return glfwGetKey(win, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS || glfwGetKey(win, GLFW_KEY_RIGHT_CONTROL) == GLFW_PRESS;
 			});
-		m_Editor.SetOnTabListChanged([this]() { SaveEditorState(); });
+		m_Editor.SetOnTabListChanged([this]() { RequestSaveEditorState(); });
 
 		m_WelcomePage.OnAttach();
 		m_WelcomePage.SetCallbacks(
@@ -585,10 +627,21 @@ namespace Frostnux
 		s_RestoringEditorState = false;
 	}
 
+	void uiLayer::RequestSaveEditorState()
+	{
+		if (s_RestoringEditorState)
+			return;
+
+		s_StateSavePending = true;
+		s_StateSaveAt = glfwGetTime();
+	}
+
 	void uiLayer::SaveEditorState()
 	{
 		if (s_RestoringEditorState)
 			return;
+
+		s_StateSavePending = false;
 
 		auto& sm = SettingsManager::Get();
 		auto& settings = sm.GetSettings();
@@ -624,6 +677,11 @@ namespace Frostnux
 
 	void uiLayer::OnDetach()
 	{
+		if (s_StateSavePending)
+			SaveEditorState();
+
+		ProcessRunner::TerminateAll();
+
 		if (m_BuildThread.joinable())
 			m_BuildThread.join();
 
@@ -646,6 +704,38 @@ namespace Frostnux
 		FontManager::Get().UnloadAll();
 	}
 
+	bool uiLayer::RequestClose()
+	{
+		if (!m_Editor.HasUnsavedChanges())
+			return false;
+
+		uiMessageBox::Get().OpenWithDiscard("Unsaved changes",
+			"You have unsaved changes.\nSave all files before closing?",
+			[this]()
+			{
+				m_Editor.SaveAllTabs();
+				Application::Get().GetWindow().Close();
+			},
+			[]()
+			{
+				Application::Get().GetWindow().Close();
+			});
+
+		return true;
+	}
+
+	bool uiLayer::WantsRedraw() const
+	{
+		if (m_IsBuilding.load(std::memory_order_relaxed)) return true;
+		if (m_BuildPhase.load(std::memory_order_relaxed) != BuildPhase::Idle) return true;
+		if (m_OutputPending.load(std::memory_order_relaxed)) return true;
+		if (m_DiagnosticPending.load(std::memory_order_relaxed)) return true;
+		if (m_Debugger) return true;
+		if (m_MouseCapture != MouseCapture::None) return true;
+
+		return false;
+	}
+
 	void uiLayer::OnUpdate(float deltaTime)
 	{
 		if (m_StatusBar)
@@ -664,6 +754,9 @@ namespace Frostnux
 		FlushOutputQueue();
 		FlushDiagnosticQueue();
 		FlushDebugQueue();
+
+		if (s_StateSavePending && (glfwGetTime() - s_StateSaveAt) >= 0.4)
+			SaveEditorState();
 
 		std::string langCode = LanguageManager::GetLanguageCode();
 		bool isDark = ThemeManager::IsDarkTheme();
@@ -701,8 +794,17 @@ namespace Frostnux
 
 		Renderer2D::Begin((float)width, (float)height);
 
-		double mx, my;
-		glfwGetCursorPos(static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow()), &mx, &my);
+		if (!m_MouseCacheValid)
+		{
+			double rawX = 0.0, rawY = 0.0;
+			glfwGetCursorPos(static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow()), &rawX, &rawY);
+			m_MouseCacheX = static_cast<float>(rawX);
+			m_MouseCacheY = static_cast<float>(rawY);
+			m_MouseCacheValid = true;
+		}
+
+		const double mx = m_MouseCacheX;
+		const double my = m_MouseCacheY;
 
 		const float centerX = dock.GetCenterX();
 		const float centerY = dock.GetCenterY();
@@ -761,6 +863,7 @@ namespace Frostnux
 			EventDispatcher dispatcher(event);
 			dispatcher.Dispatch<WindowResizeEvent>([this](WindowResizeEvent& e)
 				{
+					m_MouseCacheValid = false;
 					DockSystem::Get().Initialize(0.0f, 130.0f, (float)e.GetWidth(), (float)e.GetHeight() - 160.0f);
 					return false;
 				});
@@ -904,10 +1007,17 @@ namespace Frostnux
 				wmx = (float)mx; wmy = (float)my;
 			}
 
-			const auto& floatsRef = DockSystem::Get().GetFloatingWindows();
-			std::vector<uiWindow*> floats(floatsRef.begin(), floatsRef.end());
+			m_MouseCacheX = wmx;
+			m_MouseCacheY = wmy;
+			m_MouseCacheValid = true;
 
-			std::unordered_set<uiWindow*> floatingSet;
+			const auto& floatsRef = DockSystem::Get().GetFloatingWindows();
+
+			auto& floats = m_FloatScratch;
+			floats.assign(floatsRef.begin(), floatsRef.end());
+
+			auto& floatingSet = m_FloatingScratch;
+			floatingSet.clear();
 			floatingSet.reserve(floats.size());
 			for (auto* w : floats) floatingSet.insert(w);
 
@@ -1082,6 +1192,7 @@ namespace Frostnux
 	{
 		std::lock_guard<std::mutex> lock(m_OutputMutex);
 		m_OutputQueue.push(line);
+		m_OutputPending.store(true, std::memory_order_relaxed);
 	}
 
 	void uiLayer::QueueOutputBlock(const std::vector<std::string>& lines)
@@ -1089,6 +1200,8 @@ namespace Frostnux
 		std::lock_guard<std::mutex> lock(m_OutputMutex);
 		for (const auto& line : lines)
 			m_OutputQueue.push(line);
+		if (!lines.empty())
+			m_OutputPending.store(true, std::memory_order_relaxed);
 	}
 
 	void uiLayer::FlushOutputQueue()
@@ -1101,6 +1214,7 @@ namespace Frostnux
 			m_OutputPanel->AppendLine(m_OutputQueue.front());
 			m_OutputQueue.pop();
 		}
+		m_OutputPending.store(false, std::memory_order_relaxed);
 	}
 
 	void uiLayer::EnqueueDiagnostics(const std::vector<Diagnostic>& diags)
@@ -1109,6 +1223,7 @@ namespace Frostnux
 
 		std::lock_guard<std::mutex> lock(m_DiagnosticMutex);
 		m_DiagnosticQueue.insert(m_DiagnosticQueue.end(), diags.begin(), diags.end());
+		m_DiagnosticPending.store(true, std::memory_order_relaxed);
 	}
 
 	void uiLayer::FlushDiagnosticQueue()
@@ -1121,6 +1236,7 @@ namespace Frostnux
 			if (m_DiagnosticQueue.empty()) return;
 			drained.swap(m_DiagnosticQueue);
 		}
+		m_DiagnosticPending.store(false, std::memory_order_relaxed);
 		m_ErrorListPanel->AppendDiagnostics(drained);
 
 		m_AllDiagnostics.insert(m_AllDiagnostics.end(), drained.begin(), drained.end());
@@ -1210,37 +1326,43 @@ namespace Frostnux
 
 		for (Project* proj : buildOrder)
 		{
-			std::string depFlags;
+			std::vector<std::string> depArgs;
 			for (const auto& depName : proj->dependencies)
 			{
 				auto it = artifacts.find(depName);
 				if (it != artifacts.end())
 				{
-					depFlags += " -I" + QuotePath(it->second.includeDir);
-					depFlags += " " + QuotePath(it->second.libPath);
+					depArgs.push_back("-I" + it->second.includeDir.generic_string());
+					depArgs.push_back(it->second.libPath.generic_string());
 				}
 			}
 
-			std::string cfgFlags;
+			std::vector<std::string> cfgArgs;
 			std::string optFlags = "-O2 -DNDEBUG";
 			const ProjectConfig* cfg = proj->ActiveConfig();
 			if (cfg)
 			{
 				optFlags = OptimizationFlags(cfg->optimization);
-				for (const auto& inc : cfg->includeDirs) cfgFlags += " -I" + QuotePath(proj->Directory() / inc);
-				for (const auto& def : cfg->defines) cfgFlags += " -D" + def;
-				for (const auto& libDir : cfg->libraryDirs) cfgFlags += " -L" + QuotePath(proj->Directory() / libDir);
-				for (const auto& lib : cfg->libraries) cfgFlags += " -l" + lib;
+				for (const auto& inc : cfg->includeDirs) cfgArgs.push_back("-I" + (proj->Directory() / inc).generic_string());
+				for (const auto& def : cfg->defines) cfgArgs.push_back("-D" + def);
+				for (const auto& libDir : cfg->libraryDirs) cfgArgs.push_back("-L" + (proj->Directory() / libDir).generic_string());
+				for (const auto& lib : cfg->libraries) cfgArgs.push_back("-l" + lib);
 			}
 
-			const std::string baseFlags = " -std=" + proj->standard + " " + optFlags + " -Wall -fdiagnostics-column-unit=byte" + tc.compilerExtraFlags;
+			std::vector<std::string> baseArgs;
+			baseArgs.push_back(tc.compiler.generic_string());
+			baseArgs.push_back("-std=" + proj->standard);
+			AppendFlags(baseArgs, optFlags);
+			baseArgs.push_back("-Wall");
+			baseArgs.push_back("-fdiagnostics-column-unit=byte");
+			AppendFlags(baseArgs, tc.compilerExtraFlags);
 
 			const auto outDir = proj->Directory() / proj->outputDir / proj->activeConfig;
 			const auto objDir = outDir / "obj";
 			std::error_code ec;
 			std::filesystem::create_directories(objDir, ec);
 
-			const std::string signature = tc.compiler.generic_string() + "|" + baseFlags + "|" + cfgFlags + "|" + depFlags;
+			const std::string signature = JoinArgs(baseArgs, "|") + "|" + JoinArgs(cfgArgs, "|") + "|" + JoinArgs(depArgs, "|");
 			const auto sigPath = objDir / "build.signature";
 			const uint64_t sigHash = HashString(signature);
 
@@ -1262,15 +1384,12 @@ namespace Frostnux
 
 			struct CompileJob
 			{
-				std::filesystem::path	src;
-				std::string				cmd;
+				std::filesystem::path		src;
+				std::vector<std::string>	args;
 			};
 
 			std::vector<CompileJob> jobs;
 			jobs.reserve(proj->sources.size());
-
-			const std::string cmdPrefix = QuotePath(tc.compiler) + baseFlags + " -MMD -MP -c ";
-			const std::string cmdSuffix = depFlags + cfgFlags;
 
 			for (const auto& srcRel : proj->sources)
 			{
@@ -1288,12 +1407,16 @@ namespace Frostnux
 					continue;
 				}
 
-				std::string cmd = cmdPrefix;
-				cmd += QuotePath(src);
-				cmd += " -o ";
-				cmd += QuotePath(obj);
-				cmd += cmdSuffix;
-				jobs.push_back({ src, std::move(cmd) });
+				std::vector<std::string> args = baseArgs;
+				args.push_back("-MMD");
+				args.push_back("-MP");
+				args.push_back("-c");
+				args.push_back(src.generic_string());
+				args.push_back("-o");
+				args.push_back(obj.generic_string());
+				args.insert(args.end(), cfgArgs.begin(), cfgArgs.end());
+				args.insert(args.end(), depArgs.begin(), depArgs.end());
+				jobs.push_back({ src, std::move(args) });
 			}
 
 			std::atomic<size_t>	nextJob{ 0 };
@@ -1314,7 +1437,7 @@ namespace Frostnux
 					const CompileJob& job = jobs[index];
 
 					std::vector<std::string> lines;
-					const int exitCode = ProcessRunner::RunSync(job.cmd, proj->Directory().string(),
+					const int exitCode = ProcessRunner::RunSync(job.args, proj->Directory().string(),
 						[&lines](const std::string& line) { lines.push_back(line); });
 
 					lines.insert(lines.begin(), "  Compiling " + job.src.filename().string() + "...");
@@ -1399,9 +1522,12 @@ namespace Frostnux
 					}
 					std::filesystem::remove(libPath, rmEc);
 
-					std::string arCmd = QuotePath(tc.archiver) + " rcs " + QuotePath(libPath);
-					for (const auto& o : objs) arCmd += " " + QuotePath(o);
-					exitCode = ProcessRunner::RunSync(arCmd, proj->Directory().string(), [this](const std::string& line) { QueueOutput(line); });
+					std::vector<std::string> arArgs;
+					arArgs.push_back(tc.archiver.generic_string());
+					arArgs.push_back("rcs");
+					arArgs.push_back(libPath.generic_string());
+					for (const auto& o : objs) arArgs.push_back(o.generic_string());
+					exitCode = ProcessRunner::RunSync(arArgs, proj->Directory().string(), [this](const std::string& line) { QueueOutput(line); });
 					if (exitCode != 0) allOk = false;
 				}
 				artifacts[proj->name] = { libPath, proj->Directory() };
@@ -1414,11 +1540,16 @@ namespace Frostnux
 				if (compiledCount.load() > 0 || !std::filesystem::exists(out))
 				{
 					QueueOutput("[Build] Linking " + proj->name + "...");
-					std::string cmd = QuotePath(tc.compiler) + baseFlags + (isDll ? " -shared " : " ");
-					for (const auto& o : objs) cmd += " " + QuotePath(o);
-					cmd += " -o " + QuotePath(out) + depFlags + cfgFlags;
+					std::vector<std::string> linkArgs = baseArgs;
+					linkArgs.push_back("-Wl,--gc-sections");
+					if (isDll) linkArgs.push_back("-shared");
+					for (const auto& o : objs) linkArgs.push_back(o.generic_string());
+					linkArgs.push_back("-o");
+					linkArgs.push_back(out.generic_string());
+					linkArgs.insert(linkArgs.end(), cfgArgs.begin(), cfgArgs.end());
+					linkArgs.insert(linkArgs.end(), depArgs.begin(), depArgs.end());
 
-					exitCode = ProcessRunner::RunSync(cmd, proj->Directory().string(), [this](const std::string& line) { QueueOutput(line); });
+					exitCode = ProcessRunner::RunSync(linkArgs, proj->Directory().string(), [this](const std::string& line) { QueueOutput(line); });
 					if (exitCode != 0) allOk = false;
 
 					if (allOk)
@@ -1455,13 +1586,16 @@ namespace Frostnux
 
 		if (m_OutputPanel) m_OutputPanel->AppendLine("[Run] Starting " + m_LastBuiltExe + "...\n");
 
-		ProcessRunner::Run("\"" + m_LastBuiltExe + "\"", "", [this](const std::string& line)
+		const std::filesystem::path exePath(m_LastBuiltExe);
+		const std::string runDir = exePath.parent_path().string();
+
+		ProcessRunner::Run({ m_LastBuiltExe }, runDir, [this](const std::string& line)
 			{
-				if (m_OutputPanel) m_OutputPanel->AppendLine(line);
+				QueueOutput(line);
 			},
 			[this](int exitCode)
 			{
-				if (m_OutputPanel) m_OutputPanel->AppendLine("\n[Run] Program exited with code: " + std::to_string(exitCode));
+				QueueOutput("\n[Run] Program exited with code: " + std::to_string(exitCode));
 			}
 		);
 	}

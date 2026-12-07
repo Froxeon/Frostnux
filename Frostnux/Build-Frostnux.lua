@@ -63,11 +63,12 @@ project "Frostnux"
 		symbols "On"
 
 	filter { "configurations:Release", "system:windows" }
-		buildoptions { "/Oi", "/Ot", "/Gy", "/Gw" }
+		buildoptions { "/Oi", "/Ot", "/Gy", "/Gw", "/guard:cf" }
+		flags { "LinkTimeCodeGeneration" }
 
 	filter { "configurations:Release", "system:linux" }
-		buildoptions { "-ffunction-sections", "-fdata-sections" }
-		linkoptions { "-Wl,--gc-sections" }
+		buildoptions { "-ffunction-sections", "-fdata-sections", "-pipe", "-flto=auto" }
+		linkoptions { "-Wl,--gc-sections", "-flto=auto" }
 
 	filter "configurations:Dist"
 		defines { "DIST", "NDEBUG" }
@@ -76,8 +77,9 @@ project "Frostnux"
 		symbols "Off"
 
 	filter { "configurations:Dist", "system:windows" }
-		buildoptions { "/Oi", "/Ot", "/Gy", "/Gw" }
+		buildoptions { "/Oi", "/Ot", "/Gy", "/Gw", "/guard:cf" }
+		flags { "LinkTimeCodeGeneration" }
 
 	filter { "configurations:Dist", "system:linux" }
-		buildoptions { "-ffunction-sections", "-fdata-sections" }
-		linkoptions { "-Wl,--gc-sections" }
+		buildoptions { "-ffunction-sections", "-fdata-sections", "-pipe", "-flto=auto" }
+		linkoptions { "-Wl,--gc-sections", "-flto=auto" }

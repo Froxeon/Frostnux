@@ -3,6 +3,7 @@
 #include "TextBuffer.h"
 #include "SymbolIndex.h"
 #include "../uiLayer.h"
+#include "../uiTools/uiMessageBox.h"
 #include "CodeEditorInternal.h"
 #include <glad/glad.h>
 
@@ -44,9 +45,19 @@ namespace Frostnux {
 
 	Tab* CodeEditor::openFile(const std::string& path)
 	{
+		std::error_code canonEc;
+		const std::filesystem::path canonicalPath = std::filesystem::weakly_canonical(std::filesystem::path(path), canonEc);
+		const std::string key = canonEc ? path : canonicalPath.string();
+
 		for (int i = 0; i < static_cast<int>(m_Tabs.size()); ++i)
 		{
-			if (m_Tabs[i]->path == path)
+			if (m_Tabs[i]->path.empty()) continue;
+
+			std::error_code tabEc;
+			const std::filesystem::path tabPath = std::filesystem::weakly_canonical(std::filesystem::path(m_Tabs[i]->path), tabEc);
+			const std::string tabKey = tabEc ? m_Tabs[i]->path : tabPath.string();
+
+			if (tabKey == key)
 			{
 				m_Active = i;
 				return m_Tabs[i].get();
@@ -57,27 +68,75 @@ namespace Frostnux {
 		if (!file) return nullptr;
 
 		const std::streamsize size = file.tellg();
+		if (size < 0) return nullptr;
 		file.seekg(0, std::ios::beg);
 
 		std::string content(static_cast<size_t>(size), '\0');
-		if (!file.read(content.data(), size))
+		if (size > 0 && !file.read(content.data(), size))
 			return nullptr;
 
+		bool hasBom = false;
 		if (content.size() >= 3 && static_cast<unsigned char>(content[0]) == 0xEF && static_cast<unsigned char>(content[1]) == 0xBB && static_cast<unsigned char>(content[2]) == 0xBF)
 		{
+			hasBom = true;
 			content.erase(0, 3);
 		}
 
+		bool hasCrlf = false;
+		if (content.find("\r\n") != std::string::npos)
+		{
+			hasCrlf = true;
+			std::string normalized;
+			normalized.reserve(content.size());
+			for (size_t i = 0; i < content.size(); ++i)
+			{
+				if (content[i] == '\r' && i + 1 < content.size() && content[i + 1] == '\n') continue;
+				normalized.push_back(content[i]);
+			}
+			content.swap(normalized);
+		}
+
+		const bool validUtf8 = is_valid_utf8(content);
+
 		Tab& tab = addTab(path);
-		tab.buffer.setText(utf8_to_u32(content));
+		tab.bom = hasBom;
+		tab.crlf = hasCrlf;
+		tab.bytePreserved = !validUtf8;
+		tab.buffer.setText(validUtf8 ? utf8_to_u32(content) : bytes_to_u32(content));
+		tab.lineWidths.clear();
+		tab.lineWidthDirty.clear();
+		tab.longestDirty = true;
 		tab.invalidateHighlight();
 		rebuildFolds(tab);
 		if (m_OnTabListChanged) m_OnTabListChanged();
-		uiLayer::SaveEditorState();
+		uiLayer::RequestSaveEditorState();
 		return &tab;
 	}
 
 	void CodeEditor::closeTab(int idx)
+	{
+		if (idx < 0 || idx >= static_cast<int>(m_Tabs.size())) return;
+
+		Tab& tab = *m_Tabs[idx];
+		if (tab.dirty)
+		{
+			const std::string title = u32_to_utf8(tab.title);
+			uiMessageBox::Get().OpenWithDiscard(
+				"Unsaved changes",
+				"\"" + title + "\" has unsaved changes.\nSave before closing?",
+				[this, idx]()
+				{
+					if (idx < static_cast<int>(m_Tabs.size()) && saveTab(*m_Tabs[idx], false))
+						closeTabNow(idx);
+				},
+				[this, idx]() { closeTabNow(idx); });
+			return;
+		}
+
+		closeTabNow(idx);
+	}
+
+	void CodeEditor::closeTabNow(int idx)
 	{
 		if (idx < 0 || idx >= static_cast<int>(m_Tabs.size())) return;
 		m_Tabs.erase(m_Tabs.begin() + idx);
@@ -624,20 +683,38 @@ namespace Frostnux {
 		t.vbar.setValue(t.scrollY);
 
 		if (t.longestDirty)
-		{
-			double maxW = 0.0;
-			for (int i = 0; i < t.buffer.lineCount(); ++i)
-			{
-				const double w = m_Renderer->measureText(t.buffer.line(i), m_CharScale);
-				if (w > maxW) maxW = w;
-			}
-			t.longestWidth = maxW;
-			t.longestDirty = false;
-		}
+			refreshLongestWidth(t);
 		const double contentW = t.longestWidth;
 		const double viewW = std::max(0.0, static_cast<double>(m_vpW - m_GutterWidth - m_ScrollBarSize));
 		t.hbar.setContent(contentW, viewW);
 		t.hbar.setValue(t.scrollX);
+	}
+
+	void CodeEditor::refreshLongestWidth(Tab& t)
+	{
+		const int n = t.buffer.lineCount();
+
+		if (static_cast<int>(t.lineWidths.size()) != n)
+		{
+			t.lineWidths.assign(static_cast<size_t>(n), 0.0f);
+			t.lineWidthDirty.assign(static_cast<size_t>(n), 1);
+		}
+
+		double maxW = 0.0;
+		for (int i = 0; i < n; ++i)
+		{
+			if (t.lineWidthDirty[(size_t)i])
+			{
+				t.lineWidths[(size_t)i] = m_Renderer->measureText(t.buffer.line(i), m_CharScale);
+				t.lineWidthDirty[(size_t)i] = 0;
+			}
+
+			const double w = t.lineWidths[(size_t)i];
+			if (w > maxW) maxW = w;
+		}
+
+		t.longestWidth = maxW;
+		t.longestDirty = false;
 	}
 
 	void CodeEditor::applyScrollFromBars(Tab& t)

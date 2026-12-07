@@ -37,6 +37,9 @@ namespace Frostnux {
 		t.desiredCol = after.col;
 		t.dirty = true;
 
+		for (int i = from.line; i <= after.line && i < static_cast<int>(t.lineWidthDirty.size()); ++i)
+			t.lineWidthDirty[(size_t)i] = 1;
+
 		{
 			float newMax = 0.0f;
 			const int newLast = std::min(after.line, t.buffer.lineCount() - 1);
@@ -51,16 +54,7 @@ namespace Frostnux {
 
 		t.undo.push(std::move(ed));
 
-		const bool structural = text.find(U'\n') != std::u32string_view::npos || ed.removed.find(U'\n') != std::u32string::npos;
-
-		if (structural)
-		{
-			t.highlighter.markAllDirty();
-		}
-		else
-		{
-			t.highlighter.markDirty(from.line, after.line);
-		}
+		t.highlighter.markDirty(from.line, after.line);
 
 		t.markSymbolsDirty(m_CurrentTime);
 	}
@@ -376,11 +370,11 @@ namespace Frostnux {
 		t.dirty = true;
 		t.longestDirty = true;
 
-		const int endLine = from.line + static_cast<int>(ed.removed.size()) + 1;
-		const bool structural = ed.removed.find(U'\n') != std::u32string::npos || ed.inserted.find(U'\n') != std::u32string::npos;
+		for (int i = from.line; i <= to.line && i < static_cast<int>(t.lineWidthDirty.size()); ++i)
+			t.lineWidthDirty[(size_t)i] = 1;
 
-		if (structural)	t.highlighter.markAllDirty();
-		else			t.highlighter.markDirty(from.line, endLine);
+		const int endLine = from.line + static_cast<int>(ed.removed.size()) + 1;
+		t.highlighter.markDirty(from.line, endLine);
 	}
 
 	void CodeEditor::doRedo(Tab& t)
@@ -400,10 +394,10 @@ namespace Frostnux {
 		t.dirty = true;
 		t.longestDirty = true;
 
-		const bool structural = ed.removed.find(U'\n') != std::u32string::npos || ed.inserted.find(U'\n') != std::u32string::npos;
+		for (int i = from.line; i <= after.line && i < static_cast<int>(t.lineWidthDirty.size()); ++i)
+			t.lineWidthDirty[(size_t)i] = 1;
 
-		if (structural)	t.highlighter.markAllDirty();
-		else			t.highlighter.markDirty(from.line, after.line);
+		t.highlighter.markDirty(from.line, after.line);
 	}
 
 	void CodeEditor::toggleComment(Tab& t)

@@ -17,6 +17,7 @@
 #include <queue>
 #include <atomic>
 #include <string>
+#include <unordered_set>
 
 namespace Frostnux {
 
@@ -38,12 +39,15 @@ namespace Frostnux {
 		virtual void OnDetach() override;
 		virtual void OnUpdate(float deltaTime) override;
 		virtual bool OnEvent(Event& event) override;
+		virtual bool RequestClose() override;
+		virtual bool WantsRedraw() const override;
 
 		void AddWindow(uiWindow* window);
 
 		static bool IsPointOverAnyWindow(float x, float y);
 
 		static void SaveEditorState();
+		static void RequestSaveEditorState();
 		static void RestoreEditorState();
 
 		static CodeEditor& GetCodeEditor();
@@ -93,6 +97,9 @@ namespace Frostnux {
 		ProjectSettingsWindow* m_ProjectSettingsWindow = nullptr;
 		uiWindow* m_CapturedWindow = nullptr;
 
+		std::vector<uiWindow*> m_FloatScratch;
+		std::unordered_set<uiWindow*> m_FloatingScratch;
+
 		enum class MouseCapture : uint8_t { None, Window, Editor, Dock, Overlay };
 		MouseCapture m_MouseCapture = MouseCapture::None;
 
@@ -110,6 +117,13 @@ namespace Frostnux {
 		std::mutex m_DiagnosticMutex;
 		std::vector<Diagnostic> m_DiagnosticQueue;
 		std::vector<Diagnostic> m_AllDiagnostics;
+
+		std::atomic<bool> m_OutputPending{ false };
+		std::atomic<bool> m_DiagnosticPending{ false };
+
+		float m_MouseCacheX = 0.0f;
+		float m_MouseCacheY = 0.0f;
+		bool  m_MouseCacheValid = false;
 
 		bool m_CurrentIsDarkTheme = false;
 		std::atomic<bool> m_IsBuilding{ false };

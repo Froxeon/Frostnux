@@ -89,6 +89,48 @@ namespace Frostnux {
 		return out;
 	}
 	
+	[[nodiscard]] inline bool is_valid_utf8(std::string_view s) noexcept
+	{
+		size_t i = 0;
+		while (i < s.size())
+		{
+			const uint8_t c = (uint8_t)s[i];
+			if ((c & 0x80) == 0x00) { ++i; continue; }
+
+			int extra = 0;
+			if ((c & 0xE0) == 0xC0) extra = 1;
+			else if ((c & 0xF0) == 0xE0) extra = 2;
+			else if ((c & 0xF8) == 0xF0) extra = 3;
+			else return false;
+
+			if (i + static_cast<size_t>(extra) >= s.size()) return false;
+
+			for (int k = 1; k <= extra; ++k)
+				if (((uint8_t)s[i + k] & 0xC0) != 0x80) return false;
+
+			i += static_cast<size_t>(extra) + 1;
+		}
+		return true;
+	}
+
+	[[nodiscard]] inline std::u32string bytes_to_u32(std::string_view s)
+	{
+		std::u32string out;
+		out.reserve(s.size());
+		for (char ch : s)
+			out.push_back((char32_t)(uint8_t)ch);
+		return out;
+	}
+
+	[[nodiscard]] inline std::string u32_to_bytes(std::u32string_view s)
+	{
+		std::string out;
+		out.reserve(s.size());
+		for (char32_t cp : s)
+			out += (cp <= 0xFF) ? (char)(uint8_t)cp : '?';
+		return out;
+	}
+
 	[[nodiscard]] inline bool isWordChar(char32_t c) noexcept
 	{
 		return (c >= U'a' && c <= U'z')

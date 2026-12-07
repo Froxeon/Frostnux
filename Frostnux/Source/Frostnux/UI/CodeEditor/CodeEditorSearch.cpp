@@ -42,11 +42,19 @@ namespace Frostnux {
 	{
 		m_Search.matches.clear();
 		m_Search.currentMatch = -1;
+		m_Search.pending = false;
 
 		if (m_Search.query.empty()) return;
 
+		constexpr size_t kMaxMatches = 20000;
+
 		const bool cs = m_Search.caseSensitive;
 		const bool ww = m_Search.wholeWord;
+
+		std::u32string lowerQuery;
+		lowerQuery.reserve(m_Search.query.size());
+		for (char32_t qc : m_Search.query)
+			lowerQuery.push_back(cs ? qc : toLowerUnicode(qc));
 
 		if (m_Search.usePattern)
 		{
@@ -60,12 +68,15 @@ namespace Frostnux {
 					if (len <= 0) continue;
 					if (ww && !isWordBoundary(line, j, len)) continue;
 					m_Search.matches.push_back({ i, j, len });
+					if (m_Search.matches.size() >= kMaxMatches) break;
 				}
+				if (m_Search.matches.size() >= kMaxMatches) break;
 			}
 		}
 		else
 		{
 			const int qlen = (int)m_Search.query.size();
+			const char32_t first = lowerQuery[0];
 			for (int i = 0; i < t.buffer.lineCount(); ++i)
 			{
 				auto line = t.buffer.line(i);
@@ -74,18 +85,22 @@ namespace Frostnux {
 
 				for (int j = 0; j + qlen <= lineLen; ++j)
 				{
+					const char32_t tc0 = cs ? line[j] : toLowerUnicode(line[j]);
+					if (tc0 != first) continue;
+
 					bool ok = true;
-					for (int k = 0; k < qlen; ++k)
+					for (int k = 1; k < qlen; ++k)
 					{
 						char32_t tc = line[static_cast<std::basic_string_view<char32_t, std::char_traits<char32_t>>::size_type>(j) + k];
-						char32_t qc = m_Search.query[k];
-						if (!cs) { tc = toLowerUnicode(tc); qc = toLowerUnicode(qc); }
-						if (tc != qc) { ok = false; break; }
+						if (!cs) tc = toLowerUnicode(tc);
+						if (tc != lowerQuery[k]) { ok = false; break; }
 					}
 					if (!ok) continue;
 					if (ww && !isWordBoundary(line, j, qlen)) continue;
 					m_Search.matches.push_back({ i, j, qlen });
+					if (m_Search.matches.size() >= kMaxMatches) break;
 				}
+				if (m_Search.matches.size() >= kMaxMatches) break;
 			}
 		}
 
@@ -107,6 +122,13 @@ namespace Frostnux {
 
 	void CodeEditor::gotoNextMatch(Tab& t)
 	{
+		if (m_Search.pending)
+		{
+			performSearch(t);
+			if (!m_Search.matches.empty()) gotoMatch(t, 0);
+			return;
+		}
+
 		if (m_Search.matches.empty()) return;
 		const int n = (int)m_Search.matches.size();
 		gotoMatch(t, (m_Search.currentMatch + 1) % n);
@@ -114,6 +136,13 @@ namespace Frostnux {
 
 	void CodeEditor::gotoPrevMatch(Tab& t)
 	{
+		if (m_Search.pending)
+		{
+			performSearch(t);
+			if (!m_Search.matches.empty()) gotoMatch(t, (int)m_Search.matches.size() - 1);
+			return;
+		}
+
 		if (m_Search.matches.empty()) return;
 		const int n = (int)m_Search.matches.size();
 		gotoMatch(t, (m_Search.currentMatch - 1 + n) % n);
@@ -121,6 +150,7 @@ namespace Frostnux {
 
 	void CodeEditor::replaceCurrentMatch(Tab& t)
 	{
+		if (m_Search.pending) performSearch(t);
 		if (m_Search.currentMatch < 0) return;
 		if (m_Search.currentMatch >= (int)m_Search.matches.size()) return;
 
@@ -140,6 +170,7 @@ namespace Frostnux {
 
 	void CodeEditor::replaceAllMatches(Tab& t)
 	{
+		if (m_Search.pending) performSearch(t);
 		if (m_Search.matches.empty()) return;
 
 		for (int i = (int)m_Search.matches.size() - 1; i >= 0; --i)
@@ -166,7 +197,8 @@ namespace Frostnux {
 			m_Search.replaceCursor++;
 		}
 
-		if (Tab* t = activeTab()) performSearch(*t);
+		m_Search.pending = true;
+		m_Search.pendingAt = m_CurrentTime;
 	}
 
 	void CodeEditor::searchInputBackspace()
@@ -183,7 +215,8 @@ namespace Frostnux {
 			m_Search.replaceText.erase(m_Search.replaceText.begin() + m_Search.replaceCursor - 1);
 			m_Search.replaceCursor--;
 		}
-		if (Tab* t = activeTab()) performSearch(*t);
+		m_Search.pending = true;
+		m_Search.pendingAt = m_CurrentTime;
 	}
 
 	void CodeEditor::searchInputDelete()
@@ -198,7 +231,8 @@ namespace Frostnux {
 			if (m_Search.replaceCursor >= (int)m_Search.replaceText.size()) return;
 			m_Search.replaceText.erase(m_Search.replaceText.begin() + m_Search.replaceCursor);
 		}
-		if (Tab* t = activeTab()) performSearch(*t);
+		m_Search.pending = true;
+		m_Search.pendingAt = m_CurrentTime;
 	}
 
 	void CodeEditor::searchInputMoveLeft()

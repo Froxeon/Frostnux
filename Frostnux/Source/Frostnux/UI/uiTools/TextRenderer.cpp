@@ -97,6 +97,7 @@ namespace Frostnux
 
 		face.scale = stbtt_ScaleForPixelHeight(&face.info, fontSize);
 		stbtt_GetFontVMetrics(&face.info, &face.ascent, &face.descent, &face.lineGap);
+		face.ascentPx = static_cast<float>(face.ascent) * face.scale;
 
 		CreateAtlas(face, atlasSize, atlasSize);
 		return true;
@@ -115,8 +116,9 @@ namespace Frostnux
 		glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 
 		std::vector<unsigned char> zero(static_cast<size_t>(w) * h, 0);
+		face.pixels = zero;
 
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, w, h, 0, GL_RED, GL_UNSIGNED_BYTE, zero.data());
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, w, h, 0, GL_RED, GL_UNSIGNED_BYTE, face.pixels.data());
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -136,6 +138,7 @@ namespace Frostnux
 			return false;
 
 		m_Faces.push_back(std::move(face));
+		m_AscentPx = m_Faces[0].ascentPx;
 		m_Initialized = true;
 		m_GlyphCache.reserve(4096);
 		m_AdvanceCache.reserve(4096);
@@ -182,7 +185,7 @@ namespace Frostnux
 		CharInfo ci{};
 		ci.advance = static_cast<float>(advance) * face.scale;
 		ci.xoff = static_cast<float>(x0);
-		ci.yoff = static_cast<float>(y0) + m_FontSize * 0.64f;
+		ci.yoff = static_cast<float>(y0);
 		ci.width = static_cast<float>(w);
 		ci.height = static_cast<float>(h);
 		ci.x0 = ci.y0 = ci.x1 = ci.y1 = 0.0f;
@@ -217,6 +220,16 @@ namespace Frostnux
 			glTexSubImage2D(GL_TEXTURE_2D, 0, face.atlasX, face.atlasY, w, h, GL_RED, GL_UNSIGNED_BYTE, m_ScratchBitmap.data());
 			glBindTexture(GL_TEXTURE_2D, 0);
 
+			if (!face.pixels.empty())
+			{
+				for (int row = 0; row < h; ++row)
+				{
+					std::memcpy(face.pixels.data() + static_cast<size_t>(face.atlasY + row) * face.atlasW + face.atlasX,
+						m_ScratchBitmap.data() + static_cast<size_t>(row) * w,
+						static_cast<size_t>(w));
+				}
+			}
+
 			ci.x0 = static_cast<float>(face.atlasX) / face.atlasW;
 			ci.y0 = static_cast<float>(face.atlasY) / face.atlasH;
 			ci.x1 = static_cast<float>(face.atlasX + w) / face.atlasW;
@@ -233,7 +246,7 @@ namespace Frostnux
 
 	bool TextRenderer::GrowAtlas(FontFace& face)
 	{
-		constexpr int kMaxAtlasSize = 16384;
+		constexpr int kMaxAtlasSize = 4096;
 
 		const int oldW = face.atlasW;
 		const int oldH = face.atlasH;
@@ -246,15 +259,17 @@ namespace Frostnux
 			return false;
 		}
 
-		std::vector<unsigned char> oldData(static_cast<size_t>(oldW) * oldH);
-		glBindTexture(GL_TEXTURE_2D, face.textureID);
-		glGetTexImage(GL_TEXTURE_2D, 0, GL_RED, GL_UNSIGNED_BYTE, oldData.data());
-		glBindTexture(GL_TEXTURE_2D, 0);
-
 		std::vector<unsigned char> newData(static_cast<size_t>(newW) * newH, 0);
-		for (int row = 0; row < oldH; ++row)
+		if (!face.pixels.empty())
 		{
-			std::memcpy(newData.data() + static_cast<size_t>(row) * newW, oldData.data() + static_cast<size_t>(row) * oldW, static_cast<size_t>(oldW));
+			const size_t copyW = static_cast<size_t>(oldW < newW ? oldW : newW);
+			const size_t copyH = static_cast<size_t>(oldH < newH ? oldH : newH);
+			for (size_t row = 0; row < copyH; ++row)
+			{
+				std::memcpy(newData.data() + row * static_cast<size_t>(newW),
+					face.pixels.data() + row * static_cast<size_t>(oldW),
+					copyW);
+			}
 		}
 
 		GLuint newTex = 0;
@@ -271,6 +286,7 @@ namespace Frostnux
 		glDeleteTextures(1, &face.textureID);
 		face.textureID = newTex;
 
+		face.pixels.swap(newData);
 		face.atlasW = newW;
 		face.atlasH = newH;
 
@@ -374,10 +390,48 @@ namespace Frostnux
 		return nullptr;
 	}
 
-	void TextRenderer::DrawTextUTF32(std::u32string_view text, float x, float y, float r, float g, float b, float a)
+	float TextRenderer::DrawTextUTF32(std::u32string_view text, float x, float y, float r, float g, float b, float a)
 	{
-		if (!m_Initialized || m_Faces.empty()) return;
-		if (text.empty()) return;
+		if (!m_Initialized || m_Faces.empty()) return 0.0f;
+		if (text.empty()) return 0.0f;
+
+		bool asciiCached = true;
+		for (const char32_t ch : text)
+		{
+			if (ch >= 128 || m_AsciiGlyphs[(size_t)ch].faceIdx < 0)
+			{
+				asciiCached = false;
+				break;
+			}
+		}
+
+		if (asciiCached)
+		{
+			float curX = x;
+			float curY = y + m_AscentPx;
+
+			for (size_t i = 0; i < text.size(); ++i)
+			{
+				const char32_t cp = text[i];
+				if (cp == U'\t') { curX += GetUTF8CharWidth('\t'); continue; }
+				if (cp == U'\r') continue;
+				if (cp == U'\n') { curX = x; curY += GetLineHeight(); continue; }
+
+				const CachedGlyph& glyph = m_AsciiGlyphs[(size_t)cp];
+				const CharInfo* ci = &glyph.info;
+				if (glyph.faceIdx < 0) continue;
+
+				if (ci->width > 0.0f && ci->height > 0.0f)
+				{
+					const float xpos = curX + ci->xoff;
+					const float ypos = curY + ci->yoff;
+					Renderer2D::DrawTextQuad(xpos, ypos, ci->width, ci->height, ci->x0, ci->y0, ci->x1, ci->y1, m_Faces[(size_t)glyph.faceIdx].textureID, r, g, b, a);
+				}
+				curX += ci->advance;
+			}
+
+			return curX - x;
+		}
 
 		m_GlyphScratch.assign(text.size(), DrawGlyph{});
 
@@ -392,7 +446,7 @@ namespace Frostnux
 		}
 
 		float curX = x;
-		float curY = y;
+		float curY = y + m_AscentPx;
 
 		for (size_t i = 0; i < text.size(); ++i)
 		{
@@ -414,6 +468,8 @@ namespace Frostnux
 			}
 			curX += ci->advance;
 		}
+
+		return curX - x;
 	}
 
 	void TextRenderer::DrawTextUTF8(const std::string& text, float x, float y, float r, float g, float b, float a)
@@ -438,7 +494,7 @@ namespace Frostnux
 		}
 
 		float curX = x;
-		float curY = y;
+		float curY = y + m_AscentPx;
 		size_t idx = 0;
 		i = 0;
 		while (i < text.size())
@@ -611,6 +667,7 @@ namespace Frostnux
 		m_Initialized = false;
 		m_FontSize = 0.0f;
 		m_CharWidth = 0.0f;
+		m_AscentPx = 0.0f;
 	}
 
 }

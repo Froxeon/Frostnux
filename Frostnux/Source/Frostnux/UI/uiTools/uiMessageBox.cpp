@@ -20,6 +20,16 @@ namespace Frostnux {
 		m_Title = title;
 		m_Message = message;
 		m_OnConfirm = onConfirm;
+		m_OnDiscard = nullptr;
+		m_IsOpen = true;
+	}
+
+	void uiMessageBox::OpenWithDiscard(const std::string& title, const std::string& message, std::function<void()> onConfirm, std::function<void()> onDiscard)
+	{
+		m_Title = title;
+		m_Message = message;
+		m_OnConfirm = onConfirm;
+		m_OnDiscard = onDiscard;
 		m_IsOpen = true;
 	}
 
@@ -39,6 +49,8 @@ namespace Frostnux {
 		float maxContentW = std::max(titleW, msgW);
 
 		m_BoxW = std::max(300.0f, maxContentW + 60.0f);
+		if (m_OnDiscard)
+			m_BoxW = std::max(m_BoxW, 400.0f);
 		m_BoxW = std::min(m_BoxW, std::min(winW - 80.0f, 600.0f));
 
 		int lines = 1;
@@ -86,10 +98,14 @@ namespace Frostnux {
 		float btnH = 36.0f;
 		float btnY = m_BoxY + m_BoxH - 56.0f;
 
-		float confirmX = m_BoxX + m_BoxW - 240.0f;
+		const bool hasDiscard = static_cast<bool>(m_OnDiscard);
+
+		float confirmX = m_BoxX + m_BoxW - (hasDiscard ? 360.0f : 240.0f);
+		float discardX = m_BoxX + m_BoxW - 240.0f;
 		float cancelX = m_BoxX + m_BoxW - 120.0f;
 
 		m_HoverConfirm = (mouseX >= confirmX && mouseX <= confirmX + btnW && mouseY >= btnY && mouseY <= btnY + btnH);
+		m_HoverDiscard = hasDiscard && (mouseX >= discardX && mouseX <= discardX + btnW && mouseY >= btnY && mouseY <= btnY + btnH);
 		m_HoverCancel = (mouseX >= cancelX && mouseX <= cancelX + btnW && mouseY >= btnY && mouseY <= btnY + btnH);
 
 		Renderer2D::DrawRoundedQuad(confirmX, btnY, btnW, btnH, 12.0f, m_HoverConfirm ? 0.8f : 0.5f, 0.2f, 0.2f, 1.0f);
@@ -99,6 +115,18 @@ namespace Frostnux {
 			float textW = TextRenderer::Get().GetTextWidth(confirmText);
 			float textX = confirmX + (btnW - textW) * 0.5f;
 			TextRenderer::Get().DrawTextUTF8(confirmText, textX, btnY + 10, 1.0f, 1.0f, 1.0f, 1.0f);
+		}
+
+		if (hasDiscard)
+		{
+			Renderer2D::DrawRoundedQuad(discardX, btnY, btnW, btnH, 12.0f, m_HoverDiscard ? 0.4f : 0.3f, 0.3f, 0.3f, 1.0f);
+			if (TextRenderer::Get().IsInitialized())
+			{
+				std::string discardText = j.value("Discard", "Don't Save");
+				float textW = TextRenderer::Get().GetTextWidth(discardText);
+				float textX = discardX + (btnW - textW) * 0.5f;
+				TextRenderer::Get().DrawTextUTF8(discardText, textX, btnY + 10, 1.0f, 1.0f, 1.0f, 1.0f);
+			}
 		}
 
 		Renderer2D::DrawRoundedQuad(cancelX, btnY, btnW, btnH, 12.0f, m_HoverCancel ? 0.4f : 0.3f, 0.3f, 0.3f, 1.0f);
@@ -133,13 +161,23 @@ namespace Frostnux {
 					float btnH = 36.0f;
 					float btnY = m_BoxY + m_BoxH - 56.0f;
 
-					float confirmX = m_BoxX + m_BoxW - 240.0f;
+					const bool hasDiscard = static_cast<bool>(m_OnDiscard);
+
+					float confirmX = m_BoxX + m_BoxW - (hasDiscard ? 360.0f : 240.0f);
+					float discardX = m_BoxX + m_BoxW - 240.0f;
 					float cancelX = m_BoxX + m_BoxW - 120.0f;
 
 					if (mx >= confirmX && mx <= confirmX + btnW && my >= btnY && my <= btnY + btnH)
 					{
 						m_IsOpen = false;
 						if (m_OnConfirm) m_OnConfirm();
+						return true;
+					}
+
+					if (hasDiscard && mx >= discardX && mx <= discardX + btnW && my >= btnY && my <= btnY + btnH)
+					{
+						m_IsOpen = false;
+						if (m_OnDiscard) m_OnDiscard();
 						return true;
 					}
 

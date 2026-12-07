@@ -15,40 +15,45 @@ namespace Frostnux {
 		std::wstring Utf8ToWide(const std::string& s)
 		{
 			if (s.empty()) return {};
-			int len = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, nullptr, 0);
-			std::wstring out(len - 1, L'\0');
-			MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, out.data(), len);
+			const int len = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), static_cast<int>(s.size()), nullptr, 0);
+			if (len <= 0) return {};
+			std::wstring out(static_cast<size_t>(len), L'\0');
+			MultiByteToWideChar(CP_UTF8, 0, s.c_str(), static_cast<int>(s.size()), out.data(), len);
 			return out;
 		}
 
 		std::string WideToUtf8(const wchar_t* s)
 		{
 			if (!s) return {};
-			int len = WideCharToMultiByte(CP_UTF8, 0, s, -1, nullptr, 0, nullptr, nullptr);
-			if (len <= 1) return {};
-			std::string out(len - 1, '\0');
-			WideCharToMultiByte(CP_UTF8, 0, s, -1, out.data(), len, nullptr, nullptr);
+			const int wlen = static_cast<int>(wcslen(s));
+			if (wlen <= 0) return {};
+			const int len = WideCharToMultiByte(CP_UTF8, 0, s, wlen, nullptr, 0, nullptr, nullptr);
+			if (len <= 0) return {};
+			std::string out(static_cast<size_t>(len), '\0');
+			WideCharToMultiByte(CP_UTF8, 0, s, wlen, out.data(), len, nullptr, nullptr);
 			return out;
 		}
 
 		std::wstring BuildFilter(const std::string& filter)
 		{
-			std::wstring out;
-			for (char c : filter)
-				out += (c == '|') ? L'\0' : static_cast<wchar_t>(c);
+			std::wstring out = Utf8ToWide(filter);
+			for (wchar_t& c : out)
+				if (c == L'|') c = L'\0';
 			out += L'\0';
 			out += L'\0';
 			return out;
 		}
 
+		constexpr DWORD kMaxDialogPath = 32768;
+
 	}
 
 	std::string SaveFileDialog(const std::string& defaultName, const std::string& filter)
 	{
-		wchar_t buffer[MAX_PATH] = {};
+		std::vector<wchar_t> buffer(kMaxDialogPath, L'\0');
 		const std::wstring wName = Utf8ToWide(defaultName);
 		if (!wName.empty())
-			wcsncpy_s(buffer, wName.c_str(), _TRUNCATE);
+			wcsncpy_s(buffer.data(), buffer.size(), wName.c_str(), _TRUNCATE);
 
 		const std::wstring wFilter = BuildFilter(filter);
 
@@ -56,29 +61,29 @@ namespace Frostnux {
 		ofn.lStructSize = sizeof(ofn);
 		ofn.hwndOwner = nullptr;
 		ofn.lpstrFilter = wFilter.c_str();
-		ofn.lpstrFile = buffer;
-		ofn.nMaxFile = MAX_PATH;
+		ofn.lpstrFile = buffer.data();
+		ofn.nMaxFile = static_cast<DWORD>(buffer.size());
 		ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
 
 		if (!GetSaveFileNameW(&ofn)) return {};
-		return WideToUtf8(buffer);
+		return WideToUtf8(buffer.data());
 	}
 
 	std::string OpenFileDialog(const std::string& filter)
 	{
-		wchar_t buffer[MAX_PATH] = {};
+		std::vector<wchar_t> buffer(kMaxDialogPath, L'\0');
 		const std::wstring wFilter = BuildFilter(filter);
 
 		OPENFILENAMEW ofn = {};
 		ofn.lStructSize = sizeof(ofn);
 		ofn.hwndOwner = nullptr;
 		ofn.lpstrFilter = wFilter.c_str();
-		ofn.lpstrFile = buffer;
-		ofn.nMaxFile = MAX_PATH;
+		ofn.lpstrFile = buffer.data();
+		ofn.nMaxFile = static_cast<DWORD>(buffer.size());
 		ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
 
 		if (!GetOpenFileNameW(&ofn)) return {};
-		return WideToUtf8(buffer);
+		return WideToUtf8(buffer.data());
 	}
 
 	std::string SelectFolderDialog()

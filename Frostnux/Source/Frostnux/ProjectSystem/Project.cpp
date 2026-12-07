@@ -38,6 +38,9 @@ namespace Frostnux {
 		}
 
 		path = filepath;
+
+		try
+		{
 		name = j.value("name", "MyProject");
 		kind = StringToKind(j.value("kind", "ConsoleApp"));
 		language = j.value("language", "cpp");
@@ -53,6 +56,8 @@ namespace Frostnux {
 		{
 			for (auto& [key, val] : j["configurations"].items())
 			{
+				if (!val.is_object()) continue;
+
 				ProjectConfig c;
 				c.name = key;
 				c.debugInfo = val.value("debugInfo", false);
@@ -83,6 +88,13 @@ namespace Frostnux {
 		{
 			m_LastScanTime = std::chrono::steady_clock::now();
 		}
+		}
+		catch (const std::exception& e)
+		{
+			FX_CORE_ERROR("Project::Load: malformed project file {}: {}", filepath.string(), e.what());
+			return false;
+		}
+
 		return true;
 	}
 
@@ -153,19 +165,52 @@ namespace Frostnux {
 		sources.reserve(256);
 		headers.reserve(128);
 
-		for (const auto& entry : std::filesystem::recursive_directory_iterator(base, ec))
+		std::vector<std::string> newSources;
+		std::vector<std::string> newHeaders;
+		newSources.reserve(256);
+		newHeaders.reserve(128);
+
+		const std::filesystem::recursive_directory_iterator end;
+		for (auto it = std::filesystem::recursive_directory_iterator(base, std::filesystem::directory_options::skip_permission_denied, ec);
+			it != end; it.increment(ec))
 		{
-			if (entry.is_regular_file())
+			if (ec)
 			{
-				auto ext = entry.path().extension().string();
-				auto rel = std::filesystem::relative(entry.path(), base, ec);
+				ec.clear();
+				continue;
+			}
+
+			std::error_code entryEc;
+			if (it->is_directory(entryEc))
+			{
+				const std::string dirName = it->path().filename().string();
+				if (dirName == ".git" || dirName == "bin" || dirName == "obj" || dirName == "build"
+					|| dirName == "Binaries" || dirName == "Binaries-Intermediates")
+				{
+					it.disable_recursion_pending();
+				}
+				continue;
+			}
+
+			if (it->is_regular_file(entryEc))
+			{
+				auto ext = it->path().extension().string();
+				auto rel = std::filesystem::relative(it->path(), base, ec);
+				if (ec)
+				{
+					ec.clear();
+					continue;
+				}
 
 				if (ext == ".cpp" || ext == ".c" || ext == ".cc" || ext == ".cxx")
-					sources.push_back(rel.generic_string());
+					newSources.push_back(rel.generic_string());
 				else if (ext == ".h" || ext == ".hpp" || ext == ".hxx")
-					headers.push_back(rel.generic_string());
+					newHeaders.push_back(rel.generic_string());
 			}
 		}
+
+		sources.swap(newSources);
+		headers.swap(newHeaders);
 
 		m_LastScanTime = now;
 	}

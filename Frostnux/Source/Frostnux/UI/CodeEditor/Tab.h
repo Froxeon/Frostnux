@@ -43,7 +43,12 @@ namespace Frostnux {
 	class UndoStack
 	{
 	public:
-		void push(Edit e) { undo_.push_back(std::move(e)); redo_.clear(); }
+		void push(Edit e)
+		{
+			undo_.push_back(std::move(e));
+			while (undo_.size() > kMaxEntries) undo_.pop_front();
+			redo_.clear();
+		}
 		[[nodiscard]] bool canUndo() const { return !undo_.empty(); }
 		[[nodiscard]] bool canRedo() const { return !redo_.empty(); }
 
@@ -61,6 +66,7 @@ namespace Frostnux {
 		}
 		void clear() { undo_.clear(); redo_.clear(); }
 	private:
+		static constexpr size_t kMaxEntries = 1000;
 		std::deque<Edit> undo_, redo_;
 	};
 
@@ -186,7 +192,13 @@ namespace Frostnux {
 
 		bool dirty = false;
 		bool longestDirty = true;
+
+		std::vector<float>		lineWidths;
+		std::vector<uint8_t>	lineWidthDirty;
 		bool symbolsDirty = false;
+		bool bom = false;
+		bool crlf = false;
+		bool bytePreserved = false;
 
 		void invalidateHighlight();
 		void markSymbolsDirty(double now);

@@ -26,7 +26,7 @@ namespace Frostnux {
 	public:
 		virtual ~Renderer() = default;
 
-		virtual void drawText(std::u32string_view text, float x, float y, float scale, Color color, FontStyle style = FontStyle::Regular) = 0;
+		virtual float drawText(std::u32string_view text, float x, float y, float scale, Color color, FontStyle style = FontStyle::Regular) = 0;
 
 		virtual void drawRect(float x, float y, float w, float h, Color color) = 0;
 
@@ -53,6 +53,13 @@ namespace Frostnux {
 		Tab& addTab(const std::string& path = {});
 		Tab* openFile(const std::string& path);
 		void closeTab(int idx);
+		void closeTabNow(int idx);
+		[[nodiscard]] bool HasUnsavedChanges() const
+		{
+			for (const auto& t : m_Tabs)
+				if (t->dirty) return true;
+			return false;
+		}
 		void switchTab(int dir);
 		Tab* activeTab();
 		Tab& newFile(const std::string& title = "Untitled");
@@ -211,7 +218,9 @@ namespace Frostnux {
 			std::vector<std::pair<int, std::pair<int, int>>> occurrences;
 		};
 		RefHighlight	m_RefHighlight;
-		Position		m_LastCursorPos;
+		Position		m_LastRefScanPos;
+		uint64_t		m_LastRefRev = 0;
+		const TextBuffer* m_LastRefBuf = nullptr;
 
 		std::function<std::string()> m_SaveAsDialog;
 
@@ -240,6 +249,7 @@ namespace Frostnux {
 
 		void layout(float x, float y, float w, float h);
 		void syncBars(Tab& t);
+		void refreshLongestWidth(Tab& t);
 		void applyScrollFromBars(Tab& t);
 		void ensureCursorVisible(Tab& t);
 
@@ -313,6 +323,9 @@ namespace Frostnux {
 
 			std::vector<SearchMatch> matches;
 			int  currentMatch = -1;
+
+			bool	pending = false;
+			double	pendingAt = 0.0;
 
 			float panelX = 0, panelY = 0, panelW = 0, panelH = 0;
 			float queryBoxX = 0, queryBoxY = 0, queryBoxW = 0, queryBoxH = 0;

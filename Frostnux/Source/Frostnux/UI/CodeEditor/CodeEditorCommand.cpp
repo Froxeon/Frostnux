@@ -373,9 +373,16 @@ namespace Frostnux {
 	void CodeEditor::updateReferenceHighlights(Tab& t)
 	{
 		const Position cur = t.selection.active();
+		const uint64_t rev = t.buffer.revision();
 
-		if (cur == m_LastCursorPos && m_RefHighlight.active) return;
-		m_LastCursorPos = cur;
+		if (m_LastRefBuf == &t.buffer && m_LastRefScanPos == cur && m_LastRefRev == rev)
+			return;
+
+		m_LastRefBuf = &t.buffer;
+		m_LastRefScanPos = cur;
+		m_LastRefRev = rev;
+
+		constexpr size_t kMaxOccurrences = 500;
 
 		m_RefHighlight.occurrences.clear();
 		m_RefHighlight.active = false;
@@ -404,9 +411,13 @@ namespace Frostnux {
 				while (j < len && CompletionEngine::isIdentifierChar(l[j])) ++j;
 				if (static_cast<int>(name.size()) == j - a && std::u32string_view(l).substr(a, static_cast<std::basic_string_view<char32_t, std::char_traits<char32_t>>::size_type>(j) - a) == name)
 				{
-					m_RefHighlight.occurrences.push_back({ i, { a, j } });
+					if (m_RefHighlight.occurrences.size() < kMaxOccurrences)
+						m_RefHighlight.occurrences.push_back({ i, { a, j } });
 				}
 			}
+
+			if (m_RefHighlight.occurrences.size() >= kMaxOccurrences)
+				break;
 		}
 
 		if (m_RefHighlight.occurrences.size() > 1)
@@ -434,17 +445,40 @@ namespace Frostnux {
 
 		std::string out;
 		out.reserve(1024);
+		if (t.bom) out += "\xEF\xBB\xBF";
+		const char* lineSep = t.crlf ? "\r\n" : "\n";
 		const int n = t.buffer.lineCount();
 		for (int i = 0; i < n; ++i)
 		{
-			out += u32_to_utf8(t.buffer.line(i));
-			if (i + 1 < n) out += '\n';
+			out += t.bytePreserved ? u32_to_bytes(t.buffer.line(i)) : u32_to_utf8(t.buffer.line(i));
+			if (i + 1 < n) out += lineSep;
 		}
 
-		std::ofstream file(path, std::ios::binary | std::ios::trunc);
-		if (!file) return false;
-		file.write(out.data(), static_cast<std::streamsize>(out.size()));
-		if (!file) return false;
+		const std::filesystem::path target(path);
+		std::filesystem::path tmp = target;
+		tmp += ".tmp";
+
+		{
+			std::ofstream file(tmp, std::ios::binary | std::ios::trunc);
+			if (!file) return false;
+			file.write(out.data(), static_cast<std::streamsize>(out.size()));
+			file.flush();
+			if (!file)
+			{
+				std::error_code rmEc;
+				std::filesystem::remove(tmp, rmEc);
+				return false;
+			}
+		}
+
+		std::error_code renameEc;
+		std::filesystem::rename(tmp, target, renameEc);
+		if (renameEc)
+		{
+			std::error_code rmEc;
+			std::filesystem::remove(tmp, rmEc);
+			return false;
+		}
 
 		t.dirty = false;
 

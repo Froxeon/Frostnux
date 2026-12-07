@@ -103,6 +103,7 @@ namespace Frostnux {
 	{
 		TextRenderer::Get().Unload();
 		m_MainWindow.reset();
+		glfwTerminate();
 
 		FX_CORE_WARN("Shutting down Frostnux...");
 	}
@@ -121,6 +122,9 @@ namespace Frostnux {
 
 	void Application::OnEvent(Event& e)
 	{
+		m_NeedsRedraw = true;
+		m_HoldRedrawUntil = glfwGetTime() + 0.2;
+
 		EventDispatcher dispatcher(e);
 		dispatcher.Dispatch<WindowCloseEvent>(BIND_EVENT_FN(OnWindowClose));
 		for (auto it = m_LayerStack.end(); it != m_LayerStack.begin(); )
@@ -144,8 +148,31 @@ namespace Frostnux {
 		float lastTime = static_cast<float>(glfwGetTime());
 		while (m_Running && !m_MainWindow->ShouldClose())
 		{
+			bool layerBusy = false;
+			for (Layer* layer : m_LayerStack)
+			{
+				if (layer && layer->WantsRedraw())
+				{
+					layerBusy = true;
+					break;
+				}
+			}
+
+			if (!m_NeedsRedraw && !layerBusy)
+			{
+				const double idleNow = glfwGetTime();
+				if (idleNow >= m_HoldRedrawUntil)
+				{
+					double wait = 0.5 - std::fmod(idleNow, 0.5) + 0.005;
+					if (wait < 0.01) wait = 0.01;
+					glfwWaitEventsTimeout(wait);
+				}
+			}
+			m_NeedsRedraw = false;
+
 			const float currentTime = static_cast<float>(glfwGetTime());
-			const float deltaTime = currentTime - lastTime;
+			float deltaTime = currentTime - lastTime;
+			if (deltaTime > 0.1f) deltaTime = 0.1f;
 			lastTime = currentTime;
 
 			auto [r, g, b] = ThemeManager::GetBGColor();
@@ -182,6 +209,16 @@ namespace Frostnux {
 
 	bool Application::OnWindowClose(WindowCloseEvent& e) 
 	{
+		for (auto it = m_LayerStack.end(); it != m_LayerStack.begin(); )
+		{
+			if ((*--it)->RequestClose())
+			{
+				if (m_MainWindow)
+					glfwSetWindowShouldClose(static_cast<GLFWwindow*>(m_MainWindow->GetNativeWindow()), GLFW_FALSE);
+				return false;
+			}
+		}
+
 		FX_WARN("Window close event received. Shutting down Application...");
 		m_Running = false;
 		return true;

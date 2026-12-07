@@ -12,6 +12,8 @@ namespace Frostnux {
 
 		void Open(const std::string& title, const std::string& message, std::function<void()> onConfirm);
 
+		void OpenWithDiscard(const std::string& title, const std::string& message, std::function<void()> onConfirm, std::function<void()> onDiscard);
+
 		void Draw();
 		bool OnEvent(Event& event);
 
@@ -27,8 +29,10 @@ namespace Frostnux {
 		std::string m_Message;
 
 		std::function<void()> m_OnConfirm;
+		std::function<void()> m_OnDiscard;
 
 		bool m_HoverConfirm = false;
+		bool m_HoverDiscard = false;
 		bool m_HoverCancel = false;
 
 		float m_BoxW = 0.0f;

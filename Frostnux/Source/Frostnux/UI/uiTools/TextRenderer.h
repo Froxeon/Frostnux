@@ -23,7 +23,7 @@ namespace Frostnux {
 		bool AddFallback(const std::string& fontPath);
 
 		void DrawTextUTF8(const std::string& text, float x, float y, float r, float g, float b, float a);
-		void DrawTextUTF32(std::u32string_view text, float x, float y, float r, float g, float b, float a);
+		float DrawTextUTF32(std::u32string_view text, float x, float y, float r, float g, float b, float a);
 
 		float GetTextWidth(const std::string& text) const;
 		float GetTextWidthUTF32(std::u32string_view text) const;
@@ -54,10 +54,12 @@ namespace Frostnux {
 			stbtt_fontinfo info{};
 			float scale = 0.0f;
 			int   ascent = 0, descent = 0, lineGap = 0;
+			float ascentPx = 0.0f;
 
 			unsigned int textureID = 0;
 			int atlasW = 0, atlasH = 0;
 			int atlasX = 1, atlasY = 1, atlasRowHeight = 0;
+			std::vector<unsigned char> pixels;
 		};
 
 		struct CachedGlyph
@@ -86,6 +88,7 @@ namespace Frostnux {
 		bool m_Initialized = false;
 		float m_FontSize = 0.0f;
 		float m_CharWidth = 0.0f;
+		float m_AscentPx = 0.0f;
 		int   m_TabWidth = 4;
 
 		std::vector<FontFace> m_Faces;

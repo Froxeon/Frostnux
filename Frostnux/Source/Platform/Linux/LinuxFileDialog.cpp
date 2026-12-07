@@ -5,6 +5,11 @@
 #include "Frostnux/Core/FileDialog.h"
 #include <cstdio>
 #include <sstream>
+#include <vector>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <cerrno>
 
 namespace Frostnux {
 
@@ -30,19 +35,56 @@ namespace Frostnux {
 			return out.empty() ? "*.*" : out;
 		}
 
-		std::string RunCommand(const std::string& cmd)
+		std::string RunZenity(const std::vector<std::string>& args)
 		{
-			std::array<char, 4096> buf{};
+			int fds[2];
+			if (pipe(fds) != 0) return {};
+
+			const pid_t pid = fork();
+			if (pid == 0)
+			{
+				dup2(fds[1], STDOUT_FILENO);
+
+				const int devNull = open("/dev/null", O_WRONLY);
+				if (devNull >= 0)
+				{
+					dup2(devNull, STDERR_FILENO);
+					close(devNull);
+				}
+
+				close(fds[0]);
+				close(fds[1]);
+
+				std::vector<char*> raw;
+				raw.reserve(args.size() + 1);
+				for (const auto& a : args)
+					raw.push_back(const_cast<char*>(a.c_str()));
+				raw.push_back(nullptr);
+
+				execvp(raw[0], raw.data());
+				_exit(127);
+			}
+
+			if (pid < 0)
+			{
+				close(fds[0]);
+				close(fds[1]);
+				return {};
+			}
+
+			close(fds[1]);
+
 			std::string result;
+			char buf[4096];
+			ssize_t n = 0;
+			while ((n = read(fds[0], buf, sizeof(buf))) > 0)
+				result.append(buf, static_cast<size_t>(n));
+			close(fds[0]);
 
-			FILE* pipe = popen(cmd.c_str(), "r");
-			if (!pipe) return {};
+			int status = 0;
+			while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
 
-			while (fgets(buf.data(), (int)buf.size(), pipe))
-				result += buf.data();
-
-			const int status = pclose(pipe);
-			if (status != 0) return {};
+			if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) return {};
 
 			while (!result.empty() && (result.back() == '\n' || result.back() == '\r'))
 				result.pop_back();
@@ -55,30 +97,27 @@ namespace Frostnux {
 	{
 		const std::string patterns = FirstPattern(filter);
 
-		std::string cmd = "zenity --file-selection --save --confirm-overwrite";
-		cmd += " --file-filter='" + patterns + "'";
+		std::vector<std::string> args{ "zenity", "--file-selection", "--save", "--confirm-overwrite" };
+		args.push_back("--file-filter=" + patterns);
 		if (!defaultName.empty())
-			cmd += " --filename='" + defaultName + "'";
-		cmd += " 2>/dev/null";
+			args.push_back("--filename=" + defaultName);
 
-		return RunCommand(cmd);
+		return RunZenity(args);
 	}
 
 	std::string OpenFileDialog(const std::string& filter)
 	{
 		const std::string patterns = FirstPattern(filter);
 
-		std::string cmd = "zenity --file-selection";
-		cmd += " --file-filter='" + patterns + "'";
-		cmd += " 2>/dev/null";
+		std::vector<std::string> args{ "zenity", "--file-selection" };
+		args.push_back("--file-filter=" + patterns);
 
-		return RunCommand(cmd);
+		return RunZenity(args);
 	}
 
 	std::string SelectFolderDialog()
 	{
-		std::string cmd = "zenity --file-selection --directory 2>/dev/null";
-		return RunCommand(cmd);
+		return RunZenity({ "zenity", "--file-selection", "--directory" });
 	}
 
 }

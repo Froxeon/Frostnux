@@ -13,6 +13,8 @@ namespace Frostnux {
 		virtual void OnDetach() {}
 		virtual void OnUpdate(float deltaTime) {}
 		virtual bool OnEvent(Event& event) { return false; }
+		virtual bool RequestClose() { return false; }
+		virtual bool WantsRedraw() const { return false; }
 
 		inline const std::string& GetName() const { return m_DebugName; }
 	protected:

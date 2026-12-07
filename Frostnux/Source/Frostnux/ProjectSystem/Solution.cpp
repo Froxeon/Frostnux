@@ -1,5 +1,6 @@
 #include "fxpch.h"
 #include "Solution.h"
+#include "Frostnux/Core/Log.h"
 #include <fstream>
 
 using json = nlohmann::json;
@@ -16,16 +17,25 @@ namespace Frostnux {
 		catch (...) { return false; }
 
 		path = filepath;
-		name = j.value("name", "MySolution");
-		startupProjectName = j.value("startupProject", "");
-		projects.clear();
 
-		auto base = filepath.parent_path();
-		for (const auto& rel : j.value("projects", std::vector<std::string>{}))
+		try
 		{
-			auto projPath = base / rel;
-			auto p = std::make_unique<Project>();
-			if (p->Load(projPath)) projects.push_back(std::move(p));
+			name = j.value("name", "MySolution");
+			startupProjectName = j.value("startupProject", "");
+			projects.clear();
+
+			auto base = filepath.parent_path();
+			for (const auto& rel : j.value("projects", std::vector<std::string>{}))
+			{
+				auto projPath = base / rel;
+				auto p = std::make_unique<Project>();
+				if (p->Load(projPath)) projects.push_back(std::move(p));
+			}
+		}
+		catch (const std::exception& e)
+		{
+			FX_CORE_ERROR("Solution::Load: malformed solution file {}: {}", filepath.string(), e.what());
+			return false;
 		}
 
 		if (startupProjectName.empty() && !projects.empty())
@@ -59,8 +69,13 @@ namespace Frostnux {
 		j["startupProject"] = startupProjectName;
 
 		std::vector<std::string> rels;
+		std::error_code relEc;
 		for (auto& p : projects)
-			rels.push_back(std::filesystem::relative(p->path, base).generic_string());
+		{
+			const auto rel = std::filesystem::relative(p->path, base, relEc);
+			rels.push_back(relEc ? p->path.generic_string() : rel.generic_string());
+			relEc.clear();
+		}
 		j["projects"] = rels;
 
 		std::error_code ec;

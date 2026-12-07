@@ -346,9 +346,6 @@ constexpr float kExpandDuration = 0.13f;
 		if (m_CurrentIsDarkTheme != ThemeManager::IsDarkTheme())
 			RefreshThemeIcons();
 
-		UpdateAnim(deltaTime);
-		UpdateHeights(m_Root);
-
 		DrawContent();
 	}
 
@@ -843,6 +840,14 @@ constexpr float kExpandDuration = 0.13f;
 
 	void SolutionExplorer::DrawContent()
 	{
+		const double now = glfwGetTime();
+		float dt = (m_LastAnimTime > 0.0) ? static_cast<float>(now - m_LastAnimTime) : 0.0f;
+		m_LastAnimTime = now;
+		if (dt > 0.1f) dt = 0.1f;
+
+		UpdateAnim(dt);
+		UpdateHeights(m_Root);
+
 		uiWindow::DrawContent();
 
 		const float s = DockSystem::Get().GetDpiScale();

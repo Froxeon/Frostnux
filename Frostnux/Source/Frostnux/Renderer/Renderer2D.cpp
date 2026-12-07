@@ -15,6 +15,7 @@ namespace Frostnux
 	static GLuint s_CurrentTexture = 0;
 	static float s_WindowW = 0, s_WindowH = 0;
 	static std::vector<glm::vec4> s_ClipStack;
+	static GLint s_Viewport[4] = { 0, 0, 0, 0 };
 
 	static void ApplyClip()
 	{
@@ -26,8 +27,7 @@ namespace Frostnux
 
 		const glm::vec4& r = s_ClipStack.back();
 
-		GLint vp[4];
-		glGetIntegerv(GL_VIEWPORT, vp);
+		const GLint* vp = s_Viewport;
 
 		const float sx = (s_WindowW > 0.0f) ? (static_cast<float>(vp[2]) / s_WindowW) : 1.0f;
 		const float sy = (s_WindowH > 0.0f) ? (static_cast<float>(vp[3]) / s_WindowH) : 1.0f;
@@ -103,7 +103,6 @@ namespace Frostnux
 				float d = sdRoundBox(v_LocalPos, v_BoxSize, v_Radius);
 				
 				float aa = 1.0 - smoothstep(-1.0, 0.0, d);
-				if (aa <= 0.0) discard;
 				
 				finalColor.a *= aa;
 			}
@@ -290,6 +289,7 @@ namespace Frostnux
 		s_CurrentTexture = 0;
 		s_ClipStack.clear();
 		glDisable(GL_SCISSOR_TEST);
+		glGetIntegerv(GL_VIEWPORT, s_Viewport);
 	}
 
 	void Renderer2D::End()
@@ -329,9 +329,6 @@ namespace Frostnux
 
 	void Renderer2D::DrawQuad(float x, float y, float w, float h, float r, float g, float b, float a)
 	{
-		if (s_CurrentTexture != 0)
-			Flush();
-
 		AddQuad(
 			MakeVertex(x, y, 0, 0, r, g, b, a, 0.0f),
 			MakeVertex(x + w, y, 0, 0, r, g, b, a, 0.0f),
@@ -341,9 +338,6 @@ namespace Frostnux
 
 	void Renderer2D::DrawRoundedQuad(float x, float y, float w, float h, float radius, float r, float g, float b, float a)
 	{
-		if (s_CurrentTexture != 0)
-			Flush();
-
 		const float maxR = std::min(w, h) * 0.5f;
 		const float rad = std::min(radius, maxR);
 
@@ -378,9 +372,6 @@ namespace Frostnux
 			return;
 		const float nx = -dy / len * (thickness * 0.5f);
 		const float ny = dx / len * (thickness * 0.5f);
-
-		if (s_CurrentTexture != 0)
-			Flush();
 
 		AddQuad(
 			MakeVertex(x1 + nx, y1 + ny, 0, 0, r, g, b, a, 0.0f),
@@ -436,9 +427,6 @@ namespace Frostnux
 
 	void Renderer2D::DrawTriangle(float x1, float y1, float x2, float y2, float x3, float y3, float r, float g, float b, float a)
 	{
-		if (s_CurrentTexture != 0)
-			Flush();
-
 		AddQuad(
 			MakeVertex(x1, y1, 0, 0, r, g, b, a, 0.0f),
 			MakeVertex(x2, y2, 0, 0, r, g, b, a, 0.0f),

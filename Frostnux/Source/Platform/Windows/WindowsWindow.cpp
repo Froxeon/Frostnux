@@ -131,12 +131,12 @@ namespace Frostnux {
 			sharedContext = static_cast<GLFWwindow*>(app->GetWindowPointer()->GetNativeWindow());
 		}
 		m_Window = glfwCreateWindow((int)props.Width, (int)props.Height, m_Data.Title.c_str(), nullptr, sharedContext);
-		glfwMakeContextCurrent(m_Window);
 		if (!m_Window)
 		{
 			FX_CORE_FATAL("Failed to create GLFW window!");
 			return;
 		}
+		glfwMakeContextCurrent(m_Window);
 		int status = gladLoadGLLoader((GLADloadproc)glfwGetProcAddress);
 		FX_CORE_ASSERT(status, "Could not initialize Glad!");
 		glfwSetWindowUserPointer(m_Window, &m_Data);
@@ -146,7 +146,12 @@ namespace Frostnux {
 		{
 			HWND hwnd = glfwGetWin32Window(m_Window);
 			if (hwnd)
-				s_OriginalWndProc = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(FrostnuxWndProc)));
+			{
+				if (!s_OriginalWndProc)
+					s_OriginalWndProc = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(FrostnuxWndProc)));
+				else
+					SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(FrostnuxWndProc));
+			}
 		}
 #endif
 
@@ -307,7 +312,6 @@ namespace Frostnux {
 		glfwDestroyCursor(m_CursorNESW);
 
 		glfwDestroyWindow(m_Window);
-		glfwTerminate();
 	}
 
 	unsigned int WindowsWindow::GetWidth() const
@@ -462,12 +466,13 @@ namespace Frostnux {
 		{
 			glfwSetWindowPos(m_Window, newX, newY);
 		}
-		SettingsManager::Get().Save();
 	}
 
 	void WindowsWindow::StopResizeWindow()
 	{
+		if (!m_IsResizingWindow) return;
 		m_IsResizingWindow = false;
+		SettingsManager::Get().Save();
 	}
 
 	void WindowsWindow::SetWindowIcon(GLFWwindow* window)
@@ -489,6 +494,7 @@ namespace Frostnux {
 		image.height = height;
 		image.pixels = data;
 		glfwSetWindowIcon(window, 1, &image);
+		stbi_image_free(data);
 	}
 
 	void WindowsWindow::Close()

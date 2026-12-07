@@ -34,9 +34,15 @@ namespace Frostnux {
 
 			for (char c : text)
 			{
-				if (c == '\\' || c == '"')
-					out.push_back('\\');
-				out.push_back(c);
+				switch (c)
+				{
+				case '\\':	out += "\\\\"; break;
+				case '"':	out += "\\\""; break;
+				case '\n':	out += "\\n"; break;
+				case '\r':	out += "\\r"; break;
+				case '\t':	out += "\\t"; break;
+				default:	out.push_back(c); break;
+				}
 			}
 
 			return out;
@@ -160,7 +166,7 @@ namespace Frostnux {
 
 		m_ReadThread = std::thread(&GDBDebugger::ReadLoop, this);
 
-		SendCmd("-file-exec-and-symbols \"" + m_ExePath + "\"");
+		SendCmd("-file-exec-and-symbols \"" + EscapeMi(m_ExePath) + "\"");
 		return true;
 	}
 
@@ -291,7 +297,7 @@ namespace Frostnux {
 		int token = m_NextToken.fetch_add(1) + 1;
 		std::string key = path + ":" + std::to_string(line);
 
-		SendRaw(std::to_string(token) + "-break-insert \"" + path + ":" + std::to_string(line) + "\"\n");
+		SendRaw(std::to_string(token) + "-break-insert \"" + EscapeMi(path) + ":" + std::to_string(line) + "\"\n");
 
 		auto callback = [this, key](const MI::Record& r)
 			{
@@ -691,14 +697,20 @@ namespace Frostnux {
 	void GDBDebugger::AddWatch(const std::string& expr)
 	{
 		if (!m_Alive) return;
-		m_WatchExpressions.push_back(expr);
+		{
+			std::lock_guard<std::mutex> g(m_WatchMutex);
+			m_WatchExpressions.push_back(expr);
+		}
 		RefreshWatches();
 	}
 
 	void GDBDebugger::RemoveWatch(int index)
 	{
-		if (index < 0 || index >= (int)m_WatchExpressions.size()) return;
-		m_WatchExpressions.erase(m_WatchExpressions.begin() + index);
+		{
+			std::lock_guard<std::mutex> g(m_WatchMutex);
+			if (index < 0 || index >= static_cast<int>(m_WatchExpressions.size())) return;
+			m_WatchExpressions.erase(m_WatchExpressions.begin() + index);
+		}
 		RefreshWatches();
 	}
 
@@ -710,21 +722,28 @@ namespace Frostnux {
 
 	void GDBDebugger::RefreshWatches()
 	{
-		if (!m_Alive || m_WatchExpressions.empty()) return;
+		if (!m_Alive) return;
+
+		std::vector<std::string> expressions;
+		{
+			std::lock_guard<std::mutex> g(m_WatchMutex);
+			expressions = m_WatchExpressions;
+		}
+
+		if (expressions.empty()) return;
 
 		{
 			std::lock_guard<std::mutex> g(m_WatchMutex);
 			m_Watches.clear();
-			for (const auto& expr : m_WatchExpressions)
+			for (const auto& expr : expressions)
 			{
 				m_Watches.push_back({ expr, "Evaluating...", "", false });
 			}
 		}
 
-		for (size_t i = 0; i < m_WatchExpressions.size(); ++i)
+		for (size_t i = 0; i < expressions.size(); ++i)
 		{
-			const std::string& expr = m_WatchExpressions[i];
-			int token = SendCmd("-data-evaluate-expression \"" + expr + "\"");
+			int token = SendCmd("-data-evaluate-expression \"" + EscapeMi(expressions[i]) + "\"");
 
 			auto callback = [this, i](const MI::Record& r)
 				{

@@ -92,6 +92,7 @@ namespace Frostnux {
 		float			m_DragStartY = 0.0f;
 		float			m_DragStartScrollY = 0.0f;
 		float			m_LastClickTime = 0.0f;
+		double			m_LastAnimTime = 0.0;
 
 		bool m_IsDraggingScrollbar = false;
 		bool m_CurrentIsDarkTheme = false;

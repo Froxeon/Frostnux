@@ -23,17 +23,17 @@ namespace Frostnux
 
 		const std::string& GetFont() const { return m_FontName; }
 
-		void drawText(std::u32string_view text, float x, float y, float /*scale*/, Color c, FontStyle style = FontStyle::Regular) override
+		float drawText(std::u32string_view text, float x, float y, float /*scale*/, Color c, FontStyle style = FontStyle::Regular) override
 		{
 			if (text.empty())
-				return;
+				return 0.0f;
 			EnsureFonts();
 			TextRenderer* font = m_Fonts[static_cast<size_t>(style)];
 			if (!font)
 				font = m_Fonts[0];
 			if (!font)
-				return;
-			font->DrawTextUTF32(text, x, y, c.r, c.g, c.b, c.a);
+				return 0.0f;
+			return font->DrawTextUTF32(text, x, y, c.r, c.g, c.b, c.a);
 		}
 
 		void drawRect(float x, float y, float w, float h, Color c) override

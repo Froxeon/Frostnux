@@ -68,11 +68,13 @@ namespace Frostnux {
 
 		WaitScan();
 
+		const std::string root = m_Root;
+
 		m_Scanning.store(true, std::memory_order_release);
-		m_ScanThread = std::thread([this]()
+		m_ScanThread = std::thread([this, root]()
 			{
 				Data built;
-				ScanDir(m_Root, built);
+				ScanDir(root, built);
 
 				{
 					std::unique_lock<std::shared_mutex> lock(m_Mutex);

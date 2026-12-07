@@ -17,6 +17,8 @@ namespace Frostnux {
 
 		void OnEvent(Event& e);
 
+		void RequestRedraw() { m_NeedsRedraw = true; }
+
 		void PushLayer(class Layer* layer);
 		void PushOverlay(class Layer* overlay);
 
@@ -40,6 +42,9 @@ namespace Frostnux {
 		double									unsemi_transparency = 0.99;
 
 		bool m_Running = true;
+
+		bool	m_NeedsRedraw = true;
+		double	m_HoldRedrawUntil = 0.0;
 
 		static Application* s_Instance;
 	};

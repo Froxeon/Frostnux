@@ -42,6 +42,11 @@ namespace Frostnux {
 				rebuildFolds(*t);
 			updateReferenceHighlights(*t);
 		}
+
+		if (m_Search.active && m_Search.pending && (now - m_Search.pendingAt) >= 0.15)
+		{
+			if (Tab* t = activeTab()) performSearch(*t);
+		}
 	}
 
 	void CodeEditor::render(float x, float y, float w, float h)
@@ -251,12 +256,10 @@ namespace Frostnux {
 				if (s > cursor)
 				{
 					const auto chunk = text.substr(cursor, static_cast<std::basic_string_view<char32_t, std::char_traits<char32_t>>::size_type>(s) - cursor);
-					m_Renderer->drawText(chunk, x, y, m_CharScale, m_Theme.text);
-					x += m_Renderer->measureText(chunk, m_CharScale);
+					x += m_Renderer->drawText(chunk, x, y, m_CharScale, m_Theme.text);
 				}
 				const auto chunk = text.substr(s, static_cast<std::basic_string_view<char32_t, std::char_traits<char32_t>>::size_type>(e) - s);
-				m_Renderer->drawText(chunk, x, y, m_CharScale, m_Theme.of(tok.type), m_Theme.fontOf(tok.type));
-				x += m_Renderer->measureText(chunk, m_CharScale);
+				x += m_Renderer->drawText(chunk, x, y, m_CharScale, m_Theme.of(tok.type), m_Theme.fontOf(tok.type));
 				cursor = e;
 			}
 

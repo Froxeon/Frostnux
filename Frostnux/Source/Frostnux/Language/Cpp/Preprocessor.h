@@ -9,8 +9,8 @@
 #include <utility>
 #include <vector>
 
-namespace Frostnux::Language::Cpp {
-
+namespace Frostnux::Language::Cpp
+{
 	enum class PPMode
 	{
 		Full,
@@ -24,6 +24,7 @@ namespace Frostnux::Language::Cpp {
 		std::size_t							maxIncludeDepth = 200;
 		bool								installBuiltins = true;
 		bool								expandTokens = true;
+		bool								followIncludes = true;
 		PPMode								mode = PPMode::Full;
 	};
 
@@ -87,5 +88,4 @@ namespace Frostnux::Language::Cpp {
 		std::map<uint16_t, FileState>	m_FileState;
 		std::vector<FileId>				m_Stack;
 	};
-
 }

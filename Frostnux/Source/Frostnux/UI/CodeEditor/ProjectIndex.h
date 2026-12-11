@@ -1,7 +1,7 @@
 #pragma once
 #include "SymbolIndex.h"
 #include "TextBuffer.h"
-#include "Frostnux/Semantic/DeclarationIndex.h"
+#include "Frostnux/Semantic/UsrIndex.h"
 #include <atomic>
 #include <memory>
 #include <shared_mutex>
@@ -20,6 +20,15 @@ namespace Frostnux {
 		const Symbol* symbol = nullptr;
 		std::string		filePath;
 		int				priority = 0;
+	};
+
+	struct SymbolLocation
+	{
+		std::string	path;
+		uint32_t	line = 0;
+		uint32_t	column = 0;
+		uint32_t	offset = 0;
+		uint8_t		kind = 0;
 	};
 
 	class ProjectIndex
@@ -47,7 +56,11 @@ namespace Frostnux {
 
 		[[nodiscard]] std::vector<SymbolMatch> FindSymbol(std::u32string_view name, const std::string& fromFile, int maxResults = 16) const;
 
-		[[nodiscard]] std::vector<Semantic::DeclarationHit> FindDeclaration(std::string_view name, int maxResults = 16) const;
+		[[nodiscard]] bool FindDefinition(std::u32string_view name, const std::string& fromFile, SymbolLocation& out) const;
+
+		[[nodiscard]] std::vector<SymbolLocation> FindDefinitions(std::u32string_view name, const std::string& fromFile, int maxResults = 16) const;
+
+		[[nodiscard]] std::size_t DefinitionCount() const;
 
 		[[nodiscard]] bool IsIndexed(const std::string& path) const;
 		[[nodiscard]] size_t FileCount() const;
@@ -57,11 +70,12 @@ namespace Frostnux {
 			std::unordered_map<std::string, std::shared_ptr<SymbolIndex>>	m_Indices;
 			std::unordered_map<std::string, std::vector<std::string>>		m_Includes;
 			std::unordered_map<std::u32string, std::vector<std::string>>	m_NameToFiles;
-			Semantic::DeclarationIndex										m_Declarations;
+			Semantic::UsrIndex												m_Usr;
 		};
 
 		void ScanDir(const std::string& dir, Data& out) const;
 		void IndexFileInto(const std::string& path, Data& out) const;
+		void IndexUsrFile(const std::string& path, const std::u32string& text, std::vector<std::string>& includes, Data& out) const;
 		void RemoveFileFrom(const std::string& path, Data& out) const;
 		void ParseIncludes(const std::string& path, const std::u32string& text, std::vector<std::string>& out) const;
 

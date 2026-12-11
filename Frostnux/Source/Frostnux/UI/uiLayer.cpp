@@ -335,7 +335,7 @@ namespace Frostnux
 			m_SolutionExplorer->SetSolution(&m_Solution);
 
 		FX_CORE_INFO("Loaded Solution: {}", m_Solution.name);
-		m_ProjectIndex.SetRoot(path);
+		m_ProjectIndex.SetRoot(m_Solution.Directory().string());
 		m_ProjectIndex.SetIncludeDirs(CollectIncludeDirs(m_Solution));
 		m_ProjectIndex.ScanAsync();
 		m_Editor.SetProjectIndex(&m_ProjectIndex);
@@ -374,7 +374,7 @@ namespace Frostnux
 
 		FX_CORE_INFO("Created new Solution at: {}", path);
 
-		m_ProjectIndex.SetRoot(path);
+		m_ProjectIndex.SetRoot(m_Solution.Directory().string());
 		m_ProjectIndex.SetIncludeDirs(CollectIncludeDirs(m_Solution));
 		m_ProjectIndex.ScanAsync();
 		m_Editor.SetProjectIndex(&m_ProjectIndex);

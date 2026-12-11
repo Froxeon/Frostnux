@@ -141,29 +141,29 @@ namespace Frostnux::Language::Cpp
 			return FileId{};
 
 		auto try_dir = [&](const std::filesystem::path& dir, bool isSys) -> FileId
+		{
+			const std::filesystem::path full = dir / rel;
+
+			std::error_code ec;
+			if (!std::filesystem::exists(full, ec))
+				return FileId{};
+
+			std::u32string text;
+
+			if (m_Config.mode == PPMode::Full)
 			{
-				const std::filesystem::path full = dir / rel;
-
-				std::error_code ec;
-				if (!std::filesystem::exists(full, ec))
+				std::string err;
+				if (!LoadFileText(full, text, err))
 					return FileId{};
+			}
 
-				std::u32string text;
+			const FileId id = m_Files.Add(full, std::move(text));
+			if (!id)
+				return FileId{};
 
-				if (m_Config.mode == PPMode::Full)
-				{
-					std::string err;
-					if (!LoadFileText(full, text, err))
-						return FileId{};
-				}
-
-				const FileId id = m_Files.Add(full, std::move(text));
-				if (!id)
-					return FileId{};
-
-				isSystemDir = isSys;
-				return id;
-			};
+			isSystemDir = isSys;
+			return id;
+		};
 
 		if (!system)
 		{
@@ -259,7 +259,7 @@ namespace Frostnux::Language::Cpp
 		else
 			++out.stats.includes;
 
-		if (isSystemDir || m_Config.mode == PPMode::IncludesOnly)
+		if (isSystemDir || m_Config.mode == PPMode::IncludesOnly || !m_Config.followIncludes)
 			return;
 
 		ProcessFile(target, depth + 1, out);

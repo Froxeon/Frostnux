@@ -12,10 +12,16 @@ namespace Frostnux::Language
 {
 	struct Definition
 	{
+		std::u32string	usr;
+		std::u32string	parentUsr;
 		std::u32string	qualifiedName;
 		std::u32string	signature;
-		SourceLocation	location;
-		uint8_t			kind = 0;		// 由各前端自己解释，UI 只用来挑图标
+		FileId			file;
+		uint32_t		offset = 0;
+		uint32_t		line = 0;
+		uint32_t		column = 0;
+		uint8_t			kind = 0;
+		uint8_t			flags = 0;
 	};
 
 	class IFrontend

@@ -175,19 +175,19 @@ namespace Frostnux {
 
 		if (m_ProjectIndex && !t->path.empty() && m_ProjectIndex->IsIndexed(t->path))
 		{
+			const auto decls = m_ProjectIndex->FindDefinitions(name, t->path, 8);
+			if (!decls.empty())
+			{
+				const SymbolLocation& hit = decls.front();
+				if (gotoFileLocation(hit.path, static_cast<int>(hit.line), static_cast<int>(hit.column)))
+					return;
+			}
+
 			auto matches = m_ProjectIndex->FindSymbol(name, t->path, 8);
 			if (!matches.empty())
 			{
 				const SymbolMatch& m = matches[0];
 				if (gotoFileLocation(m.filePath, m.symbol->line, m.symbol->col))
-					return;
-			}
-
-			const auto decls = m_ProjectIndex->FindDeclaration(u32_to_utf8(name), 8);
-			if (!decls.empty())
-			{
-				const Semantic::DeclarationHit& hit = decls.front();
-				if (gotoFileLocation(*hit.file, hit.decl->line, hit.decl->column))
 					return;
 			}
 		}

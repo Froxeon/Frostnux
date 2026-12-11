@@ -1,5 +1,6 @@
 #include "fxpch.h"
 #include "ProjectIndex.h"
+#include "Frostnux/Language/Cpp/DeclarationParser.h"
 #include "Frostnux/Language/Cpp/Lexer.h"
 #include "Frostnux/Language/Cpp/Preprocessor.h"
 #include "Frostnux/Language/FileTable.h"
@@ -30,6 +31,29 @@ namespace Frostnux {
 			auto p = fs::weakly_canonical(path, ec);
 			if (ec) return path;
 			return p.generic_string();
+		}
+
+		bool IsHeaderPath(const std::string& path)
+		{
+			const std::size_t dot = path.find_last_of('.');
+			if (dot == std::string::npos)
+				return false;
+
+			const std::string ext = path.substr(dot);
+			return ext == ".h" || ext == ".hpp" || ext == ".hxx" || ext == ".hh";
+		}
+
+		int RankOf(const Semantic::UsrEntry& e, const std::string& fromKey)
+		{
+			if (!fromKey.empty() && e.path == fromKey)
+				return 0;
+
+			const bool body = (e.flags & Language::Cpp::CppDefHasBody) != 0;
+
+			if (IsHeaderPath(e.path))
+				return body ? 2 : 1;
+
+			return body ? 3 : 4;
 		}
 
 	}
@@ -104,7 +128,7 @@ namespace Frostnux {
 			const auto& p = entry.path();
 			const std::string name = p.filename().string();
 
-			if (name == ".git" || name == "build" || name == "bin" || name == "bin-int" || name == ".fx" || name == "Binaries" || name == "Intermediate" || name == "Intermediates" || name == "Binaries-Intermediates" || name == "node_modules" || name == ".vs" || name == "vendor" || name == ".vscode" || (!name.empty() && name[0] == '.'))
+			if (name == ".git" || name == "build" || name == "bin" || name == "bin-int" || name == ".fx" || name == "Binaries" || name == "Intermediate" || name == "Intermediates" || name == "Binaries-Intermediates" || name == "node_modules" || name == ".vs" || name == "vendor" || name == "Resources" || name == ".vscode" || (!name.empty() && name[0] == '.'))
 				continue;
 
 			std::error_code ec2;
@@ -157,23 +181,68 @@ namespace Frostnux {
 		const std::u32string text = utf8_to_u32(content);
 		buf.setText(text);
 
-		const std::vector<Language::Cpp::Token> tokens = Language::Cpp::Lexer::Tokenize(text);
-
 		auto idx = std::make_shared<SymbolIndex>();
 		idx->rebuild(buf);
 
-		out.m_Declarations.IndexFile(key, text, tokens);
+		std::vector<std::string> includes;
+		IndexUsrFile(key, text, includes, out);
 
 		idx->forEachSymbol([&](const Symbol& s)
 			{
 				out.m_NameToFiles[s.name].push_back(key);
 			});
 
-		std::vector<std::string> includes;
-		ParseIncludes(key, text, includes);
-
 		out.m_Indices[key] = std::move(idx);
 		out.m_Includes[key] = std::move(includes);
+	}
+
+	void ProjectIndex::IndexUsrFile(const std::string& path, const std::u32string& text, std::vector<std::string>& includes, Data& out) const
+	{
+		Language::FileTable files;
+		const Language::FileId id = files.Add(path, text);
+
+		if (!id)
+			return;
+
+		Language::Cpp::PPConfig cfg;
+		cfg.mode = Language::Cpp::PPMode::Full;
+		cfg.expandTokens = true;
+		cfg.followIncludes = false;
+
+		if (!m_Root.empty())
+			cfg.includeDirs.emplace_back(m_Root);
+
+		for (const auto& d : m_IncludeDirs)
+			cfg.includeDirs.emplace_back(d);
+
+		for (const auto& d : m_SystemDirs)
+			cfg.systemDirs.emplace_back(d);
+
+		Language::Cpp::Preprocessor pp(files, cfg);
+		const Language::Cpp::PPResult r = pp.Run(id);
+
+		for (const auto& e : r.includes)
+		{
+			if (e.first.value != id.value)
+				continue;
+			includes.push_back(NormalizePath(files.Path(e.second).generic_string()));
+		}
+
+		std::vector<Language::Cpp::ExpandedToken> stream;
+		stream.reserve(r.tokens.size());
+
+		for (const auto& e : r.tokens)
+		{
+			if (e.token.fileId != id.value)
+				continue;
+			if ((e.token.flags & Language::Cpp::TokFromMacroExpansion) != 0)
+				continue;
+			stream.push_back(e);
+		}
+
+		std::vector<Language::Definition> defs;
+		Language::Cpp::ParseDeclarations(id, stream, defs);
+		out.m_Usr.AddFile(path, std::move(defs));
 	}
 
 	void ProjectIndex::RemoveFile(const std::string& path)
@@ -202,7 +271,7 @@ namespace Frostnux {
 			out.m_Indices.erase(it);
 		}
 		out.m_Includes.erase(key);
-		out.m_Declarations.RemoveFile(key);
+		out.m_Usr.RemoveFile(key);
 	}
 
 	void ProjectIndex::ParseIncludes(const std::string& path, const std::u32string& text, std::vector<std::string>& out) const
@@ -296,10 +365,77 @@ namespace Frostnux {
 		return out;
 	}
 
-	std::vector<Semantic::DeclarationHit> ProjectIndex::FindDeclaration(std::string_view name, int maxResults) const
+	std::vector<SymbolLocation> ProjectIndex::FindDefinitions(std::u32string_view name, const std::string& fromFile, int maxResults) const
+	{
+		std::vector<SymbolLocation> out;
+		const std::string fromKey = NormalizePath(fromFile);
+
+		std::shared_lock<std::shared_mutex> lock(m_Mutex);
+
+		const std::vector<Semantic::UsrHit> hits = m_Data.m_Usr.FindByName(name, fromKey, 64);
+
+		std::vector<std::pair<int, const Semantic::UsrEntry*>> ranked;
+		ranked.reserve(hits.size());
+
+		for (const auto& h : hits)
+		{
+			if (!h.entry)
+				continue;
+
+			ranked.emplace_back(RankOf(*h.entry, fromKey), h.entry);
+		}
+
+		std::stable_sort(ranked.begin(), ranked.end(),
+			[](const auto& a, const auto& b) { return a.first < b.first; });
+
+		for (const auto& r : ranked)
+		{
+			const Semantic::UsrEntry& e = *r.second;
+
+			SymbolLocation loc;
+			loc.path = e.path;
+			loc.line = e.line;
+			loc.column = e.column;
+			loc.offset = e.offset;
+			loc.kind = e.kind;
+
+			bool duplicate = false;
+			for (const auto& o : out)
+			{
+				if (o.path == loc.path && o.line == loc.line)
+				{
+					duplicate = true;
+					break;
+				}
+			}
+
+			if (duplicate)
+				continue;
+
+			out.push_back(std::move(loc));
+
+			if (static_cast<int>(out.size()) >= maxResults)
+				break;
+		}
+
+		return out;
+	}
+
+	bool ProjectIndex::FindDefinition(std::u32string_view name, const std::string& fromFile, SymbolLocation& out) const
+	{
+		const std::vector<SymbolLocation> defs = FindDefinitions(name, fromFile, 1);
+
+		if (defs.empty())
+			return false;
+
+		out = defs.front();
+		return true;
+	}
+
+	std::size_t ProjectIndex::DefinitionCount() const
 	{
 		std::shared_lock<std::shared_mutex> lock(m_Mutex);
-		return m_Data.m_Declarations.FindByName(name, static_cast<std::size_t>(maxResults));
+		return m_Data.m_Usr.DefinitionCount();
 	}
 
 	bool ProjectIndex::IsIndexed(const std::string& path) const

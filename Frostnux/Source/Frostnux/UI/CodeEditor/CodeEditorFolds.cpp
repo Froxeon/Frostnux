@@ -101,56 +101,79 @@ namespace Frostnux {
 		out.resize(w + 1);
 	}
 
+	void CodeEditor::ensureFoldMap(const Tab& t) const
+	{
+		uint64_t signature = 1469598103934665603ull;
+		const auto mix = [&signature](uint64_t v)
+			{
+				signature ^= v;
+				signature *= 1099511628211ull;
+			};
+
+		const int n = t.buffer.lineCount();
+		mix(t.buffer.revision());
+		mix(static_cast<uint64_t>(n));
+		for (const auto& f : m_Folds)
+		{
+			mix(static_cast<uint64_t>(f.startLine));
+			mix(static_cast<uint64_t>(f.endLine));
+			mix(f.collapsed ? 1ull : 0ull);
+		}
+
+		if (m_FoldMapValid && signature == m_FoldMapSignature)
+			return;
+
+		m_FoldMapSignature = signature;
+		m_FoldMapValid = true;
+
+		m_RowToLine.clear();
+		m_LineToRow.assign(n > 0 ? static_cast<size_t>(n) : size_t(0), 0);
+		if (n <= 0) return;
+
+		std::vector<std::pair<int, int>> ranges;
+		collectHiddenRanges(t, ranges);
+
+		m_RowToLine.reserve(static_cast<size_t>(n));
+		size_t r = 0;
+		int row = 0;
+		for (int line = 0; line < n; ++line)
+		{
+			while (r < ranges.size() && line > ranges[r].second) ++r;
+
+			if (r < ranges.size() && line >= ranges[r].first && line <= ranges[r].second)
+			{
+				m_LineToRow[static_cast<size_t>(line)] = (row > 0) ? row - 1 : 0;
+				continue;
+			}
+
+			m_LineToRow[static_cast<size_t>(line)] = row;
+			m_RowToLine.push_back(line);
+			++row;
+		}
+	}
+
 	int CodeEditor::lineToVisualRow(const Tab& t, int line) const
 	{
-		const int n = t.buffer.lineCount();
-		if (n <= 0) return 0;
-		line = std::clamp(line, 0, n - 1);
+		ensureFoldMap(t);
+		if (m_LineToRow.empty()) return 0;
 
-		collectHiddenRanges(t, m_HiddenScratch);
-		const auto& ranges = m_HiddenScratch;
-		if (ranges.empty()) return line;
-
-		int row = line;
-		for (const auto& rg : ranges)
-		{
-			if (rg.first > line) break;
-			row -= std::min(line, rg.second) - rg.first + 1;
-		}
-		return row;
+		const int idx = std::clamp(line, 0, static_cast<int>(m_LineToRow.size()) - 1);
+		return m_LineToRow[static_cast<size_t>(idx)];
 	}
 
 	int CodeEditor::visualRowToLine(const Tab& t, int row) const
 	{
-		const int n = t.buffer.lineCount();
-		if (n <= 0) return 0;
-		if (row <= 0) return 0;
+		ensureFoldMap(t);
+		if (m_RowToLine.empty()) return 0;
 
-		collectHiddenRanges(t, m_HiddenScratch);
-		const auto& ranges = m_HiddenScratch;
-
-		int line = row;
-		for (const auto& rg : ranges)
-		{
-			if (line < rg.first) break;
-			line += rg.second - rg.first + 1;
-		}
-		return std::min(line, n - 1);
+		const int idx = std::clamp(row, 0, static_cast<int>(m_RowToLine.size()) - 1);
+		return m_RowToLine[static_cast<size_t>(idx)];
 	}
 
 	int CodeEditor::visualRowCount(const Tab& t) const
 	{
-		const int n = t.buffer.lineCount();
-		if (n <= 0) return 0;
-
-		collectHiddenRanges(t, m_HiddenScratch);
-		const auto& ranges = m_HiddenScratch;
-
-		int hidden = 0;
-		for (const auto& rg : ranges)
-			hidden += rg.second - rg.first + 1;
-
-		return n - hidden;
+		ensureFoldMap(t);
+		return static_cast<int>(m_RowToLine.size());
 	}
 
 }

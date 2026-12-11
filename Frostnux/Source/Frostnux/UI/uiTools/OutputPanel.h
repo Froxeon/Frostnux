@@ -36,6 +36,7 @@ namespace Frostnux {
 		float m_ScrollX = 0.0f;
 		float m_TotalHeight = 0.0f;
 		float m_MaxLineWidth = 0.0f;
+		bool  m_WidthDirty = false;
 
 		OutPos m_SelAnchor;
 		OutPos m_SelActive;

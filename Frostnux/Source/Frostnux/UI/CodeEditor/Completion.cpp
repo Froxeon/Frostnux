@@ -7,7 +7,7 @@ namespace Frostnux {
 
 	bool CompletionEngine::isIdentifierChar(char32_t c) noexcept
 	{
-		return (c >= U'a' && c <= U'z') || (c >= U'A' && c <= U'Z') || (c >= U'0' && c <= U'9') || c == U'_' || c > 127;
+		return Language::Cpp::Lexer::IsIdentifierChar(c);
 	}
 
 	const std::vector<std::u32string>& CompletionEngine::keywords()

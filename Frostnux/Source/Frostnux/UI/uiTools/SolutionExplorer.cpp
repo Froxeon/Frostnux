@@ -408,13 +408,12 @@ constexpr float kExpandDuration = 0.13f;
 		dispatcher.Dispatch<MouseScrolledEvent>([this, titleH, &handled](MouseScrolledEvent& e)
 			{
 				float mx = e.GetMouseX(), my = e.GetMouseY();
-				float contentX = GetX();
-				float contentY = GetY() + titleH;
-				float contentW = GetWidth();
-				float contentH = GetHeight() - titleH;
+				float contentX = (float)GetX();
+				float contentY = (float)GetY() + titleH;
+				float contentW = (float)GetWidth();
+				float contentH = (float)GetHeight() - titleH;
 
-				if (!(mx >= contentX && mx <= contentX + contentW &&
-					my >= contentY && my <= contentY + contentH))
+				if (!(mx >= contentX && mx <= contentX + contentW && my >= contentY && my <= contentY + contentH))
 					return false;
 
 				float maxScroll = std::max(0.0f, m_TotalHeight - contentH);
@@ -433,10 +432,10 @@ constexpr float kExpandDuration = 0.13f;
 				if (e.GetMouseButton() == GLFW_MOUSE_BUTTON_RIGHT)
 				{
 					float mx = e.GetMouseX(), my = e.GetMouseY();
-					float contentX = GetX();
-					float contentY = GetY() + titleH;
-					float contentW = GetWidth();
-					float contentH = GetHeight() - titleH;
+					float contentX = (float)GetX();
+					float contentY = (float)GetY() + titleH;
+					float contentW = (float)GetWidth();
+					float contentH = (float)GetHeight() - titleH;
 
 					if (mx < contentX || mx > contentX + contentW || my < contentY || my > contentY + contentH)
 						return false;
@@ -702,10 +701,10 @@ constexpr float kExpandDuration = 0.13f;
 				if (e.GetMouseButton() != GLFW_MOUSE_BUTTON_LEFT) return false;
 
 				float mx = e.GetMouseX(), my = e.GetMouseY();
-				float contentX = GetX();
-				float contentY = GetY() + titleH;
-				float contentW = GetWidth();
-				float contentH = GetHeight() - titleH;
+				float contentX = (float)GetX();
+				float contentY = (float)GetY() + titleH;
+				float contentW = (float)GetWidth();
+				float contentH = (float)GetHeight() - titleH;
 
 				if (mx < contentX || mx > contentX + contentW || my < contentY || my > contentY + contentH)
 					return false;
@@ -796,10 +795,10 @@ constexpr float kExpandDuration = 0.13f;
 				}
 
 				float mx = e.GetX(), my = e.GetY();
-				float contentX = GetX();
-				float contentY = GetY() + titleH;
-				float contentW = GetWidth();
-				float contentH = GetHeight() - titleH;
+				float contentX = (float)GetX();
+				float contentY = (float)GetY() + titleH;
+				float contentW = (float)GetWidth();
+				float contentH = (float)GetHeight() - titleH;
 
 				if (mx < contentX || mx > contentX + contentW || my < contentY || my > contentY + contentH)
 				{
@@ -853,10 +852,10 @@ constexpr float kExpandDuration = 0.13f;
 		const float s = DockSystem::Get().GetDpiScale();
 		const float titleH = 35.0f * s;
 
-		float contentX = GetX() + 10;
-		float contentY = GetY() + titleH;
-		float contentW = GetWidth() - 10;
-		float contentH = GetHeight() - titleH;
+		float contentX = (float)GetX() + 10;
+		float contentY = (float)GetY() + titleH;
+		float contentW = (float)GetWidth() - 10;
+		float contentH = (float)GetHeight() - titleH;
 
 		m_TotalHeight = m_Root.visHeight;
 

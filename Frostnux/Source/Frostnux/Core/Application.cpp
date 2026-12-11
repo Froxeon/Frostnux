@@ -71,13 +71,13 @@ namespace Frostnux {
 
 		std::string Name = j.value("Name", "Frostnux");
 		std::string WindowName = Name + " - " + s_MainVersion;
-		float width = settings.WindowWidth, height = settings.WindowHeight;
+		float width = (float)settings.WindowWidth, height = (float)settings.WindowHeight;
 		if (width <= 0 || height <= 0)
 		{
 			width = 1280;
 			height = 720;
 		}
-		WindowProps props(WindowName, width, height);
+		WindowProps props(WindowName, (unsigned int)width, (unsigned int)height);
 		m_MainWindow = std::unique_ptr<Window>(Window::Create(props));
 		m_MainWindow->SetEventCallback(BIND_EVENT_FN(OnEvent));
 		m_MainWindow->SetVSync(true);

@@ -1,18 +1,10 @@
 #include "fxpch.h"
 #include "SymbolIndex.h"
+#include "Frostnux/Language/Cpp/Lexer.h"
 
 namespace Frostnux {
 
 	namespace {
-
-		[[nodiscard]] bool isIdentStart(char32_t c)
-		{
-			return (c >= U'a' && c <= U'z') || (c >= U'A' && c <= U'Z') || c == U'_' || c > 127;
-		}
-		[[nodiscard]] bool isIdentChar(char32_t c)
-		{
-			return isIdentStart(c) || (c >= U'0' && c <= U'9');
-		}
 
 		void tokenizeLine(std::u32string_view line, std::vector<SymbolToken>& out)
 		{
@@ -48,10 +40,10 @@ namespace Frostnux {
 					continue;
 				}
 
-				if (isIdentStart(c))
+				if (Language::Cpp::Lexer::IsIdentifierStart(c))
 				{
 					int s = i;
-					while (i < n && isIdentChar(line[i])) ++i;
+					while (i < n && Language::Cpp::Lexer::IsIdentifierChar(line[i])) ++i;
 					out.push_back(SymbolToken(SymbolToken::Kind::Ident, line.substr(static_cast<std::size_t>(s), static_cast<std::size_t>(i - s)), s));
 					continue;
 				}
@@ -59,7 +51,7 @@ namespace Frostnux {
 				if (c >= U'0' && c <= U'9')
 				{
 					int s = i;
-					while (i < n && (isIdentChar(line[i]) || line[i] == U'.')) ++i;
+					while (i < n && (Language::Cpp::Lexer::IsIdentifierChar(line[i]) || line[i] == U'.')) ++i;
 					out.push_back(SymbolToken(SymbolToken::Kind::Number, line.substr(static_cast<std::size_t>(s), static_cast<std::size_t>(i - s)), s));
 					continue;
 				}

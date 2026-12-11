@@ -59,7 +59,6 @@ namespace Frostnux {
 			unsigned int textureID = 0;
 			int atlasW = 0, atlasH = 0;
 			int atlasX = 1, atlasY = 1, atlasRowHeight = 0;
-			std::vector<unsigned char> pixels;
 		};
 
 		struct CachedGlyph

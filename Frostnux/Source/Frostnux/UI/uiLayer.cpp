@@ -22,6 +22,26 @@ namespace Frostnux
 
 	namespace {
 
+		std::vector<std::string> CollectIncludeDirs(const Solution& sol)
+		{
+			std::vector<std::string> dirs;
+
+			for (const auto& p : sol.projects)
+			{
+				if (!p) continue;
+
+				dirs.push_back(p->Directory().generic_string());
+
+				const ProjectConfig* cfg = p->ActiveConfig();
+				if (!cfg) continue;
+
+				for (const auto& inc : cfg->includeDirs)
+					dirs.push_back((p->Directory() / inc).generic_string());
+			}
+
+			return dirs;
+		}
+
 		struct BuildToolchain
 		{
 			std::filesystem::path	compiler;
@@ -316,6 +336,7 @@ namespace Frostnux
 
 		FX_CORE_INFO("Loaded Solution: {}", m_Solution.name);
 		m_ProjectIndex.SetRoot(path);
+		m_ProjectIndex.SetIncludeDirs(CollectIncludeDirs(m_Solution));
 		m_ProjectIndex.ScanAsync();
 		m_Editor.SetProjectIndex(&m_ProjectIndex);
 		FX_CORE_INFO("ProjectIndex: background scan started for {}", path);
@@ -354,6 +375,7 @@ namespace Frostnux
 		FX_CORE_INFO("Created new Solution at: {}", path);
 
 		m_ProjectIndex.SetRoot(path);
+		m_ProjectIndex.SetIncludeDirs(CollectIncludeDirs(m_Solution));
 		m_ProjectIndex.ScanAsync();
 		m_Editor.SetProjectIndex(&m_ProjectIndex);
 		FX_CORE_INFO("ProjectIndex: background scan started for {}", path);
@@ -709,8 +731,7 @@ namespace Frostnux
 		if (!m_Editor.HasUnsavedChanges())
 			return false;
 
-		uiMessageBox::Get().OpenWithDiscard("Unsaved changes",
-			"You have unsaved changes.\nSave all files before closing?",
+		uiMessageBox::Get().OpenWithDiscard("Unsaved changes", "You have unsaved changes.\nSave all files before closing?",
 			[this]()
 			{
 				m_Editor.SaveAllTabs();
@@ -730,7 +751,7 @@ namespace Frostnux
 		if (m_BuildPhase.load(std::memory_order_relaxed) != BuildPhase::Idle) return true;
 		if (m_OutputPending.load(std::memory_order_relaxed)) return true;
 		if (m_DiagnosticPending.load(std::memory_order_relaxed)) return true;
-		if (m_Debugger) return true;
+		if (m_Debugger && m_Debugger->State() != DebugState::NotRunning) return true;
 		if (m_MouseCapture != MouseCapture::None) return true;
 
 		return false;
@@ -1151,10 +1172,10 @@ namespace Frostnux
 		{
 			if (win->IsVisible())
 			{
-				float wx = win->GetX();
-				float wy = win->GetY();
-				float ww = win->GetWidth();
-				float wh = win->GetHeight();
+				float wx = (float)win->GetX();
+				float wy = (float)win->GetY();
+				float ww = (float)win->GetWidth();
+				float wh = (float)win->GetHeight();
 
 				if (x >= wx && x <= wx + ww && y >= wy && y <= wy + wh)
 				{

@@ -146,6 +146,64 @@ namespace Frostnux
 		Editbtn->SetCallback([j, x, y, buttonHeight]() mutable
 			{
 				FX_INFO("Clicked \"Edit\"");
+				std::vector<PopupMenu::Item> mainMenu;
+
+				PopupMenu::Item undo;
+				undo.label = j.value("Undo", "Undo");
+				undo.shortcut = "Ctrl+Z";
+				undo.onClick = []()
+					{
+						static CodeEditor& editor = uiLayer::Get().GetCodeEditor();
+						Tab* t = editor.GetTab(editor.activeIndex());
+						if (t) editor.doUndo(*t);
+					};
+				mainMenu.push_back(std::move(undo));
+
+				PopupMenu::Item redo;
+				redo.label = j.value("Redo", "Redo");
+				redo.shortcut = "Ctrl+Y";
+				redo.onClick = []()
+					{
+						static CodeEditor& editor = uiLayer::Get().GetCodeEditor();
+						Tab* t = editor.GetTab(editor.activeIndex());
+						if (t) editor.doRedo(*t);
+					};
+				mainMenu.push_back(std::move(redo));
+
+				PopupMenu::Item copy;
+				copy.label = j.value("Copy", "Copy");
+				copy.shortcut = "Ctrl+C";
+				copy.onClick = []()
+					{
+						static CodeEditor& editor = uiLayer::Get().GetCodeEditor();
+						Tab* t = editor.GetTab(editor.activeIndex());
+						if (t) editor.doCopy(*t);
+					};
+				mainMenu.push_back(std::move(copy));
+
+				PopupMenu::Item cut;
+				cut.label = j.value("Cut", "Cut");
+				cut.shortcut = "Ctrl+X";
+				cut.onClick = []()
+					{
+						static CodeEditor& editor = uiLayer::Get().GetCodeEditor();
+						Tab* t = editor.GetTab(editor.activeIndex());
+						if (t) editor.doCut(*t);
+					};
+				mainMenu.push_back(std::move(cut));
+
+				PopupMenu::Item paste;
+				paste.label = j.value("Paste", "Paste");
+				paste.shortcut = "Ctrl+V";
+				paste.onClick = []()
+					{
+						static CodeEditor& editor = uiLayer::Get().GetCodeEditor();
+						Tab* t = editor.GetTab(editor.activeIndex());
+						if (t) editor.doPaste(*t);
+					};
+				mainMenu.push_back(std::move(paste));
+
+				PopupMenu::Get().Open(x, y + buttonHeight, std::move(mainMenu));
 			});
 		m_Buttons.push_back(std::move(Editbtn));
 		x += buttonWidth + 10;
@@ -288,7 +346,17 @@ namespace Frostnux
 		auto Helpbtn = std::make_unique<uiButton>(Names[7], x, y, buttonWidth, buttonHeight, ButtonStyles::NoBackgroundOrLine);
 		Helpbtn->SetCallback([j, x, y, buttonHeight]() mutable
 			{
-				FX_INFO("Clicked \"Help\"");
+				std::vector<PopupMenu::Item> mainMenu;
+
+				PopupMenu::Item about;
+				about.label = j.value("About", "About");
+				about.onClick = []()
+					{
+						FX_CORE_INFO("Clicked \"About\"");
+					};
+				mainMenu.push_back(std::move(about));
+
+				PopupMenu::Get().Open(x, y + buttonHeight, std::move(mainMenu));
 			});
 		m_Buttons.push_back(std::move(Helpbtn));
 		x += buttonWidth + 10;
@@ -377,7 +445,7 @@ namespace Frostnux
 		}
 		Renderer2D::DrawLine(m_SeparateLineX, m_SeparateLineY + 5.0f, m_SeparateLineX, m_SeparateLineY + 30.0f, 1.0f, color, color, color, 0.8f);
 
-		UpdateWindowButtonsPosition(width);
+		UpdateWindowButtonsPosition((int)width);
 
 		GLFWwindow* win = static_cast<GLFWwindow*>(app.GetWindow().GetNativeWindow());
 		m_IsMaximized = glfwGetWindowAttrib(win, GLFW_MAXIMIZED) == GLFW_TRUE;

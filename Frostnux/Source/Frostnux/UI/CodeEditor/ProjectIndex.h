@@ -34,6 +34,9 @@ namespace Frostnux {
 		void SetRoot(const std::string& root) { m_Root = root; }
 		[[nodiscard]] const std::string& GetRoot() const { return m_Root; }
 
+		void SetIncludeDirs(std::vector<std::string> dirs) { m_IncludeDirs = std::move(dirs); }
+		void SetSystemDirs(std::vector<std::string> dirs) { m_SystemDirs = std::move(dirs); }
+
 		void Scan();
 		void ScanAsync();
 		void WaitScan();
@@ -60,9 +63,11 @@ namespace Frostnux {
 		void ScanDir(const std::string& dir, Data& out) const;
 		void IndexFileInto(const std::string& path, Data& out) const;
 		void RemoveFileFrom(const std::string& path, Data& out) const;
-		void ParseIncludes(const std::string& path, const TextBuffer& buffer, std::vector<std::string>& out) const;
+		void ParseIncludes(const std::string& path, const std::u32string& text, std::vector<std::string>& out) const;
 
 		std::string					m_Root;
+		std::vector<std::string>	m_IncludeDirs;
+		std::vector<std::string>	m_SystemDirs;
 		mutable std::shared_mutex	m_Mutex;
 		Data						m_Data;
 		std::vector<std::string>	m_PendingReindex;

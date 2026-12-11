@@ -99,7 +99,7 @@ namespace Frostnux {
 				m_Settings.languageIndex = j.value("languageIndex", 1);
 				m_Settings.themeIndex = j.value("themeIndex", 0);
 				m_Settings.fontSize = j.value("fontSize", 24);
-				s_FontSize = m_Settings.fontSize;
+				s_FontSize = (float)m_Settings.fontSize;
 				m_Settings.recentFiles = j.value("recentFiles", std::vector<std::string>{});
 				m_Settings.tokenIndex = j.value("tokenIndex", std::vector<int>{});
 				m_Settings.WindowWidth = j.value("WindowWidth", 1920);
@@ -139,7 +139,7 @@ namespace Frostnux {
 
 	void SettingsManager::Save()
 	{
-		m_Settings.fontSize = s_FontSize;
+		m_Settings.fontSize = (int)s_FontSize;
 		m_Settings.languageIndex = (int)LanguageManager::GetCurrentLanguage();
 		m_Settings.themeIndex = (int)ThemeManager::GetCurrentTheme();
 		m_Settings.tokenIndex = EditorTheme::GetTokenCount();

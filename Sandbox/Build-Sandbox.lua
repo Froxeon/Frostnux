@@ -63,7 +63,7 @@ project "Sandbox"
    filter { "configurations:Release", "system:windows" }
 	   buildoptions { "/Oi", "/Ot", "/Gy", "/Gw", "/guard:cf" }
 	   linkoptions { "/guard:cf" }
-	   flags { "LinkTimeCodeGeneration" }
+	   linktimeoptimization "On"
 
    filter { "configurations:Release", "system:linux" }
 	   buildoptions { "-ffunction-sections", "-fdata-sections" }
@@ -78,7 +78,7 @@ project "Sandbox"
    filter { "configurations:Dist", "system:windows" }
 	   buildoptions { "/Oi", "/Ot", "/Gy", "/Gw", "/guard:cf" }
 	   linkoptions { "/guard:cf" }
-	   flags { "LinkTimeCodeGeneration" }
+	   linktimeoptimization "On"
 
    filter { "configurations:Dist", "system:linux" }
 	   buildoptions { "-ffunction-sections", "-fdata-sections" }

@@ -375,28 +375,32 @@ namespace Frostnux {
 		const Position cur = t.selection.active();
 		const uint64_t rev = t.buffer.revision();
 
-		if (m_LastRefBuf == &t.buffer && m_LastRefScanPos == cur && m_LastRefRev == rev)
+		auto line = t.buffer.line(cur.line);
+
+		int s = std::clamp(cur.col, 0, static_cast<int>(line.size()));
+		int e = s;
+		while (s > 0 && CompletionEngine::isIdentifierChar(line[static_cast<std::basic_string_view<char32_t, std::char_traits<char32_t>>::size_type>(s) - 1])) --s;
+		while (e < static_cast<int>(line.size()) && CompletionEngine::isIdentifierChar(line[e])) ++e;
+
+		const bool hasWord = (s != e && e - s >= 2);
+		std::u32string name;
+		if (hasWord)
+			name.assign(line.substr(s, static_cast<std::basic_string_view<char32_t, std::char_traits<char32_t>>::size_type>(e) - s));
+
+		if (m_LastRefBuf == &t.buffer && m_LastRefRev == rev && m_LastRefWord == name)
 			return;
 
 		m_LastRefBuf = &t.buffer;
 		m_LastRefScanPos = cur;
 		m_LastRefRev = rev;
+		m_LastRefWord = name;
 
 		constexpr size_t kMaxOccurrences = 500;
 
 		m_RefHighlight.occurrences.clear();
 		m_RefHighlight.active = false;
 
-		auto line = t.buffer.line(cur.line);
-		if (line.empty()) return;
-
-		int s = std::clamp(cur.col, 0, static_cast<int>(line.size()));
-		int e = s;
-		while (s > 0 && CompletionEngine::isIdentifierChar(line[static_cast<std::basic_string_view<char32_t, std::char_traits<char32_t>>::size_type>(s) - 1])) --s;
-		while (e < static_cast<int>(line.size()) && CompletionEngine::isIdentifierChar(line[e])) ++e;
-		if (s == e || e - s < 2) return;
-
-		std::u32string name(line.substr(s, e - s));
+		if (!hasWord) return;
 
 		const int lineCount = t.buffer.lineCount();
 		for (int i = 0; i < lineCount; ++i)

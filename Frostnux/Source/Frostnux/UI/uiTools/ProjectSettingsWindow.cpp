@@ -48,10 +48,10 @@ namespace Frostnux {
 		uiWindow::DrawContent();
 		if (!m_Project) return;
 
-		float startX = GetX();
-		float startY = GetY() + 30;
-		float totalW = GetWidth();
-		float totalH = GetHeight() - 30;
+		float startX = (float)GetX();
+		float startY = (float)GetY() + 30.0f;
+		float totalW = (float)GetWidth();
+		float totalH = (float)GetHeight() - 30.0f;
 
 		float navW = 150.0f;
 		bool isDark = ThemeManager::IsDarkTheme();
@@ -278,8 +278,8 @@ namespace Frostnux {
 			auto& e = static_cast<MouseButtonPressedEvent&>(event);
 			if (e.GetMouseButton() != 0) return false;
 
-			float startX = GetX();
-			float startY = GetY() + 30;
+			float startX = (float)GetX();
+			float startY = (float)GetY() + 30.0f;
 			float navW = 150.0f;
 
 			if (e.GetMouseX() >= startX && e.GetMouseX() <= startX + navW)

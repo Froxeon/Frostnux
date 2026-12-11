@@ -1,5 +1,8 @@
 #include "fxpch.h"
 #include "ProjectIndex.h"
+#include "Frostnux/Language/Cpp/Lexer.h"
+#include "Frostnux/Language/Cpp/Preprocessor.h"
+#include "Frostnux/Language/FileTable.h"
 #include <filesystem>
 #include <fstream>
 #include <algorithm>
@@ -154,7 +157,7 @@ namespace Frostnux {
 		const std::u32string text = utf8_to_u32(content);
 		buf.setText(text);
 
-		const std::vector<Semantic::Token> tokens = Semantic::Lexer::Tokenize(text);
+		const std::vector<Language::Cpp::Token> tokens = Language::Cpp::Lexer::Tokenize(text);
 
 		auto idx = std::make_shared<SymbolIndex>();
 		idx->rebuild(buf);
@@ -167,7 +170,7 @@ namespace Frostnux {
 			});
 
 		std::vector<std::string> includes;
-		ParseIncludes(key, buf, includes);
+		ParseIncludes(key, text, includes);
 
 		out.m_Indices[key] = std::move(idx);
 		out.m_Includes[key] = std::move(includes);
@@ -202,55 +205,29 @@ namespace Frostnux {
 		out.m_Declarations.RemoveFile(key);
 	}
 
-	void ProjectIndex::ParseIncludes(const std::string& path, const TextBuffer& buffer, std::vector<std::string>& out) const
+	void ProjectIndex::ParseIncludes(const std::string& path, const std::u32string& text, std::vector<std::string>& out) const
 	{
-		const fs::path dir = fs::path(path).parent_path();
-		const int n = buffer.lineCount();
+		Language::FileTable files;
+		const Language::FileId id = files.Add(path, text);
+		if (!id) return;
 
-		for (int i = 0; i < n; ++i)
-		{
-			auto line = buffer.line(i);
-			if (line.empty()) continue;
+		Language::Cpp::PPConfig cfg;
+		cfg.mode = Language::Cpp::PPMode::IncludesOnly;
 
-			size_t k = 0;
-			while (k < line.size() && (line[k] == U' ' || line[k] == U'\t')) ++k;
-			if (k >= line.size() || line[k] != U'#') continue;
-			++k;
-			while (k < line.size() && (line[k] == U' ' || line[k] == U'\t')) ++k;
+		if (!m_Root.empty())
+			cfg.includeDirs.emplace_back(m_Root);
 
-			constexpr std::u32string_view kw = U"include";
-			if (k + kw.size() > line.size()) continue;
-			if (line.substr(k, kw.size()) != kw) continue;
-			k += kw.size();
-			while (k < line.size() && (line[k] == U' ' || line[k] == U'\t')) ++k;
-			if (k >= line.size()) continue;
+		for (const auto& d : m_IncludeDirs)
+			cfg.includeDirs.emplace_back(d);
 
-			const char32_t open = line[k];
-			char32_t close;
-			bool isSystem;
-			if (open == U'"') { close = U'"'; isSystem = false; }
-			else if (open == U'<') { close = U'>'; isSystem = true; }
-			else continue;
+		for (const auto& d : m_SystemDirs)
+			cfg.systemDirs.emplace_back(d);
 
-			++k;
-			const size_t start = k;
-			while (k < line.size() && line[k] != close) ++k;
-			if (k >= line.size()) continue;
+		Language::Cpp::Preprocessor pp(files, cfg);
+		const Language::Cpp::PPResult r = pp.Run(id);
 
-			const std::string incStr = u32_to_utf8(line.substr(start, k - start));
-			if (isSystem) continue;
-
-			std::error_code ec;
-			fs::path resolved = dir / incStr;
-			if (!fs::exists(resolved, ec) && !m_Root.empty())
-			{
-				fs::path alt = fs::path(m_Root) / incStr;
-				if (fs::exists(alt, ec)) resolved = alt;
-				else continue;
-			}
-
-			out.push_back(NormalizePath(resolved.generic_string()));
-		}
+		for (const auto& e : r.includes)
+			out.push_back(NormalizePath(files.Path(e.second).generic_string()));
 	}
 
 	std::vector<SymbolMatch> ProjectIndex::FindSymbol(std::u32string_view name, const std::string& fromFile, int maxResults) const

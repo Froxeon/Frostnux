@@ -7,12 +7,14 @@ namespace Frostnux
 	static GLuint s_VAO = 0, s_VBO = 0, s_EBO = 0;
 	static GLuint s_ShaderProgram = 0;
 	static GLint  s_uResolution = -1;
-	static GLint  s_uTexture = -1;
 	static std::vector<Vertex2D> s_Vertices;
 	static size_t s_QuadCount = 0;
 	static GLsizeiptr s_VboCapacity = 0;
 	static size_t s_EboQuads = 0;
-	static GLuint s_CurrentTexture = 0;
+	static constexpr int kMaxBatchTextures = 16;
+	static GLuint s_BatchTextures[kMaxBatchTextures] = {};
+	static int    s_BatchTextureCount = 0;
+	static GLint  s_uTexArray = -1;
 	static float s_WindowW = 0, s_WindowH = 0;
 	static std::vector<glm::vec4> s_ClipStack;
 	static GLint s_Viewport[4] = { 0, 0, 0, 0 };
@@ -86,12 +88,32 @@ namespace Frostnux
 		in vec2 v_BoxSize;
 		
 		out vec4 FragColor;
-		uniform sampler2D u_Texture;
+		uniform sampler2D u_Tex[16];
 
 		float sdRoundBox(vec2 p, vec2 b, float r)
 		{
 			vec2 q = abs(p - b * 0.5) - b * 0.5 + r;
 			return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+		}
+
+		vec4 SampleTexture(int unit, vec2 uv)
+		{
+			if (unit == 0)	return texture(u_Tex[0], uv);
+			if (unit == 1)	return texture(u_Tex[1], uv);
+			if (unit == 2)	return texture(u_Tex[2], uv);
+			if (unit == 3)	return texture(u_Tex[3], uv);
+			if (unit == 4)	return texture(u_Tex[4], uv);
+			if (unit == 5)	return texture(u_Tex[5], uv);
+			if (unit == 6)	return texture(u_Tex[6], uv);
+			if (unit == 7)	return texture(u_Tex[7], uv);
+			if (unit == 8)	return texture(u_Tex[8], uv);
+			if (unit == 9)	return texture(u_Tex[9], uv);
+			if (unit == 10)	return texture(u_Tex[10], uv);
+			if (unit == 11)	return texture(u_Tex[11], uv);
+			if (unit == 12)	return texture(u_Tex[12], uv);
+			if (unit == 13)	return texture(u_Tex[13], uv);
+			if (unit == 14)	return texture(u_Tex[14], uv);
+			return texture(u_Tex[15], uv);
 		}
 		
 		void main()
@@ -108,14 +130,14 @@ namespace Frostnux
 			}
 
 			vec4 texColor = vec4(1.0);
-			if (v_TexId > 1.5)
+			int texId = int(v_TexId + 0.5);
+			if ((texId & 64) != 0)
 			{
-				texColor = texture(u_Texture, v_TexCoord);
-			}
-			else if (v_TexId > 0.5)
-			{
-				float alpha = texture(u_Texture, v_TexCoord).r;
-				texColor = vec4(1.0, 1.0, 1.0, alpha);
+				int unit = texId & 15;
+				if ((texId & 128) != 0)
+					texColor = vec4(1.0, 1.0, 1.0, SampleTexture(unit, v_TexCoord).r);
+				else
+					texColor = SampleTexture(unit, v_TexCoord);
 			}
 			
 			FragColor = finalColor * texColor;
@@ -146,6 +168,24 @@ namespace Frostnux
 				return static_cast<uint32_t>(clamped * 255.0f + 0.5f);
 			};
 		return c(r) | (c(g) << 8) | (c(b) << 16) | (c(a) << 24);
+	}
+
+	static constexpr uint8_t kTexFlagTextured = 0x40;
+	static constexpr uint8_t kTexFlagAlphaMask = 0x80;
+
+	static int ReserveTextureUnit(GLuint textureId)
+	{
+		for (int i = 0; i < s_BatchTextureCount; ++i)
+		{
+			if (s_BatchTextures[i] == textureId)
+				return i;
+		}
+
+		if (s_BatchTextureCount >= kMaxBatchTextures)
+			return -1;
+
+		s_BatchTextures[s_BatchTextureCount] = textureId;
+		return s_BatchTextureCount++;
 	}
 
 	static Vertex2D MakeVertex(float x, float y, float u, float v, float r, float g, float b, float a, float texId, float lx = 0.0f, float ly = 0.0f, float radius = 0.0f, float bw = 0.0f, float bh = 0.0f)
@@ -216,7 +256,7 @@ namespace Frostnux
 		glDeleteShader(fs);
 
 		s_uResolution = glGetUniformLocation(s_ShaderProgram, "u_Resolution");
-		s_uTexture = glGetUniformLocation(s_ShaderProgram, "u_Texture");
+		s_uTexArray = glGetUniformLocation(s_ShaderProgram, "u_Tex");
 
 		FX_CORE_INFO("Renderer2D: Generating VAO/VBO...");
 		glGenVertexArrays(1, &s_VAO);
@@ -252,8 +292,13 @@ namespace Frostnux
 		EnsureQuadCapacity(4096);
 
 		glUseProgram(s_ShaderProgram);
-		if (s_uTexture >= 0)
-			glUniform1i(s_uTexture, 0);
+		if (s_uTexArray >= 0)
+		{
+			GLint units[kMaxBatchTextures] = {};
+			for (int i = 0; i < kMaxBatchTextures; ++i)
+				units[i] = i;
+			glUniform1iv(s_uTexArray, kMaxBatchTextures, units);
+		}
 		glUseProgram(0);
 
 		glDisable(GL_DEPTH_TEST);
@@ -271,10 +316,10 @@ namespace Frostnux
 		if (s_VAO) glDeleteVertexArrays(1, &s_VAO);
 		if (s_ShaderProgram) glDeleteProgram(s_ShaderProgram);
 		s_EBO = s_VBO = s_VAO = s_ShaderProgram = 0;
-		s_uResolution = s_uTexture = -1;
+		s_uResolution = s_uTexArray = -1;
 		s_EboQuads = 0;
 		s_QuadCount = 0;
-		s_CurrentTexture = 0;
+		s_BatchTextureCount = 0;
 		s_Vertices.clear();
 		s_VboCapacity = 0;
 		s_Vertices.shrink_to_fit();
@@ -286,7 +331,7 @@ namespace Frostnux
 		s_WindowH = height;
 		s_Vertices.clear();
 		s_QuadCount = 0;
-		s_CurrentTexture = 0;
+		s_BatchTextureCount = 0;
 		s_ClipStack.clear();
 		glDisable(GL_SCISSOR_TEST);
 		glGetIntegerv(GL_VIEWPORT, s_Viewport);
@@ -350,17 +395,22 @@ namespace Frostnux
 
 	void Renderer2D::DrawTextQuad(float x, float y, float w, float h, float u0, float v0, float u1, float v1, GLuint textureId, float r, float g, float b, float a)
 	{
-		if (s_CurrentTexture != textureId)
+		int unit = ReserveTextureUnit(textureId);
+		if (unit < 0)
 		{
 			Flush();
-			s_CurrentTexture = textureId;
+			unit = ReserveTextureUnit(textureId);
+			if (unit < 0)
+				return;
 		}
 
+		const float texId = static_cast<float>(kTexFlagTextured | kTexFlagAlphaMask | static_cast<uint8_t>(unit));
+
 		AddQuad(
-			MakeVertex(x, y, u0, v0, r, g, b, a, 1.0f),
-			MakeVertex(x + w, y, u1, v0, r, g, b, a, 1.0f),
-			MakeVertex(x + w, y + h, u1, v1, r, g, b, a, 1.0f),
-			MakeVertex(x, y + h, u0, v1, r, g, b, a, 1.0f));
+			MakeVertex(x, y, u0, v0, r, g, b, a, texId),
+			MakeVertex(x + w, y, u1, v0, r, g, b, a, texId),
+			MakeVertex(x + w, y + h, u1, v1, r, g, b, a, texId),
+			MakeVertex(x, y + h, u0, v1, r, g, b, a, texId));
 	}
 
 	void Renderer2D::DrawLine(float x1, float y1, float x2, float y2, float thickness, float r, float g, float b, float a)
@@ -389,10 +439,10 @@ namespace Frostnux
 		if (s_uResolution >= 0)
 			glUniform2f(s_uResolution, s_WindowW, s_WindowH);
 
-		if (s_CurrentTexture != 0)
+		for (int i = 0; i < s_BatchTextureCount; ++i)
 		{
-			glActiveTexture(GL_TEXTURE0);
-			glBindTexture(GL_TEXTURE_2D, s_CurrentTexture);
+			glActiveTexture(GL_TEXTURE0 + i);
+			glBindTexture(GL_TEXTURE_2D, s_BatchTextures[i]);
 		}
 
 		EnsureQuadCapacity(s_QuadCount);
@@ -414,10 +464,11 @@ namespace Frostnux
 
 		glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(s_QuadCount * 6), GL_UNSIGNED_INT, nullptr);
 		glBindVertexArray(0);
+		glActiveTexture(GL_TEXTURE0);
 
 		s_Vertices.clear();
 		s_QuadCount = 0;
-		s_CurrentTexture = 0;
+		s_BatchTextureCount = 0;
 	}
 
 	void Renderer2D::DrawCircle(float cx, float cy, float radius, float r, float g, float b, float a)
@@ -436,17 +487,22 @@ namespace Frostnux
 
 	void Renderer2D::DrawImageQuad(float x, float y, float w, float h, float u0, float v0, float u1, float v1, GLuint textureId, float r, float g, float b, float a)
 	{
-		if (s_CurrentTexture != textureId)
+		int unit = ReserveTextureUnit(textureId);
+		if (unit < 0)
 		{
 			Flush();
-			s_CurrentTexture = textureId;
+			unit = ReserveTextureUnit(textureId);
+			if (unit < 0)
+				return;
 		}
 
+		const float texId = static_cast<float>(kTexFlagTextured | static_cast<uint8_t>(unit));
+
 		AddQuad(
-			MakeVertex(x, y, u0, v0, r, g, b, a, 2.0f),
-			MakeVertex(x + w, y, u1, v0, r, g, b, a, 2.0f),
-			MakeVertex(x + w, y + h, u1, v1, r, g, b, a, 2.0f),
-			MakeVertex(x, y + h, u0, v1, r, g, b, a, 2.0f));
+			MakeVertex(x, y, u0, v0, r, g, b, a, texId),
+			MakeVertex(x + w, y, u1, v0, r, g, b, a, texId),
+			MakeVertex(x + w, y + h, u1, v1, r, g, b, a, texId),
+			MakeVertex(x, y + h, u0, v1, r, g, b, a, texId));
 	}
 
 }

@@ -183,14 +183,14 @@ namespace Frostnux {
 				{
 				case GLFW_PRESS:
 				{
-					MouseButtonPressedEvent event(button, xpos, ypos);
+					MouseButtonPressedEvent event(button, (float)xpos, (float)ypos);
 					if (data.EventCallback)
 						data.EventCallback(event);
 					break;
 				}
 				case GLFW_RELEASE:
 				{
-					MouseButtonReleasedEvent event(button, xpos, ypos);
+					MouseButtonReleasedEvent event(button, (float)xpos, (float)ypos);
 					if (data.EventCallback)
 						data.EventCallback(event);
 					break;

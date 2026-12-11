@@ -1,11 +1,14 @@
 #include "fxpch.h"
 #include "DeclarationIndex.h"
+#include "Frostnux/Language/Cpp/Lexer.h"
 #include "Frostnux/UI/CodeEditor/TextBuffer.h"
 
 #include <algorithm>
 #include <cctype>
 
 namespace Frostnux::Semantic {
+
+	using namespace Language::Cpp;
 
 	namespace {
 

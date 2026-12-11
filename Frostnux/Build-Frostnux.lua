@@ -64,7 +64,7 @@ project "Frostnux"
 
 	filter { "configurations:Release", "system:windows" }
 		buildoptions { "/Oi", "/Ot", "/Gy", "/Gw", "/guard:cf" }
-		flags { "LinkTimeCodeGeneration" }
+		linktimeoptimization "On"
 
 	filter { "configurations:Release", "system:linux" }
 		buildoptions { "-ffunction-sections", "-fdata-sections", "-pipe", "-flto=auto" }
@@ -78,7 +78,7 @@ project "Frostnux"
 
 	filter { "configurations:Dist", "system:windows" }
 		buildoptions { "/Oi", "/Ot", "/Gy", "/Gw", "/guard:cf" }
-		flags { "LinkTimeCodeGeneration" }
+		linktimeoptimization "On"
 
 	filter { "configurations:Dist", "system:linux" }
 		buildoptions { "-ffunction-sections", "-fdata-sections", "-pipe", "-flto=auto" }

@@ -22,8 +22,15 @@ namespace Frostnux {
 		std::lock_guard<std::mutex> lock(m_Mutex);
 		m_Lines.push_back(text);
 
+		const float width = TextRenderer::Get().GetTextWidth(text);
+		if (width > m_MaxLineWidth)
+			m_MaxLineWidth = width;
+
 		if (m_Lines.size() > 5000)
+		{
 			m_Lines.erase(m_Lines.begin(), m_Lines.begin() + 1000);
+			m_WidthDirty = true;
+		}
 
 		if (m_ScrollY >= 0.0f)
 			m_ScrollY += m_LineHeight;
@@ -33,6 +40,8 @@ namespace Frostnux {
 	{
 		std::lock_guard<std::mutex> lock(m_Mutex);
 		m_Lines.clear();
+		m_MaxLineWidth = 0.0f;
+		m_WidthDirty = false;
 		m_ScrollY = -1.0f;
 		m_ScrollX = 0.0f;
 	}
@@ -253,15 +262,18 @@ namespace Frostnux {
 		float contentH = m_RectHeight - 35.0f - 12.0f;
 
 		Application& app = Application::Get();
-		int winHeight = app.GetWindow().GetHeight();
 
 		std::lock_guard<std::mutex> lock(m_Mutex);
 
-		m_MaxLineWidth = 0.0f;
-		for (const auto& l : m_Lines)
+		if (m_WidthDirty)
 		{
-			float w = TextRenderer::Get().GetTextWidth(l);
-			if (w > m_MaxLineWidth) m_MaxLineWidth = w;
+			m_MaxLineWidth = 0.0f;
+			for (const auto& l : m_Lines)
+			{
+				float w = TextRenderer::Get().GetTextWidth(l);
+				if (w > m_MaxLineWidth) m_MaxLineWidth = w;
+			}
+			m_WidthDirty = false;
 		}
 
 		m_TotalHeight = m_Lines.size() * m_LineHeight;
@@ -272,8 +284,7 @@ namespace Frostnux {
 		m_ScrollY = std::clamp(m_ScrollY, 0.0f, maxScrollY);
 		m_ScrollX = std::clamp(m_ScrollX, 0.0f, maxScrollX);
 
-		glEnable(GL_SCISSOR_TEST);
-		glScissor((int)contentX, winHeight - (int)(contentY + contentH), (int)contentW, (int)contentH);
+		Renderer2D::PushClip(contentX, contentY, contentW, contentH);
 
 		float startY = contentY - m_ScrollY;
 		float startX = contentX - m_ScrollX;
@@ -314,7 +325,7 @@ namespace Frostnux {
 			TextRenderer::Get().DrawTextUTF8(line, startX + 2, y + 2, textColor.r, textColor.g, textColor.b, textColor.a);
 		}
 
-		glDisable(GL_SCISSOR_TEST);
+		Renderer2D::PopClip();
 
 		if (maxScrollY > 0.0f)
 		{

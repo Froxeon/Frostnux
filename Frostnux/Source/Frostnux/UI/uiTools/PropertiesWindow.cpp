@@ -79,9 +79,9 @@ namespace Frostnux {
 
 	void PropertiesWindow::DrawProperties()
 	{
-		float startX = GetX() + 10;
-		float startY = GetY() + 40 - m_ScrollY;
-		float width = GetWidth() - 20;
+		float startX = (float)GetX() + 10.0f;
+		float startY = (float)GetY() + 40.0f - m_ScrollY;
+		float width = (float)GetWidth() - 20.0f;
 
 		Application& app = Application::Get();
 		int winHeight = app.GetWindow().GetHeight();

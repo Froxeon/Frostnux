@@ -1,5 +1,5 @@
 #pragma once
-#include "Lexer.h"
+#include "Frostnux/Language/Cpp/Token.h"
 
 #include <cstdint>
 #include <deque>
@@ -50,7 +50,7 @@ namespace Frostnux::Semantic {
 	{
 	public:
 		void IndexFile(const std::string& path, std::u32string_view source);
-		void IndexFile(const std::string& path, std::u32string_view source, const std::vector<Token>& tokens);
+		void IndexFile(const std::string& path, std::u32string_view source, const std::vector<Language::Cpp::Token>& tokens);
 		void RemoveFile(const std::string& path);
 		void Clear();
 
@@ -71,7 +71,7 @@ namespace Frostnux::Semantic {
 			std::vector<Declaration>	decls;
 		};
 
-		void Parse(std::u32string_view source, const std::vector<Token>& tokens, std::vector<Declaration>& out);
+		void Parse(std::u32string_view source, const std::vector<Language::Cpp::Token>& tokens, std::vector<Declaration>& out);
 		void IndexEntry(FileEntry& entry);
 		void UnindexEntry(FileEntry& entry);
 

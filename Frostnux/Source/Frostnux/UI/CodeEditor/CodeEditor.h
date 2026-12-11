@@ -14,6 +14,7 @@
 #include <string>
 #include <map>
 #include <set>
+#include <unordered_map>
 
 #include "Completion.h"
 #include "Navigation.h"
@@ -221,6 +222,7 @@ namespace Frostnux {
 		Position		m_LastRefScanPos;
 		uint64_t		m_LastRefRev = 0;
 		const TextBuffer* m_LastRefBuf = nullptr;
+		std::u32string	m_LastRefWord;
 
 		std::function<std::string()> m_SaveAsDialog;
 
@@ -285,9 +287,7 @@ namespace Frostnux {
 			std::vector<float>	prefix;
 		};
 
-		static constexpr int kWidthCacheCount = 8;
-		mutable WidthCacheEntry m_WidthCache[kWidthCacheCount];
-		mutable int m_WidthCacheNext = 0;
+		mutable std::unordered_map<uint64_t, WidthCacheEntry> m_WidthCache;
 
 		[[nodiscard]] int		xToCol(const Tab& t, int line, float x) const;
 
@@ -425,6 +425,17 @@ namespace Frostnux {
 
 		std::vector<FoldRegion> m_Folds;
 		mutable std::vector<std::pair<int, int>> m_HiddenScratch;
+
+		mutable std::vector<int>	m_RowToLine;
+		mutable std::vector<int>	m_LineToRow;
+		mutable uint64_t			m_FoldMapSignature = 0;
+		mutable bool				m_FoldMapValid = false;
+
+		mutable std::vector<std::u32string>	m_GutterLineText;
+		mutable std::vector<float>			m_GutterLineWidth;
+		mutable float						m_GutterLineScale = -1.0f;
+
+		void ensureFoldMap(const Tab& t) const;
 
 		void toggleFoldAt(Tab& t, int line);
 		void collectHiddenRanges(const Tab& t, std::vector<std::pair<int, int>>& out) const;

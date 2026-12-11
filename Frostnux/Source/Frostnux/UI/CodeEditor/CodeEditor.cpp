@@ -756,38 +756,40 @@ namespace Frostnux {
 
 		const int		length = static_cast<int>(text.size());
 		const uint64_t	revision = t.buffer.revision();
+		const uint64_t	key = (t.serial << 20) ^ static_cast<uint64_t>(static_cast<uint32_t>(line));
 
 		WidthCacheEntry* entry = nullptr;
-		for (int i = 0; i < kWidthCacheCount; ++i)
+		auto it = m_WidthCache.find(key);
+		if (it != m_WidthCache.end())
 		{
-			WidthCacheEntry& e = m_WidthCache[i];
+			WidthCacheEntry& e = it->second;
 			if (e.serial == t.serial && e.line == line && e.length == length && e.scale == m_CharScale && e.revision == revision)
-			{
 				entry = &e;
-				break;
-			}
 		}
 
 		if (!entry)
 		{
-			entry = &m_WidthCache[m_WidthCacheNext];
-			m_WidthCacheNext = (m_WidthCacheNext + 1) % kWidthCacheCount;
+			if (m_WidthCache.size() >= 512)
+				m_WidthCache.clear();
 
-			entry->serial = t.serial;
-			entry->line = line;
-			entry->length = length;
-			entry->scale = m_CharScale;
-			entry->revision = revision;
+			WidthCacheEntry& e = m_WidthCache[key];
+			e.serial = t.serial;
+			e.line = line;
+			e.length = length;
+			e.scale = m_CharScale;
+			e.revision = revision;
 
-			entry->prefix.resize(text.size() + 1);
+			e.prefix.resize(text.size() + 1);
 
 			float x = 0.0f;
 			for (size_t i = 0; i < text.size(); ++i)
 			{
-				entry->prefix[i] = x;
+				e.prefix[i] = x;
 				x += m_Renderer->advanceOf(text[i], m_CharScale);
 			}
-			entry->prefix[text.size()] = x;
+			e.prefix[text.size()] = x;
+
+			entry = &e;
 		}
 
 		return entry->prefix[static_cast<size_t>(col)];

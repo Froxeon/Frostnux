@@ -1,5 +1,6 @@
 #include "fxpch.h"
 #include "Highlighter.h"
+#include "Frostnux/Language/Cpp/Lexer.h"
 
 namespace Frostnux {
 
@@ -68,14 +69,6 @@ namespace Frostnux {
 	[[nodiscard]] constexpr bool isAlpha(char32_t c) noexcept
 	{
 		return (c >= U'a' && c <= U'z') || (c >= U'A' && c <= U'Z');
-	}
-	[[nodiscard]] constexpr bool isIdentStart(char32_t c) noexcept
-	{
-		return c == U'_' || isAlpha(c) || c > 127;
-	}
-	[[nodiscard]] constexpr bool isIdentChar(char32_t c) noexcept
-	{
-		return isIdentStart(c) || isDigit(c);
 	}
 	[[nodiscard]] constexpr bool isOpChar(char32_t c) noexcept
 	{
@@ -232,7 +225,7 @@ namespace Frostnux {
 			}
 
 			if (c == U'R' && i + 1 < n && s[(size_t)i + 1] == U'"'
-				&& (i == 0 || !isIdentChar(s[(size_t)i - 1]))) [[unlikely]]
+				&& (i == 0 || !Language::Cpp::Lexer::IsIdentifierChar(s[(size_t)i - 1]))) [[unlikely]]
 			{
 				int p = i + 2; std::string delim;
 				while (p < n && s[(size_t)p] != U'(' && delim.size() < 16) delim += (char)s[(size_t)p++];
@@ -274,14 +267,14 @@ namespace Frostnux {
 			if (isDigit(c) || (c == U'.' && i + 1 < n && isDigit(s[(size_t)i + 1])))
 			{
 				int p = i;
-				while (p < n && (isIdentChar(s[(size_t)p]) || s[(size_t)p] == U'.' || s[(size_t)p] == U'\'')) ++p;
+				while (p < n && (Language::Cpp::Lexer::IsIdentifierChar(s[(size_t)p]) || s[(size_t)p] == U'.' || s[(size_t)p] == U'\'')) ++p;
 				push(i, p, TokenType::Number); i = p; continue;
 			}
 
-			if (isIdentStart(c)) [[likely]]
+			if (Language::Cpp::Lexer::IsIdentifierStart(c)) [[likely]]
 			{
 				int p = i;
-				while (p < n && isIdentChar(s[(size_t)p])) ++p;
+				while (p < n && Language::Cpp::Lexer::IsIdentifierChar(s[(size_t)p])) ++p;
 				std::u32string_view w = s.substr((size_t)i, (size_t)(p - i));
 
 				TokenType t = TokenType::Identifier;

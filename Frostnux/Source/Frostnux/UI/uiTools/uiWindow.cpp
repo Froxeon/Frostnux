@@ -243,7 +243,7 @@ namespace Frostnux {
 	ResizeEdge uiWindow::GetResizeEdge(float mx, float my) const
 	{
 		float s = DockSystem::Get().GetDpiScale();
-		const int edge = m_EdgeSize * s;
+		const int edge = m_EdgeSize * (int)s;
 		const float left = m_RectX, right = m_RectX + m_RectWidth;
 		const float top = m_RectY, bottom = m_RectY + m_RectHeight;
 

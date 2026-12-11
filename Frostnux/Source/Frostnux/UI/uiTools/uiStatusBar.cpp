@@ -60,8 +60,8 @@ namespace Frostnux
 	{
 		Application &app = Application::Get();
 		m_Height = 35.0f * uiLayer::GetDpiScale();
-		float width = (int)app.GetWindow().GetWidth();
-		float height = (int)app.GetWindow().GetHeight();
+		float width = (float)app.GetWindow().GetWidth();
+		float height = (float)app.GetWindow().GetHeight();
 		float y = height - m_Height;
 
 		auto [r, g, b] = ThemeManager::GetBGColor();

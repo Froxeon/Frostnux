@@ -115,10 +115,8 @@ namespace Frostnux
 		glBindTexture(GL_TEXTURE_2D, face.textureID);
 		glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 
-		std::vector<unsigned char> zero(static_cast<size_t>(w) * h, 0);
-		face.pixels = zero;
-
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, w, h, 0, GL_RED, GL_UNSIGNED_BYTE, face.pixels.data());
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, w, h, 0, GL_RED, GL_UNSIGNED_BYTE, nullptr);
+		glClearTexImage(face.textureID, 0, GL_RED, GL_UNSIGNED_BYTE, nullptr);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -220,16 +218,6 @@ namespace Frostnux
 			glTexSubImage2D(GL_TEXTURE_2D, 0, face.atlasX, face.atlasY, w, h, GL_RED, GL_UNSIGNED_BYTE, m_ScratchBitmap.data());
 			glBindTexture(GL_TEXTURE_2D, 0);
 
-			if (!face.pixels.empty())
-			{
-				for (int row = 0; row < h; ++row)
-				{
-					std::memcpy(face.pixels.data() + static_cast<size_t>(face.atlasY + row) * face.atlasW + face.atlasX,
-						m_ScratchBitmap.data() + static_cast<size_t>(row) * w,
-						static_cast<size_t>(w));
-				}
-			}
-
 			ci.x0 = static_cast<float>(face.atlasX) / face.atlasW;
 			ci.y0 = static_cast<float>(face.atlasY) / face.atlasH;
 			ci.x1 = static_cast<float>(face.atlasX + w) / face.atlasW;
@@ -259,34 +247,25 @@ namespace Frostnux
 			return false;
 		}
 
-		std::vector<unsigned char> newData(static_cast<size_t>(newW) * newH, 0);
-		if (!face.pixels.empty())
-		{
-			const size_t copyW = static_cast<size_t>(oldW < newW ? oldW : newW);
-			const size_t copyH = static_cast<size_t>(oldH < newH ? oldH : newH);
-			for (size_t row = 0; row < copyH; ++row)
-			{
-				std::memcpy(newData.data() + row * static_cast<size_t>(newW),
-					face.pixels.data() + row * static_cast<size_t>(oldW),
-					copyW);
-			}
-		}
-
 		GLuint newTex = 0;
 		glGenTextures(1, &newTex);
 		glBindTexture(GL_TEXTURE_2D, newTex);
 		glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, newW, newH, 0, GL_RED, GL_UNSIGNED_BYTE, newData.data());
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, newW, newH, 0, GL_RED, GL_UNSIGNED_BYTE, nullptr);
+		glClearTexImage(newTex, 0, GL_RED, GL_UNSIGNED_BYTE, nullptr);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 		glBindTexture(GL_TEXTURE_2D, 0);
 
+		glCopyImageSubData(face.textureID, GL_TEXTURE_2D, 0, 0, 0, 0,
+			newTex, GL_TEXTURE_2D, 0, 0, 0, 0,
+			oldW, oldH, 1);
+
 		glDeleteTextures(1, &face.textureID);
 		face.textureID = newTex;
 
-		face.pixels.swap(newData);
 		face.atlasW = newW;
 		face.atlasH = newH;
 

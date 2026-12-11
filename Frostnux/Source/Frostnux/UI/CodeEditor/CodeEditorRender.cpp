@@ -282,8 +282,34 @@ namespace Frostnux {
 		const int firstRow = std::max(0, static_cast<int>(t.scrollY / m_LineHeight));
 		const int visRows = static_cast<int>(textH / m_LineHeight) + 2;
 		const int totalRows = visualRowCount(t);
+		const int lastRow = std::min(totalRows, firstRow + visRows);
 
-		for (int row = firstRow; row < std::min(totalRows, firstRow + visRows); ++row)
+		std::string tabNorm;
+		tabNorm.reserve(t.path.size());
+		for (char c : t.path)
+			tabNorm.push_back(c == '\\' ? '/' : c);
+
+		const int maxLineNumber = (lastRow > firstRow) ? (visualRowToLine(t, lastRow - 1) + 1) : 0;
+		const bool useNumberCache = maxLineNumber > 0 && maxLineNumber < 20000;
+
+		if (m_GutterLineScale != m_CharScale)
+		{
+			m_GutterLineText.clear();
+			m_GutterLineWidth.clear();
+			m_GutterLineScale = m_CharScale;
+		}
+
+		if (useNumberCache && static_cast<int>(m_GutterLineText.size()) <= maxLineNumber)
+		{
+			for (int n = static_cast<int>(m_GutterLineText.size()); n <= maxLineNumber; ++n)
+			{
+				std::u32string txt = utf8_to_u32(std::to_string(n));
+				m_GutterLineWidth.push_back(m_Renderer->measureText(txt, m_CharScale));
+				m_GutterLineText.push_back(std::move(txt));
+			}
+		}
+
+		for (int row = firstRow; row < lastRow; ++row)
 		{
 			const int line = visualRowToLine(t, row);
 			const float y = textTop + static_cast<float>(row) * m_LineHeight - static_cast<float>(t.scrollY);
@@ -320,27 +346,36 @@ namespace Frostnux {
 			}
 
 			{
-				std::string tabNorm = t.path;
-				for (auto& c : tabNorm) if (c == '\\') c = '/';
-
 				if (!m_ExecFullname.empty() && tabNorm == m_ExecFullname && (line + 1) == m_ExecLine)
 				{
 					m_Renderer->drawRect(m_vpX, y, m_vpX + m_GutterWidth - m_vpX, m_LineHeight, { 0.9f, 0.7f, 0.0f, 0.55f });
 				}
 			}
 
-			const std::u32string num = utf8_to_u32(std::to_string(line + 1));
-			const float w = m_Renderer->measureText(num, m_CharScale);
+			std::u32string tmpNum;
+			std::u32string_view numView;
+			float w = 0.0f;
+			if (useNumberCache)
+			{
+				numView = m_GutterLineText[static_cast<size_t>(line + 1)];
+				w = m_GutterLineWidth[static_cast<size_t>(line + 1)];
+			}
+			else
+			{
+				tmpNum = utf8_to_u32(std::to_string(line + 1));
+				w = m_Renderer->measureText(tmpNum, m_CharScale);
+				numView = tmpNum;
+			}
 			const bool isCurrentLine = (line == t.selection.active().line);
 
 			if (isCurrentLine)
 			{
 				const Color neonCyan{ 0.0f, 0.9f, 1.0f, 1.0f };
-				m_Renderer->drawText(num, m_vpX + m_GutterWidth - w - 8.0f, y, m_CharScale, neonCyan);
+				m_Renderer->drawText(numView, m_vpX + m_GutterWidth - w - 8.0f, y, m_CharScale, neonCyan);
 			}
 			else
 			{
-				m_Renderer->drawText(num, m_vpX + m_GutterWidth - w - 8.0f, y, m_CharScale, m_Theme.gutterText);
+				m_Renderer->drawText(numView, m_vpX + m_GutterWidth - w - 8.0f, y, m_CharScale, m_Theme.gutterText);
 			}
 		}
 	}

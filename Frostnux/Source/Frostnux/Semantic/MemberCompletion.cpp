@@ -104,7 +104,7 @@ namespace Frostnux::Semantic
 		return kind;
 	}
 
-	std::vector<CompletionItem> CompleteMembers(const UsrIndex& index, std::u32string_view text, std::size_t caret, const std::string& fromFile, std::size_t limit)
+	std::vector<CompletionItem> CompleteMembers(const UsrIndex& index, std::u32string_view text, std::size_t caret, const std::string& fromFile, std::u32string_view thisScopeUsr, std::size_t limit)
 	{
 		std::vector<CompletionItem> out;
 
@@ -118,7 +118,12 @@ namespace Frostnux::Semantic
 
 		const UsrEntry* record = nullptr;
 
-		if (kind == MemberAccessKind::Scope)
+		if (target == U"this" || target == U"*this")
+		{
+			if (!thisScopeUsr.empty())
+				record = index.BestDefinition(thisScopeUsr, std::string());
+		}
+		else if (kind == MemberAccessKind::Scope)
 		{
 			record = ResolveRecord(index, target);
 		}
@@ -149,23 +154,24 @@ namespace Frostnux::Semantic
 		if (!record)
 			return out;
 
-		std::vector<const UsrEntry*> members;
+		std::vector<MemberRef> members;
 		CollectMembers(index, record->usr, members);
 
-		for (const auto* m : members)
+		for (const auto& m : members)
 		{
-			if (!m || m->name.empty())
+			if (!m.entry || m.entry->name.empty())
 				continue;
 
-			if (!prefix.empty() && !StartsWith(m->name, prefix))
+			if (!prefix.empty() && !StartsWith(m.entry->name, prefix))
 				continue;
 
 			CompletionItem item;
-			item.name = m->name;
-			item.detail = m->typeText;
-			item.usr = m->usr;
-			item.kind = m->kind;
-			item.priority = m->path == fromFile ? 0 : 1;
+			item.name = m.entry->name;
+			item.detail = m.entry->typeText;
+			item.usr = m.entry->usr;
+			item.kind = m.entry->kind;
+			item.depth = m.depth;
+			item.priority = m.entry->path == fromFile ? 0 : 1;
 			out.push_back(std::move(item));
 		}
 
@@ -174,6 +180,10 @@ namespace Frostnux::Semantic
 			{
 				if (a.priority != b.priority)
 					return a.priority < b.priority;
+
+				if (a.depth != b.depth)
+					return a.depth < b.depth;
+
 				return a.name < b.name;
 			});
 

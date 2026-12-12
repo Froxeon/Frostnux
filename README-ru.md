@@ -9,9 +9,9 @@
 <em>Китайское название: <strong> Остров </strong>. Название репозитория остается <code> Frostnux </code>.</em>
 
 [![License](https://img.shields.io/badge/Лицензия-Apache_2.0-blue.svg)](./LICENSE)
-[![Version](https://img.shields.io/badge/Версия-2026.4.1-cyan.svg)]()
-[![Platform](https://img.shields.io/badge/Платформа-Windows%20%7C%20Linux(Тестирование)-lightgrey.svg)]()
-[![Language](https://img.shields.io/badge/Язык-C%2B%2B20-blue.svg)]()
+[![Version](https://img.shields.io/badge/Версия-2027.1-cyan.svg)]()
+[![Platform](https://img.shields.io/badge/Платформа-Windows%20%7C%20Linux-lightgrey.svg)]()
+[![Language](https://img.shields.io/badge/Язык-C%2B%2B23-blue.svg)]()
 
 [English](./README.md) | [简体中文](./README-zh_CN.md) | [繁體中文](./README-zh_TW.md) | [Русский](./README-ru.md) | [Magyar](./README-hu.md)
 
@@ -62,7 +62,7 @@
 
 ## 🛠️ Сборка из исходного кода
 
-*(Требования: компилятор с поддержкой C++20, OpenGL)*
+*(Требования: компилятор с поддержкой C++23, OpenGL)*
 
 ```bash
 # Клонировать репозиторий

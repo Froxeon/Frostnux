@@ -49,6 +49,9 @@ namespace Frostnux::Semantic
 		[[nodiscard]] const UsrEntry* FindQualified(std::u32string_view qualifiedName) const;
 		[[nodiscard]] const std::vector<UsrEntry>* ChildrenOf(std::u32string_view parentUsr) const;
 
+		void CollectFileEntries(const std::string& path, std::vector<const UsrEntry*>& out) const;
+		[[nodiscard]] std::vector<std::string> Files() const;
+
 	private:
 		std::unordered_map<std::u32string, std::vector<UsrEntry>>		m_ByUsr;
 		std::unordered_map<std::u32string, std::vector<UsrEntry>>		m_ByName;

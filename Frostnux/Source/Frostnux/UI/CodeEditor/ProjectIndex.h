@@ -1,6 +1,8 @@
 #pragma once
 #include "SymbolIndex.h"
 #include "TextBuffer.h"
+#include "Frostnux/Semantic/MemberCompletion.h"
+#include "Frostnux/Semantic/ReferenceFinder.h"
 #include "Frostnux/Semantic/UsrIndex.h"
 #include <atomic>
 #include <memory>
@@ -34,7 +36,7 @@ namespace Frostnux {
 	class ProjectIndex
 	{
 	public:
-		ProjectIndex() = default;
+		ProjectIndex();
 		~ProjectIndex();
 
 		ProjectIndex(const ProjectIndex&) = delete;
@@ -64,6 +66,13 @@ namespace Frostnux {
 
 		[[nodiscard]] bool IsIndexed(const std::string& path) const;
 		[[nodiscard]] size_t FileCount() const;
+
+		bool IndexFileBodies(const std::string& path);
+		bool IndexFileBodies(const std::string& path, std::u32string_view text);
+
+		[[nodiscard]] std::vector<Semantic::CompletionItem> CompleteMembers(const std::string& path, std::u32string_view text, std::size_t caret) const;
+
+		[[nodiscard]] std::vector<Semantic::ReferenceHit> FindReferences(std::u32string_view name, const std::string& fromFile, std::size_t limit = 2000);
 	private:
 		struct Data
 		{
@@ -74,8 +83,9 @@ namespace Frostnux {
 		};
 
 		void ScanDir(const std::string& dir, Data& out) const;
+		void SeedStd(Data& out) const;
 		void IndexFileInto(const std::string& path, Data& out) const;
-		void IndexUsrFile(const std::string& path, const std::u32string& text, std::vector<std::string>& includes, Data& out) const;
+		void IndexUsrFile(const std::string& path, std::u32string_view text, std::vector<std::string>& includes, Data& out, bool withBodies = false) const;
 		void RemoveFileFrom(const std::string& path, Data& out) const;
 
 		std::string					m_Root;
@@ -84,6 +94,7 @@ namespace Frostnux {
 		mutable std::shared_mutex	m_Mutex;
 		Data						m_Data;
 		std::vector<std::string>	m_PendingReindex;
+		std::unordered_set<std::string>	m_BodyFiles;
 
 		std::thread			m_ScanThread;
 		std::atomic<bool>	m_Scanning{ false };

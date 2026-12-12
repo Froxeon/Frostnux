@@ -38,5 +38,10 @@ namespace Frostnux::Language::Cpp
 		CppDefHasBody = 1u << 1,
 	};
 
-	void ParseDeclarations(FileId file, const std::vector<ExpandedToken>& tokens, std::vector<Definition>& out, DeclStats* stats = nullptr);
+	struct DeclOptions
+	{
+		bool indexBodies = true;
+	};
+
+	void ParseDeclarations(FileId file, const std::vector<ExpandedToken>& tokens, std::vector<Definition>& out, DeclStats* stats = nullptr, DeclOptions options = {});
 }

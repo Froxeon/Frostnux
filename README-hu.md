@@ -9,9 +9,9 @@
 <em>Kínai név: <strong> Dérüllő </strong>. A repository neve továbbra is <code> Frostnux </code>.</em>
 
 [![License](https://img.shields.io/badge/Licenc-Apache_2.0-blue.svg)](./LICENSE)
-[![Version](https://img.shields.io/badge/Verzió-2026.4.1-cyan.svg)]()
+[![Version](https://img.shields.io/badge/Verzió-2027.1-cyan.svg)]()
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-lightgrey.svg)]()
-[![Language](https://img.shields.io/badge/Nyelv-C%2B%2B20-blue.svg)]()
+[![Language](https://img.shields.io/badge/Nyelv-C%2B%2B23-blue.svg)]()
 
 [English](./README.md) | [简体中文](./README-zh_CN.md) | [繁體中文](./README-zh_TW.md) | [Русский](./README-ru.md) | [Magyar](./README-hu.md)
 
@@ -62,7 +62,7 @@ A legújabb előre lefordított binárisokat Windows és Linux rendszerekre a hi
 
 ## 🛠️ Fordítás forráskódból
 
-*(Követelmények: C++20 kompatibilis fordító, OpenGL)*
+*(Követelmények: C++23 kompatibilis fordító, OpenGL)*
 
 ```bash
 # Repository klónozása

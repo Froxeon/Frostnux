@@ -9,8 +9,8 @@
 <em>「霜砧」為本專案的中文名稱，專案名仍使用 <code>Frostnux</code>。</em>
 
 [![License](https://img.shields.io/badge/授權條款-Apache_2.0-blue.svg)](./LICENSE)
-[![Version](https://img.shields.io/badge/版本-2026.4.1-cyan.svg)]()
-[![Platform](https://img.shields.io/badge/平台-Windows%20%7C%20Linux(測試中)-lightgrey.svg)]()
+[![Version](https://img.shields.io/badge/版本-2027.1-cyan.svg)]()
+[![Platform](https://img.shields.io/badge/平台-Windows%20%7C%20Linux-lightgrey.svg)]()
 [![Language](https://img.shields.io/badge/語言-C%2B%2B20-blue.svg)]()
 
 [English](./README.md) | [简体中文](./README-zh_CN.md) | [繁體中文](./README-zh_TW.md) | [Русский](./README-ru.md) | [Magyar](./README-hu.md)
@@ -44,7 +44,7 @@
 
 它完全基於 **C++** 和 **OpenGL** 從零打造，捨棄了 Electron 等笨重的跨平台框架，為你帶來原生的極速體驗與極高的可自訂性。
 
-- **當前版本：** `2026.4.1`
+- **當前版本：** `2027.1`
 - **支援語言：** C++ (Modern Standards)
 
 ## ✨ 核心特性
@@ -62,7 +62,7 @@
 
 ## 🛠️ 從原始碼建置
 
-*(環境需求：支援 C++20 的編譯器，OpenGL)*
+*(環境需求：支援 C++23 的編譯器，OpenGL)*
 
 ```bash
 # 複製儲存庫

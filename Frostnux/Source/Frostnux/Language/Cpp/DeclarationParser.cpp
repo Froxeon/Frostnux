@@ -17,6 +17,7 @@ namespace Frostnux::Language::Cpp
 			Namespace,
 			Record,
 			Enum,
+			Block,
 		};
 
 		struct Scope
@@ -47,8 +48,8 @@ namespace Frostnux::Language::Cpp
 		class Parser
 		{
 		public:
-			Parser(FileId file, const std::vector<ExpandedToken>& tokens)
-				: m_File(file), m_T(tokens)
+			Parser(FileId file, const std::vector<ExpandedToken>& tokens, DeclOptions options)
+				: m_File(file), m_T(tokens), m_Options(options)
 			{
 			}
 
@@ -89,12 +90,16 @@ namespace Frostnux::Language::Cpp
 			void HandleEnumerator(std::size_t& i, std::vector<Definition>& out);
 			bool HandleCallLike(std::size_t& i, std::vector<Definition>& out);
 			void HandleDeclarators(std::size_t k, std::size_t end, std::vector<Definition>& out);
+			void HandleForHeader(std::size_t paren, std::size_t end, std::vector<Definition>& out);
+			void OpenBlockScope();
 
 			FileId								m_File;
 			const std::vector<ExpandedToken>&	m_T;
+			DeclOptions							m_Options;
 			std::vector<Scope>					m_Stack;
 			std::map<std::u32string, std::pair<std::u32string, ScopeKind>> m_ByName;
 			int									m_Depth = 0;
+			std::size_t							m_BlockSeq = 0;
 		};
 
 		std::size_t Parser::MatchPair(std::size_t open, char32_t a, char32_t b) const
@@ -223,7 +228,7 @@ namespace Frostnux::Language::Cpp
 				{
 					ang = ang >= 2 ? ang - 2 : 0;
 				}
-				else if (par == 0 && ang == 0 && brk == 0)
+				else if (par == 0 && brk == 0)
 				{
 					if (s == U";" || s == U"{" || s == U"}")
 						return k;
@@ -607,6 +612,59 @@ namespace Frostnux::Language::Cpp
 			i = end >= Size() ? Size() : end + 1;
 		}
 
+		void Parser::OpenBlockScope()
+		{
+			const std::string digits = std::to_string(++m_BlockSeq);
+
+			std::u32string tile;
+			tile.append(U"$");
+
+			for (const char c : digits)
+				tile.push_back(static_cast<char32_t>(c));
+
+			OpenScope(UsrAppend(CurUsr(), UsrSigil::Block, tile), {}, ScopeKind::Block);
+		}
+
+		void Parser::HandleForHeader(std::size_t paren, std::size_t end, std::vector<Definition>& out)
+		{
+			if (!IsPunct(paren, U"("))
+				return;
+
+			const std::size_t close = MatchPair(paren, U'(', U')');
+			const std::size_t stop = close < Size() && close < end ? close : end;
+
+			if (stop <= paren + 1)
+				return;
+
+			int depth = 0;
+			std::size_t firstStop = stop;
+
+			for (std::size_t j = paren + 1; j < stop; ++j)
+			{
+				if (IsPunct(j, U"(") || IsPunct(j, U"<") || IsPunct(j, U"["))
+				{
+					++depth;
+					continue;
+				}
+
+				if (IsPunct(j, U")") || IsPunct(j, U">") || IsPunct(j, U"]"))
+				{
+					if (depth > 0)
+						--depth;
+					continue;
+				}
+
+				if (depth == 0 && (IsPunct(j, U";") || IsPunct(j, U":")))
+				{
+					firstStop = j;
+					break;
+				}
+			}
+
+			if (firstStop > paren + 1)
+				HandleDeclarators(paren + 1, firstStop, out);
+		}
+
 		bool Parser::HandleCallLike(std::size_t& i, std::vector<Definition>& out)
 		{
 			std::size_t k = SkipAttributes(i);
@@ -637,6 +695,13 @@ namespace Frostnux::Language::Cpp
 
 			bool emitted = false;
 
+			if (Text(k) == U"for")
+				HandleForHeader(paren, end, out);
+
+			const bool inBlock = CurKind() == ScopeKind::Block;
+			std::u32string bodyUsr;
+			std::u32string bodyName;
+
 			bool hasInit = false;
 			for (std::size_t j = k; j < paren && j < end; ++j)
 			{
@@ -647,7 +712,7 @@ namespace Frostnux::Language::Cpp
 				}
 			}
 
-			if (!hasInit && paren < end && paren > k && IsIdent(paren - 1))
+			if (!inBlock && !hasInit && paren < end && paren > k && IsIdent(paren - 1))
 			{
 				const std::size_t nameIdx = paren - 1;
 				const std::u32string_view name = Text(nameIdx);
@@ -738,18 +803,47 @@ namespace Frostnux::Language::Cpp
 					}
 
 					EmitNamed(nameIdx, tile, parentUsr, parentName, kind, sig, FormatType(ParseTypeClause(m_T, k, nameIdx)), out, dflags);
+
+					if (hasBody)
+					{
+						bodyUsr = UsrAppend(parentUsr, SigilOf(kind), tile);
+						bodyName = tile;
+					}
+
 					emitted = true;
 				}
 			}
-			else if ((paren >= end || hasInit) && k < end)
+			else if (k < end)
 			{
-				HandleDeclarators(k, end, out);
+				if (paren >= end || hasInit)
+					HandleDeclarators(k, end, out);
 			}
 
 			if (IsPunct(end, U"{"))
-				i = SkipBlock(end);
+			{
+				const std::u32string_view head = Text(k);
+				const bool control = head == U"if" || head == U"for" || head == U"while" || head == U"switch"
+					|| head == U"do" || head == U"else" || head == U"try" || head == U"catch";
+
+				if (!bodyUsr.empty() && m_Options.indexBodies)
+				{
+					OpenScope(std::move(bodyUsr), std::move(bodyName), ScopeKind::Block);
+					i = end + 1;
+				}
+				else if (control && m_Options.indexBodies)
+				{
+					OpenBlockScope();
+					i = end + 1;
+				}
+				else
+				{
+					i = SkipBlock(end);
+				}
+			}
 			else
+			{
 				i = end + 1;
+			}
 
 			return emitted;
 		}
@@ -764,7 +858,9 @@ namespace Frostnux::Language::Cpp
 			if (first == U"return" || first == U"goto" || first == U"delete" || first == U"throw"
 				|| first == U"public" || first == U"private" || first == U"protected" || first == U"friend"
 				|| first == U"template" || first == U"static_assert" || first == U"case" || first == U"default"
-				|| first == U"break" || first == U"continue" || first == U"else" || first == U"sizeof")
+				|| first == U"break" || first == U"continue" || first == U"else" || first == U"sizeof"
+				|| first == U"if" || first == U"for" || first == U"while" || first == U"switch" || first == U"do"
+				|| first == U"catch" || first == U"try" || first == U"new" || first == U"co_await" || first == U"co_return")
 				return;
 
 			auto nameOf = [&](std::size_t s, std::size_t e) -> std::size_t
@@ -844,6 +940,9 @@ namespace Frostnux::Language::Cpp
 						const CppType type = ParseTypeClause(m_T, segStart, nameIdx);
 
 						if (type.kind == CppTypeKind::Unknown || type.name.empty())
+							return;
+
+						if (type.kind == CppTypeKind::Builtin && type.name == U"void" && type.pointers == 0)
 							return;
 
 						typeText = FormatType(type);
@@ -968,9 +1067,9 @@ namespace Frostnux::Language::Cpp
 		}
 	}
 
-	void ParseDeclarations(FileId file, const std::vector<ExpandedToken>& tokens, std::vector<Definition>& out, DeclStats* stats)
+	void ParseDeclarations(FileId file, const std::vector<ExpandedToken>& tokens, std::vector<Definition>& out, DeclStats* stats, DeclOptions options)
 	{
-		Parser p(file, tokens);
+		Parser p(file, tokens, options);
 		p.Run(out, stats);
 	}
 }

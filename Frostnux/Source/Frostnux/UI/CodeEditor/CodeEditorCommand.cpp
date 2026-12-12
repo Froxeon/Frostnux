@@ -4,11 +4,94 @@
 #include "SymbolIndex.h"
 #include "../uiLayer.h"
 #include "CodeEditorInternal.h"
+#include "Frostnux/Language/Cpp/DeclarationParser.h"
 #include <glad/glad.h>
 
 namespace Frostnux {
 
 	using namespace detail;
+
+	namespace
+	{
+		CompletionKind KindOfDecl(uint8_t kind)
+		{
+			using K = Language::Cpp::CppDeclKind;
+
+			switch (static_cast<K>(kind))
+			{
+			case K::Function:
+			case K::Method:			return CompletionKind::Function;
+			case K::Class:			return CompletionKind::Class;
+			case K::Struct:			return CompletionKind::Struct;
+			case K::Union:			return CompletionKind::Struct;
+			case K::Enum:			return CompletionKind::Enum;
+			case K::Enumerator:		return CompletionKind::EnumValue;
+			case K::Namespace:		return CompletionKind::Namespace;
+			case K::Alias:			return CompletionKind::Type;
+			default:				return CompletionKind::Member;
+			}
+		}
+	}
+
+	void CodeEditor::placeCompletionPopup(Tab& t, int replaceStart)
+	{
+		const Position cur = t.selection.active();
+
+		const float lineY = m_vpY + m_TabBarH + static_cast<float>(cur.line) * m_LineHeight - static_cast<float>(t.scrollY);
+		const float caretX = m_vpX + m_GutterWidth + colToX(t, cur.line, replaceStart) - static_cast<float>(t.scrollX);
+
+		m_Comp.popupX = caretX;
+		m_Comp.popupY = lineY + m_LineHeight;
+	}
+
+	bool CodeEditor::tryMemberCompletion(Tab& t, Position cur)
+	{
+		if (!m_ProjectIndex || t.path.empty() || !m_ProjectIndex->IsIndexed(t.path))
+			return false;
+
+		const std::u32string text = textOf(t.buffer);
+		const std::size_t caret = offsetOf(t.buffer, cur);
+
+		std::u32string target;
+		std::u32string prefix;
+
+		if (Semantic::ParseMemberAccess(text, caret, target, prefix) == Semantic::MemberAccessKind::None || target.empty())
+			return false;
+
+		if (!m_ProjectIndex->IndexFileBodies(t.path, text))
+			return false;
+
+		const std::vector<Semantic::CompletionItem> found = m_ProjectIndex->CompleteMembers(t.path, text, caret);
+
+		if (found.empty())
+			return false;
+
+		if (found.size() == 1 && found.front().name == prefix)
+			return false;
+
+		std::vector<CompletionItem> items;
+		items.reserve(found.size());
+
+		for (const auto& f : found)
+		{
+			CompletionItem item;
+			item.label = f.name;
+			item.insertText = f.name;
+			item.detail = f.detail;
+			item.kind = KindOfDecl(f.kind);
+			items.push_back(std::move(item));
+		}
+
+		m_Comp.active = true;
+		m_Comp.items = std::move(items);
+		m_Comp.selected = 0;
+		m_Comp.replaceStart = static_cast<int>(caret - prefix.size());
+		m_Comp.replaceEnd = static_cast<int>(caret);
+
+		placeCompletionPopup(t, m_Comp.replaceStart);
+
+		return true;
+	}
 
 	void CodeEditor::triggerCompletion(bool force)
 	{
@@ -18,6 +101,10 @@ namespace Frostnux {
 		if (!t->selection.empty()) { cancelCompletion(); return; }
 
 		const Position cur = t->selection.active();
+
+		if (tryMemberCompletion(*t, cur))
+			return;
+
 		CompletionResult r = m_Completion.complete(t->buffer, t->symbols, cur, force);
 
 		if (!r.valid)
@@ -42,11 +129,7 @@ namespace Frostnux {
 		m_Comp.replaceStart = r.replaceStart;
 		m_Comp.replaceEnd = r.replaceEnd;
 
-		const float lineY = m_vpY + m_TabBarH + static_cast<float>(cur.line) * m_LineHeight - static_cast<float>(t->scrollY);
-		const float caretX = m_vpX + m_GutterWidth + colToX(*t, cur.line, r.replaceStart) - static_cast<float>(t->scrollX);
-
-		m_Comp.popupX = caretX;
-		m_Comp.popupY = lineY + m_LineHeight;
+		placeCompletionPopup(*t, m_Comp.replaceStart);
 	}
 
 	void CodeEditor::cancelCompletion()

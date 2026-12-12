@@ -4,6 +4,7 @@
 #include "SymbolIndex.h"
 #include "../uiLayer.h"
 #include "CodeEditorInternal.h"
+#include "Frostnux/Language/FileTable.h"
 #include <glad/glad.h>
 
 namespace Frostnux {
@@ -106,6 +107,29 @@ namespace Frostnux {
 		m_InputPopup.selected = 0;
 		m_InputPopup.matches.clear();
 
+		if (mode == InputPopupMode::Rename)
+		{
+			Tab* t = activeTab();
+
+			if (t)
+			{
+				const Position pos = t->selection.active();
+				auto line = t->buffer.line(pos.line);
+				int s = std::clamp(pos.col, 0, static_cast<int>(line.size()));
+				int e = s;
+
+				while (s > 0 && CompletionEngine::isIdentifierChar(line[static_cast<std::string::size_type>(s) - 1])) --s;
+				while (e < static_cast<int>(line.size()) && CompletionEngine::isIdentifierChar(line[e])) ++e;
+
+				if (s < e)
+				{
+					m_InputPopup.text.assign(line.substr(s, static_cast<std::string::size_type>(e) - s));
+					m_InputPopup.caret = static_cast<int>(m_InputPopup.text.size());
+					m_RefPanel.word = m_InputPopup.text;
+				}
+			}
+		}
+
 		const float popupW = 500.0f;
 		m_InputPopup.w = popupW;
 		m_InputPopup.x = m_vpX + (m_vpW - popupW) * 0.5f;
@@ -181,6 +205,14 @@ namespace Frostnux {
 
 			closeInputPopup();
 			jumpToPosition(*t, target, true);
+			return;
+		}
+
+		if (m_InputPopup.mode == InputPopupMode::Rename)
+		{
+			const std::u32string name = m_InputPopup.text;
+			closeInputPopup();
+			performRename(name);
 		}
 	}
 
@@ -203,6 +235,80 @@ namespace Frostnux {
 		m_RefPanel.items.clear();
 		m_RefPanel.selected = 0;
 		m_RefPanel.active = true;
+
+		if (m_ProjectIndex && !t->path.empty())
+		{
+			for (auto& tab : m_Tabs)
+			{
+				if (!tab->path.empty())
+					m_ProjectIndex->IndexFileBodies(tab->path, textOf(tab->buffer));
+			}
+
+			const auto hits = m_ProjectIndex->FindReferences(m_RefPanel.word, t->path);
+
+			if (!hits.empty())
+			{
+				std::map<std::string, std::vector<std::u32string>> cache;
+
+				for (const auto& h : hits)
+				{
+					if (m_RefPanel.items.size() >= 500)
+						break;
+
+					RefPanelItem it;
+					it.path = h.path;
+					it.line = static_cast<int>(h.line);
+					it.colStart = static_cast<int>(h.column);
+					it.colEnd = it.colStart + static_cast<int>(h.length);
+
+					if (h.path == cachedNormPath(t->path))
+					{
+						const int clampLine = std::clamp(it.line, 0, t->buffer.lineCount() - 1);
+						it.preview = std::u32string(t->buffer.line(clampLine));
+					}
+					else
+					{
+						auto cit = cache.find(h.path);
+
+						if (cit == cache.end())
+						{
+							std::u32string text;
+							std::string error;
+							std::vector<std::u32string> lines;
+
+							if (Language::LoadFileText(h.path, text, error))
+							{
+								std::size_t begin = 0;
+
+								while (begin <= text.size())
+								{
+									const std::size_t nl = text.find(U'\n', begin);
+
+									if (nl == std::u32string::npos)
+									{
+										lines.push_back(text.substr(begin));
+										break;
+									}
+
+									lines.push_back(text.substr(begin, nl - begin));
+									begin = nl + 1;
+								}
+							}
+
+							cit = cache.emplace(h.path, std::move(lines)).first;
+						}
+
+						if (it.line >= 0 && it.line < static_cast<int>(cit->second.size()))
+							it.preview = cit->second[static_cast<std::size_t>(it.line)];
+					}
+
+					m_RefPanel.items.push_back(std::move(it));
+				}
+
+				if (!m_RefPanel.items.empty())
+					return;
+			}
+		}
 
 		const int lineCount = t->buffer.lineCount();
 		for (int i = 0; i < lineCount; ++i)
@@ -237,7 +343,83 @@ namespace Frostnux {
 		if (idx < 0 || idx >= static_cast<int>(m_RefPanel.items.size())) return;
 
 		const auto& it = m_RefPanel.items[idx];
+
+		if (!it.path.empty() && it.path != cachedNormPath(t->path))
+		{
+			gotoFileLocation(it.path, it.line, it.colStart);
+			return;
+		}
+
 		jumpToPosition(*t, Position { it.line, it.colStart }, true);
+	}
+
+	void CodeEditor::performRename(std::u32string_view newName)
+	{
+		Tab* t = activeTab();
+		if (!t || newName.empty()) return;
+		if (!m_ProjectIndex || t->path.empty()) return;
+
+		const std::u32string old = m_RefPanel.word;
+		if (old.empty() || old == newName) return;
+
+		for (auto& tab : m_Tabs)
+		{
+			if (!tab->path.empty())
+				m_ProjectIndex->IndexFileBodies(tab->path, textOf(tab->buffer));
+		}
+
+		const auto hits = m_ProjectIndex->FindReferences(old, t->path);
+		if (hits.empty()) return;
+
+		std::map<std::string, std::vector<Semantic::ReferenceHit>> byFile;
+
+		for (const auto& h : hits)
+			byFile[h.path].push_back(h);
+
+		for (auto& entry : byFile)
+		{
+			Tab* open = nullptr;
+
+			for (auto& tab : m_Tabs)
+			{
+				if (!tab->path.empty() && cachedNormPath(tab->path) == entry.first)
+				{
+					open = tab.get();
+					break;
+				}
+			}
+
+			if (open)
+			{
+				const std::u32string text = textOf(open->buffer);
+				open->buffer.setText(Semantic::ApplyRename(text, entry.second, newName));
+				open->dirty = true;
+				open->invalidateHighlight();
+				open->markSymbolsDirty(m_CurrentTime);
+				continue;
+			}
+
+			std::u32string text;
+			std::string error;
+
+			if (!Language::LoadFileText(entry.first, text, error))
+				continue;
+
+			const std::u32string out = Semantic::ApplyRename(text, entry.second, newName);
+			const std::string bytes = u32_to_utf8(out);
+			std::ofstream file(std::filesystem::path(entry.first), std::ios::binary | std::ios::trunc);
+
+			if (!file)
+				continue;
+
+			file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+			file.close();
+
+			m_ProjectIndex->IndexFile(entry.first);
+		}
+
+		m_ProjectIndex->IndexFileBodies(t->path, textOf(t->buffer));
+		openRefPanel();
 	}
 
 }

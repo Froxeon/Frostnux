@@ -4,6 +4,8 @@
 #include "Frostnux/Language/Cpp/Lexer.h"
 #include "Frostnux/Language/Cpp/Preprocessor.h"
 #include "Frostnux/Language/FileTable.h"
+#include "Frostnux/Semantic/MemberResolver.h"
+#include "Frostnux/Semantic/StdLibrary.h"
 #include <filesystem>
 #include <fstream>
 #include <algorithm>
@@ -58,9 +60,20 @@ namespace Frostnux {
 
 	}
 
+	ProjectIndex::ProjectIndex()
+	{
+		SeedStd(m_Data);
+	}
+
 	ProjectIndex::~ProjectIndex()
 	{
 		WaitScan();
+	}
+
+	void ProjectIndex::SeedStd(Data& out) const
+	{
+		std::vector<Language::Definition> defs = Semantic::StdDefinitions();
+		out.m_Usr.AddFile(std::string(Semantic::StdPath.begin(), Semantic::StdPath.end()), std::move(defs));
 	}
 
 	void ProjectIndex::WaitScan()
@@ -79,6 +92,8 @@ namespace Frostnux {
 
 		std::unique_lock<std::shared_mutex> lock(m_Mutex);
 		m_Data = std::move(built);
+		SeedStd(m_Data);
+		m_BodyFiles.clear();
 
 		for (const auto& path : m_PendingReindex)
 			IndexFileInto(path, m_Data);
@@ -106,6 +121,8 @@ namespace Frostnux {
 				{
 					std::unique_lock<std::shared_mutex> lock(m_Mutex);
 					m_Data = std::move(built);
+					SeedStd(m_Data);
+					m_BodyFiles.clear();
 
 					for (const auto& path : m_PendingReindex)
 						IndexFileInto(path, m_Data);
@@ -159,6 +176,117 @@ namespace Frostnux {
 		IndexFileInto(key, m_Data);
 	}
 
+	bool ProjectIndex::IndexFileBodies(const std::string& path)
+	{
+		if (m_Scanning.load(std::memory_order_acquire))
+			return false;
+
+		const std::string key = NormalizePath(path);
+
+		std::u32string text;
+		std::string error;
+
+		if (!Language::LoadFileText(key, text, error))
+			return false;
+
+		return IndexFileBodies(key, text);
+	}
+
+	bool ProjectIndex::IndexFileBodies(const std::string& path, std::u32string_view text)
+	{
+		if (m_Scanning.load(std::memory_order_acquire))
+			return false;
+
+		if (text.empty())
+			return false;
+
+		const std::string key = NormalizePath(path);
+
+		std::vector<std::string> includes;
+		std::unique_lock<std::shared_mutex> lock(m_Mutex);
+		IndexUsrFile(key, text, includes, m_Data, true);
+		m_Data.m_Includes[key] = std::move(includes);
+		m_BodyFiles.insert(key);
+
+		return true;
+	}
+
+	std::vector<Semantic::CompletionItem> ProjectIndex::CompleteMembers(const std::string& path, std::u32string_view text, std::size_t caret) const
+	{
+		const std::string key = NormalizePath(path);
+
+		std::shared_lock<std::shared_mutex> lock(m_Mutex);
+
+		const std::u32string scope = Semantic::EnclosingRecordUsr(m_Data.m_Usr, key, static_cast<uint32_t>(caret));
+
+		return Semantic::CompleteMembers(m_Data.m_Usr, text, caret, key, scope);
+	}
+
+	std::vector<Semantic::ReferenceHit> ProjectIndex::FindReferences(std::u32string_view name, const std::string& fromFile, std::size_t limit)
+	{
+		std::vector<Semantic::ReferenceHit> out;
+
+		std::vector<std::string> files;
+
+		{
+			std::shared_lock<std::shared_mutex> lock(m_Mutex);
+			files = m_Data.m_Usr.Files();
+		}
+
+		const std::string fromKey = NormalizePath(fromFile);
+		const std::string stdKey(Semantic::StdPath.begin(), Semantic::StdPath.end());
+
+		for (const auto& f : files)
+		{
+			if (f == stdKey || f == fromKey)
+				continue;
+
+			if (!m_BodyFiles.contains(f))
+				IndexFileBodies(f);
+		}
+
+		std::shared_lock<std::shared_mutex> lock(m_Mutex);
+
+		const std::vector<Semantic::UsrHit> hits = m_Data.m_Usr.FindByName(name, fromKey, 32);
+
+		const Semantic::UsrEntry* target = nullptr;
+		const Semantic::UsrEntry* stdFallback = nullptr;
+
+		for (const auto& h : hits)
+		{
+			if (!h.entry)
+				continue;
+
+			if (h.entry->usr.find(U"@B@") != std::u32string::npos)
+				continue;
+
+			if (h.entry->path == stdKey)
+			{
+				if (!stdFallback)
+					stdFallback = h.entry;
+
+				continue;
+			}
+
+			if (!target)
+				target = h.entry;
+
+			if (h.entry->path == fromKey)
+			{
+				target = h.entry;
+				break;
+			}
+		}
+
+		if (!target)
+			target = stdFallback;
+
+		if (!target)
+			return out;
+
+		return Semantic::FindReferences(m_Data.m_Usr, files, target->usr, limit);
+	}
+
 	void ProjectIndex::IndexFileInto(const std::string& path, Data& out) const
 	{
 		const std::string key = NormalizePath(path);
@@ -196,10 +324,10 @@ namespace Frostnux {
 		out.m_Includes[key] = std::move(includes);
 	}
 
-	void ProjectIndex::IndexUsrFile(const std::string& path, const std::u32string& text, std::vector<std::string>& includes, Data& out) const
+	void ProjectIndex::IndexUsrFile(const std::string& path, std::u32string_view text, std::vector<std::string>& includes, Data& out, bool withBodies) const
 	{
 		Language::FileTable files;
-		const Language::FileId id = files.Add(path, text);
+		const Language::FileId id = files.Add(path, std::u32string(text));
 
 		if (!id)
 			return;
@@ -241,7 +369,10 @@ namespace Frostnux {
 		}
 
 		std::vector<Language::Definition> defs;
-		Language::Cpp::ParseDeclarations(id, stream, defs);
+		Language::Cpp::DeclOptions options;
+		options.indexBodies = withBodies;
+
+		Language::Cpp::ParseDeclarations(id, stream, defs, nullptr, options);
 		out.m_Usr.AddFile(path, std::move(defs));
 	}
 
@@ -251,6 +382,7 @@ namespace Frostnux {
 
 		std::unique_lock<std::shared_mutex> lock(m_Mutex);
 		RemoveFileFrom(key, m_Data);
+		m_BodyFiles.erase(key);
 	}
 
 	void ProjectIndex::RemoveFileFrom(const std::string& path, Data& out) const

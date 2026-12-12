@@ -279,6 +279,7 @@ namespace Frostnux {
 		{
 			if (key == FX_KEY_G)			{ openInputPopup(InputPopupMode::GoToLine);	return true; }
 			if (key == FX_KEY_T)			{ openInputPopup(InputPopupMode::GoToSymbol);	return true; }
+			if (key == FX_KEY_SPACE)		{ triggerCompletion(true);					return true; }
 			if (shift && key == FX_KEY_F12)	{ openRefPanel();					return true; }
 		}
 
@@ -291,6 +292,7 @@ namespace Frostnux {
 		if (!ctrl && !alt)
 		{
 			if (key == FX_KEY_F12) { goToDefinition();	return true; }
+			if (key == FX_KEY_F2) { openInputPopup(InputPopupMode::Rename); return true; }
 		}
 
 		if (ctrl)

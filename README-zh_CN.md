@@ -9,9 +9,9 @@
 <em>「霜砧」为本项目的中文名，工程名仍使用 <code>Frostnux</code>。</em>
 
 [![License](https://img.shields.io/badge/许可证-Apache_2.0-blue.svg)](./LICENSE)
-[![Version](https://img.shields.io/badge/版本-2026.4.1-cyan.svg)]()
-[![Platform](https://img.shields.io/badge/平台-Windows%20%7C%20Linux(测试中)-lightgrey.svg)]()
-[![Language](https://img.shields.io/badge/语言-C%2B%2B20-blue.svg)]()
+[![Version](https://img.shields.io/badge/版本-2027.1-cyan.svg)]()
+[![Platform](https://img.shields.io/badge/平台-Windows%20%7C%20Linux-lightgrey.svg)]()
+[![Language](https://img.shields.io/badge/语言-C%2B%2B23-blue.svg)]()
 
 [English](./README.md) | [简体中文](./README-zh_CN.md) | [繁體中文](./README-zh_TW.md) | [Русский](./README-ru.md) | [Magyar](./README-hu.md)
 
@@ -62,7 +62,7 @@
 
 ## 🛠️ 从源码构建
 
-*(环境要求：支持 C++20 的编译器，OpenGL)*
+*(环境要求：支持 C++23 的编译器，OpenGL)*
 
 ```bash
 # 克隆仓库

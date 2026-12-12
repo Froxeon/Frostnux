@@ -169,4 +169,50 @@ namespace Frostnux {
 		uint64_t m_Revision = 0;
 	};
 
+	[[nodiscard]] inline std::u32string textOf(const TextBuffer& buffer)
+	{
+		const int lines = buffer.lineCount();
+
+		if (lines <= 0)
+			return {};
+
+		std::size_t total = 0;
+
+		for (int i = 0; i < lines; ++i)
+			total += buffer.line(i).size() + 1;
+
+		std::u32string out;
+		out.reserve(total);
+
+		for (int i = 0; i < lines; ++i)
+		{
+			out.append(buffer.line(i));
+
+			if (i + 1 < lines)
+				out.push_back(U'\n');
+		}
+
+		return out;
+	}
+
+	[[nodiscard]] inline std::size_t offsetOf(const TextBuffer& buffer, Position p)
+	{
+		const int lines = buffer.lineCount();
+
+		if (lines <= 0)
+			return 0;
+
+		const int line = std::clamp(p.line, 0, lines - 1);
+
+		std::size_t offset = 0;
+
+		for (int i = 0; i < line; ++i)
+			offset += buffer.line(i).size() + 1;
+
+		const int width = static_cast<int>(buffer.line(line).size());
+		const std::size_t col = static_cast<std::size_t>(std::clamp(p.col, 0, width));
+
+		return offset + col;
+	}
+
 }

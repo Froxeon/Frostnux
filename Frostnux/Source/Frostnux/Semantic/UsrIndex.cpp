@@ -218,4 +218,38 @@ namespace Frostnux::Semantic
 			return nullptr;
 		return &it->second;
 	}
+
+	void UsrIndex::CollectFileEntries(const std::string& path, std::vector<const UsrEntry*>& out) const
+	{
+		auto it = m_Files.find(path);
+
+		if (it == m_Files.end())
+			return;
+
+		for (const auto& usr : it->second)
+		{
+			auto uit = m_ByUsr.find(usr);
+
+			if (uit == m_ByUsr.end())
+				continue;
+
+			for (const auto& e : uit->second)
+			{
+				if (e.path == path)
+					out.push_back(&e);
+			}
+		}
+	}
+
+	std::vector<std::string> UsrIndex::Files() const
+	{
+		std::vector<std::string> out;
+		out.reserve(m_Files.size());
+
+		for (const auto& f : m_Files)
+			out.push_back(f.first);
+
+		std::sort(out.begin(), out.end());
+		return out;
+	}
 }

@@ -237,6 +237,8 @@ namespace Frostnux {
 		void drawReferenceHighlights(Tab& t, float textX, float textY, float textW, float textH);
 
 		void triggerCompletion(bool force);
+		bool tryMemberCompletion(Tab& t, Position cur);
+		void placeCompletionPopup(Tab& t, int replaceStart);
 		void cancelCompletion();
 		void moveCompletion(int dir);
 		void acceptCompletion();
@@ -364,7 +366,7 @@ namespace Frostnux {
 		void selectNextOccurrence(Tab& t);
 		[[nodiscard]] Position findNextOccurrence(Tab& t, std::u32string_view word, Position after) const;
 
-		enum class InputPopupMode : uint8_t { None, GoToLine, GoToSymbol };
+		enum class InputPopupMode : uint8_t { None, GoToLine, GoToSymbol, Rename };
 
 		struct SymbolCopy
 		{
@@ -395,6 +397,7 @@ namespace Frostnux {
 
 		struct RefPanelItem
 		{
+			std::string		path;
 			int line = 0;
 			int colStart = 0;
 			int colEnd = 0;
@@ -415,6 +418,7 @@ namespace Frostnux {
 		void openRefPanel();
 		void drawRefPanel();
 		void jumpToRefItem(int idx);
+		void performRename(std::u32string_view newName);
 
 		struct FoldRegion
 		{

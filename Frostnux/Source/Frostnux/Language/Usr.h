@@ -16,6 +16,7 @@ namespace Frostnux::Language
 		inline constexpr char32_t Alias		= U'T';
 		inline constexpr char32_t Function	= U'F';
 		inline constexpr char32_t Variable	= U'V';
+		inline constexpr char32_t Block		= U'B';
 	}
 
 	[[nodiscard]] char32_t		UsrPrefixOf(LangId lang);

@@ -9,9 +9,9 @@
 <em>Chinese name: <strong> 霜砧 </strong>. The repository remains <code> Frostnux </code>.</em>
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
-[![Version](https://img.shields.io/badge/Version-2026.4.1-cyan.svg)]()
-[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux(Testing)-lightgrey.svg)]()
-[![Language](https://img.shields.io/badge/Language-C%2B%2B20-blue.svg)]()
+[![Version](https://img.shields.io/badge/Version-2027.1-cyan.svg)]()
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-lightgrey.svg)]()
+[![Language](https://img.shields.io/badge/Language-C%2B%2B23-blue.svg)]()
 
 [English](./README.md) | [简体中文](./README-zh_CN.md) | [繁體中文](./README-zh_TW.md) | [Русский](./README-ru.md) | [Magyar](./README-hu.md)
 
@@ -62,7 +62,7 @@ You can download the latest pre-built binaries for Windows and Linux from our of
 
 ## 🛠️ Build from Source
 
-*(Requirements: C++20 compatible compiler, OpenGL)*
+*(Requirements: C++23 compatible compiler, OpenGL)*
 
 ```bash
 # Clone the repository

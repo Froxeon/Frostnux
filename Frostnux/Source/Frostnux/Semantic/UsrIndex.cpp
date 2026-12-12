@@ -30,15 +30,25 @@ namespace Frostnux::Semantic
 
 			UsrEntry e;
 			e.name = LastSegment(d.usr);
-			e.usr = std::move(d.usr);
+			e.usr = d.usr;
+			e.parentUsr = std::move(d.parentUsr);
+			e.qualifiedName = std::move(d.qualifiedName);
+			e.typeText = std::move(d.typeText);
+			e.bases = std::move(d.bases);
 			e.path = path;
 			e.line = d.line;
 			e.column = d.column;
 			e.offset = d.offset;
 			e.kind = d.kind;
 			e.flags = d.flags;
+			e.isScope = d.isScope;
 
 			owned.push_back(e.usr);
+
+			if (m_ByQualified.find(e.qualifiedName) == m_ByQualified.end())
+				m_ByQualified.emplace(e.qualifiedName, e);
+
+			m_Children[e.parentUsr].push_back(e);
 			m_ByName[e.name].push_back(e);
 			m_ByUsr[e.usr].push_back(std::move(e));
 			++m_Count;
@@ -58,13 +68,27 @@ namespace Frostnux::Semantic
 				continue;
 
 			auto& bucket = uit->second;
-			const std::u32string name = LastSegment(usr);
-
 			const std::size_t before = bucket.size();
+
+			std::vector<std::u32string> parents;
+			std::vector<std::u32string> names;
+			std::vector<std::u32string> quals;
+
+			for (const auto& e : bucket)
+			{
+				if (e.path != path)
+					continue;
+
+				parents.push_back(e.parentUsr);
+				names.push_back(e.name);
+				quals.push_back(e.qualifiedName);
+			}
+
 			bucket.erase(std::remove_if(bucket.begin(), bucket.end(),
 				[&](const UsrEntry& e) { return e.path == path; }), bucket.end());
 
 			const std::size_t removed = before - bucket.size();
+
 			if (removed == 0)
 				continue;
 
@@ -74,14 +98,31 @@ namespace Frostnux::Semantic
 			if (bucket.empty())
 				m_ByUsr.erase(uit);
 
-			auto nit = m_ByName.find(name);
-			if (nit != m_ByName.end())
+			for (std::size_t i = 0; i < names.size(); ++i)
 			{
-				auto& nb = nit->second;
-				nb.erase(std::remove_if(nb.begin(), nb.end(),
-					[&](const UsrEntry& e) { return e.path == path; }), nb.end());
-				if (nb.empty())
-					m_ByName.erase(nit);
+				auto nit = m_ByName.find(names[i]);
+				if (nit != m_ByName.end())
+				{
+					auto& nb = nit->second;
+					nb.erase(std::remove_if(nb.begin(), nb.end(),
+						[&](const UsrEntry& e) { return e.path == path && e.usr == usr; }), nb.end());
+					if (nb.empty())
+						m_ByName.erase(nit);
+				}
+
+				auto cit = m_Children.find(parents[i]);
+				if (cit != m_Children.end())
+				{
+					auto& cb = cit->second;
+					cb.erase(std::remove_if(cb.begin(), cb.end(),
+						[&](const UsrEntry& e) { return e.path == path && e.usr == usr; }), cb.end());
+					if (cb.empty())
+						m_Children.erase(cit);
+				}
+
+				auto qit = m_ByQualified.find(quals[i]);
+				if (qit != m_ByQualified.end() && qit->second.path == path && qit->second.usr == usr)
+					m_ByQualified.erase(qit);
 			}
 		}
 
@@ -92,6 +133,8 @@ namespace Frostnux::Semantic
 	{
 		m_ByUsr.clear();
 		m_ByName.clear();
+		m_Children.clear();
+		m_ByQualified.clear();
 		m_Files.clear();
 		m_Count = 0;
 	}
@@ -158,5 +201,21 @@ namespace Frostnux::Semantic
 		}
 
 		return nullptr;
+	}
+
+	const UsrEntry* UsrIndex::FindQualified(std::u32string_view qualifiedName) const
+	{
+		auto it = m_ByQualified.find(std::u32string(qualifiedName));
+		if (it == m_ByQualified.end())
+			return nullptr;
+		return &it->second;
+	}
+
+	const std::vector<UsrEntry>* UsrIndex::ChildrenOf(std::u32string_view parentUsr) const
+	{
+		auto it = m_Children.find(std::u32string(parentUsr));
+		if (it == m_Children.end())
+			return nullptr;
+		return &it->second;
 	}
 }

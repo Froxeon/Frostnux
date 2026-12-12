@@ -1,0 +1,185 @@
+#include "fxpch.h"
+#include "MemberCompletion.h"
+#include "MemberResolver.h"
+
+#include <algorithm>
+
+namespace Frostnux::Semantic
+{
+	namespace
+	{
+		bool IsIdentChar(char32_t c)
+		{
+			return (c >= U'a' && c <= U'z') || (c >= U'A' && c <= U'Z') || (c >= U'0' && c <= U'9') || c == U'_';
+		}
+
+		bool StartsWith(std::u32string_view text, std::u32string_view prefix)
+		{
+			return text.size() >= prefix.size() && text.compare(0, prefix.size(), prefix) == 0;
+		}
+	}
+
+	MemberAccessKind ParseMemberAccess(std::u32string_view text, std::size_t caret, std::u32string& target, std::u32string& prefix)
+	{
+		target.clear();
+		prefix.clear();
+
+		if (caret > text.size())
+			caret = text.size();
+
+		std::size_t p = caret;
+
+		while (p > 0 && IsIdentChar(text[p - 1]))
+			--p;
+
+		prefix.assign(text.substr(p, caret - p));
+
+		std::size_t q = p;
+
+		while (q > 0 && text[q - 1] == U' ')
+			--q;
+
+		MemberAccessKind kind = MemberAccessKind::None;
+
+		if (q >= 2 && text[q - 1] == U'>' && text[q - 2] == U'-')
+		{
+			kind = MemberAccessKind::Arrow;
+			q -= 2;
+		}
+		else if (q >= 2 && text[q - 1] == U':' && text[q - 2] == U':')
+		{
+			kind = MemberAccessKind::Scope;
+			q -= 2;
+		}
+		else if (q >= 1 && text[q - 1] == U'.')
+		{
+			kind = MemberAccessKind::Dot;
+			--q;
+		}
+		else
+		{
+			return MemberAccessKind::None;
+		}
+
+		std::size_t r = q;
+
+		while (r > 0)
+		{
+			const char32_t c = text[r - 1];
+
+			if (IsIdentChar(c) || c == U':' || c == U'.' || c == U'>' || c == U'-')
+				--r;
+			else
+				break;
+		}
+
+		std::u32string chunk(text.substr(r, q - r));
+
+		while (!chunk.empty() && (chunk.back() == U'.' || chunk.back() == U'>' || chunk.back() == U'-' || chunk.back() == U':'))
+			chunk.pop_back();
+
+		if (chunk.empty())
+			return MemberAccessKind::None;
+
+		if (kind == MemberAccessKind::Scope)
+		{
+			target = std::move(chunk);
+			return kind;
+		}
+
+		std::size_t cut = 0;
+
+		for (std::size_t i = 0; i < chunk.size(); ++i)
+		{
+			if (chunk[i] == U'.')
+				cut = i + 1;
+		}
+
+		const std::size_t arrow = chunk.rfind(U"->");
+
+		if (arrow != std::u32string::npos && arrow + 2 > cut)
+			cut = arrow + 2;
+
+		target = chunk.substr(cut);
+		return kind;
+	}
+
+	std::vector<CompletionItem> CompleteMembers(const UsrIndex& index, std::u32string_view text, std::size_t caret, const std::string& fromFile, std::size_t limit)
+	{
+		std::vector<CompletionItem> out;
+
+		std::u32string target;
+		std::u32string prefix;
+
+		const MemberAccessKind kind = ParseMemberAccess(text, caret, target, prefix);
+
+		if (kind == MemberAccessKind::None || target.empty())
+			return out;
+
+		const UsrEntry* record = nullptr;
+
+		if (kind == MemberAccessKind::Scope)
+		{
+			record = ResolveRecord(index, target);
+		}
+		else
+		{
+			const std::vector<UsrHit> hits = index.FindByName(target, fromFile, 32);
+
+			for (const auto& h : hits)
+			{
+				if (!h.entry)
+					continue;
+
+				const std::u32string_view typeName = TypeNameOf(h.entry->typeText);
+
+				if (typeName.empty())
+					continue;
+
+				record = ResolveRecord(index, typeName);
+
+				if (record)
+					break;
+			}
+
+			if (!record)
+				record = ResolveRecord(index, target);
+		}
+
+		if (!record)
+			return out;
+
+		std::vector<const UsrEntry*> members;
+		CollectMembers(index, record->usr, members);
+
+		for (const auto* m : members)
+		{
+			if (!m || m->name.empty())
+				continue;
+
+			if (!prefix.empty() && !StartsWith(m->name, prefix))
+				continue;
+
+			CompletionItem item;
+			item.name = m->name;
+			item.detail = m->typeText;
+			item.usr = m->usr;
+			item.kind = m->kind;
+			item.priority = m->path == fromFile ? 0 : 1;
+			out.push_back(std::move(item));
+		}
+
+		std::stable_sort(out.begin(), out.end(),
+			[](const CompletionItem& a, const CompletionItem& b)
+			{
+				if (a.priority != b.priority)
+					return a.priority < b.priority;
+				return a.name < b.name;
+			});
+
+		if (out.size() > limit)
+			out.resize(limit);
+
+		return out;
+	}
+}

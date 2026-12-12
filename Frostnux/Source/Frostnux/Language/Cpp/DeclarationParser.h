@@ -20,6 +20,8 @@ namespace Frostnux::Language::Cpp
 		Enumerator,
 		Function,
 		Method,
+		Field,
+		Variable,
 		Alias,
 	};
 

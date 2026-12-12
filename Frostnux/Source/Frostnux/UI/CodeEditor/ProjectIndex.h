@@ -77,7 +77,6 @@ namespace Frostnux {
 		void IndexFileInto(const std::string& path, Data& out) const;
 		void IndexUsrFile(const std::string& path, const std::u32string& text, std::vector<std::string>& includes, Data& out) const;
 		void RemoveFileFrom(const std::string& path, Data& out) const;
-		void ParseIncludes(const std::string& path, const std::u32string& text, std::vector<std::string>& out) const;
 
 		std::string					m_Root;
 		std::vector<std::string>	m_IncludeDirs;

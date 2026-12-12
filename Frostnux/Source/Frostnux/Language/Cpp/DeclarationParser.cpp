@@ -1,6 +1,7 @@
 #include "fxpch.h"
 #include "DeclarationParser.h"
 #include "Frostnux/Language/Usr.h"
+#include "TypeClause.h"
 
 #include <map>
 
@@ -72,6 +73,7 @@ namespace Frostnux::Language::Cpp
 
 			void Emit(std::size_t nameIdx, std::u32string_view parentUsr, std::u32string_view parentName, CppDeclKind kind, std::u32string_view sig, std::vector<Definition>& out);
 			void EmitNamed(std::size_t atIdx, std::u32string_view name, std::u32string_view parentUsr, std::u32string_view parentName, CppDeclKind kind, std::u32string_view sig, std::vector<Definition>& out, uint8_t flags);
+			void EmitNamed(std::size_t atIdx, std::u32string_view name, std::u32string_view parentUsr, std::u32string_view parentName, CppDeclKind kind, std::u32string_view sig, std::u32string_view typeText, std::vector<Definition>& out, uint8_t flags);
 			void OpenScope(std::u32string usr, std::u32string name, ScopeKind kind);
 			void PopScopeAt(int depth);
 
@@ -86,6 +88,7 @@ namespace Frostnux::Language::Cpp
 			void HandleUsing(std::size_t& i, std::vector<Definition>& out);
 			void HandleEnumerator(std::size_t& i, std::vector<Definition>& out);
 			bool HandleCallLike(std::size_t& i, std::vector<Definition>& out);
+			void HandleDeclarators(std::size_t k, std::size_t end, std::vector<Definition>& out);
 
 			FileId								m_File;
 			const std::vector<ExpandedToken>&	m_T;
@@ -232,14 +235,20 @@ namespace Frostnux::Language::Cpp
 
 		void Parser::Emit(std::size_t nameIdx, std::u32string_view parentUsr, std::u32string_view parentName, CppDeclKind kind, std::u32string_view sig, std::vector<Definition>& out)
 		{
-			EmitNamed(nameIdx, Text(nameIdx), parentUsr, parentName, kind, sig, out, CppDefNone);
+			EmitNamed(nameIdx, Text(nameIdx), parentUsr, parentName, kind, sig, {}, out, CppDefNone);
 		}
 
 		void Parser::EmitNamed(std::size_t atIdx, std::u32string_view name, std::u32string_view parentUsr, std::u32string_view parentName, CppDeclKind kind, std::u32string_view sig, std::vector<Definition>& out, uint8_t flags)
 		{
+			EmitNamed(atIdx, name, parentUsr, parentName, kind, sig, {}, out, flags);
+		}
+
+		void Parser::EmitNamed(std::size_t atIdx, std::u32string_view name, std::u32string_view parentUsr, std::u32string_view parentName, CppDeclKind kind, std::u32string_view sig, std::u32string_view typeText, std::vector<Definition>& out, uint8_t flags)
+		{
 			Definition d;
 			d.usr = UsrAppend(parentUsr, SigilOf(kind), name);
 			d.parentUsr.assign(parentUsr.begin(), parentUsr.end());
+			d.typeText.assign(typeText.begin(), typeText.end());
 
 			if (parentName.empty())
 				d.qualifiedName.assign(name.begin(), name.end());
@@ -322,6 +331,9 @@ namespace Frostnux::Language::Cpp
 			while (IsIdent(k))
 			{
 				Emit(k, parentUsr, parentName, CppDeclKind::Namespace, {}, out);
+
+				if (!out.empty())
+					out.back().isScope = true;
 
 				const std::u32string_view name = Text(k);
 
@@ -419,6 +431,52 @@ namespace Frostnux::Language::Cpp
 
 			Emit(nameIdx, CurUsr(), CurName(), kind, {}, out);
 
+			if (!out.empty())
+				out.back().isScope = true;
+
+			if (IsPunct(stop, U":") && !out.empty())
+			{
+				std::size_t segStart = stop + 1;
+				int depth = 0;
+
+				for (std::size_t j = stop + 1; j < b; ++j)
+				{
+					if (IsPunct(j, U"<"))
+					{
+						++depth;
+						continue;
+					}
+
+					if (IsPunct(j, U">"))
+					{
+						if (depth > 0)
+							--depth;
+						continue;
+					}
+
+					if (IsPunct(j, U">>"))
+					{
+						depth = depth > 1 ? depth - 2 : 0;
+						continue;
+					}
+
+					if (depth == 0 && IsPunct(j, U","))
+					{
+						const CppType base = ParseTypeClause(m_T, segStart, j);
+
+						if (base.kind == CppTypeKind::Named && !base.name.empty())
+							out.back().bases.push_back(base.name);
+
+						segStart = j + 1;
+					}
+				}
+
+				const CppType tail = ParseTypeClause(m_T, segStart, b);
+
+				if (tail.kind == CppTypeKind::Named && !tail.name.empty())
+					out.back().bases.push_back(tail.name);
+			}
+
 			if (IsPunct(b, U"{"))
 			{
 				std::u32string name(Text(nameIdx));
@@ -452,7 +510,12 @@ namespace Frostnux::Language::Cpp
 				++b;
 
 			if (have)
+			{
 				Emit(nameIdx, CurUsr(), CurName(), CppDeclKind::Enum, {}, out);
+
+				if (!out.empty())
+					out.back().isScope = true;
+			}
 
 			if (have && IsPunct(b, U"{"))
 			{
@@ -574,7 +637,17 @@ namespace Frostnux::Language::Cpp
 
 			bool emitted = false;
 
-			if (paren < end && paren > k && IsIdent(paren - 1))
+			bool hasInit = false;
+			for (std::size_t j = k; j < paren && j < end; ++j)
+			{
+				if (IsPunct(j, U"="))
+				{
+					hasInit = true;
+					break;
+				}
+			}
+
+			if (!hasInit && paren < end && paren > k && IsIdent(paren - 1))
 			{
 				const std::size_t nameIdx = paren - 1;
 				const std::u32string_view name = Text(nameIdx);
@@ -607,7 +680,7 @@ namespace Frostnux::Language::Cpp
 				else if (parts.front() > k && (IsPunct(parts.front() - 1, U".") || IsPunct(parts.front() - 1, U"->")))
 					blocked = true;
 
-				if (!blocked && name != U"operator" && name != U"sizeof" && name != U"decltype")
+				if (!blocked && name != U"operator" && name != U"sizeof" && name != U"decltype" && name != U"static_assert" && name != U"alignof" && name != U"alignas" && name != U"assert")
 				{
 					const std::size_t close = MatchPair(paren, U'(', U')');
 					const std::size_t last = close >= Size() ? paren : close;
@@ -664,9 +737,13 @@ namespace Frostnux::Language::Cpp
 						}
 					}
 
-					EmitNamed(nameIdx, tile, parentUsr, parentName, kind, sig, out, dflags);
+					EmitNamed(nameIdx, tile, parentUsr, parentName, kind, sig, FormatType(ParseTypeClause(m_T, k, nameIdx)), out, dflags);
 					emitted = true;
 				}
+			}
+			else if ((paren >= end || hasInit) && k < end)
+			{
+				HandleDeclarators(k, end, out);
 			}
 
 			if (IsPunct(end, U"{"))
@@ -675,6 +752,115 @@ namespace Frostnux::Language::Cpp
 				i = end + 1;
 
 			return emitted;
+		}
+
+		void Parser::HandleDeclarators(std::size_t k, std::size_t end, std::vector<Definition>& out)
+		{
+			if (k >= end)
+				return;
+
+			const std::u32string_view first = Text(k);
+
+			if (first == U"return" || first == U"goto" || first == U"delete" || first == U"throw"
+				|| first == U"public" || first == U"private" || first == U"protected" || first == U"friend"
+				|| first == U"template" || first == U"static_assert" || first == U"case" || first == U"default"
+				|| first == U"break" || first == U"continue" || first == U"else" || first == U"sizeof")
+				return;
+
+			auto nameOf = [&](std::size_t s, std::size_t e) -> std::size_t
+			{
+				std::size_t idx = 0;
+				bool have = false;
+				int depth = 0;
+
+				for (std::size_t j = s; j < e; ++j)
+				{
+					if (IsPunct(j, U"(") || IsPunct(j, U"<") || IsPunct(j, U"["))
+					{
+						++depth;
+						continue;
+					}
+
+					if (IsPunct(j, U")") || IsPunct(j, U">") || IsPunct(j, U"]"))
+					{
+						if (depth > 0)
+							--depth;
+						continue;
+					}
+
+					if (depth > 0)
+						continue;
+
+					if (IsPunct(j, U"="))
+						break;
+
+					if (IsIdent(j))
+					{
+						idx = j;
+						have = true;
+					}
+				}
+
+				return have ? idx : 0;
+			};
+
+			std::size_t segStart = k;
+			bool haveType = false;
+			std::u32string typeText;
+			int depth = 0;
+
+			for (std::size_t j = k; j <= end; ++j)
+			{
+				const bool atEnd = j >= end;
+
+				if (!atEnd)
+				{
+					if (IsPunct(j, U"(") || IsPunct(j, U"[") || IsPunct(j, U"{"))
+					{
+						++depth;
+						continue;
+					}
+
+					if (IsPunct(j, U")") || IsPunct(j, U"]") || IsPunct(j, U"}"))
+					{
+						if (depth > 0)
+							--depth;
+						continue;
+					}
+
+					if (depth > 0 || !IsPunct(j, U","))
+						continue;
+				}
+
+				const std::size_t nameIdx = nameOf(segStart, j);
+
+				if (nameIdx != 0)
+				{
+					if (!haveType)
+					{
+						if (nameIdx <= segStart)
+							return;
+
+						const CppType type = ParseTypeClause(m_T, segStart, nameIdx);
+
+						if (type.kind == CppTypeKind::Unknown || type.name.empty())
+							return;
+
+						typeText = FormatType(type);
+						haveType = true;
+					}
+
+					const bool blocked = nameIdx > segStart && (IsPunct(nameIdx - 1, U".") || IsPunct(nameIdx - 1, U"->") || IsPunct(nameIdx - 1, U"::"));
+
+					if (!blocked)
+					{
+						const CppDeclKind kind = CurKind() == ScopeKind::Record ? CppDeclKind::Field : CppDeclKind::Variable;
+						EmitNamed(nameIdx, Text(nameIdx), CurUsr(), CurName(), kind, {}, typeText, out, CppDefNone);
+					}
+				}
+
+				segStart = j + 1;
+			}
 		}
 
 		void Parser::Run(std::vector<Definition>& out, DeclStats* stats)
@@ -744,6 +930,12 @@ namespace Frostnux::Language::Cpp
 				if (Is(i, U"extern"))
 				{
 					i += (i + 1 < Size() && KindOf(i + 1) == TokenKind::String) ? 2 : 1;
+					continue;
+				}
+
+				if ((Is(i, U"public") || Is(i, U"private") || Is(i, U"protected")) && IsPunct(i + 1, U":"))
+				{
+					i += 2;
 					continue;
 				}
 

@@ -274,31 +274,6 @@ namespace Frostnux {
 		out.m_Usr.RemoveFile(key);
 	}
 
-	void ProjectIndex::ParseIncludes(const std::string& path, const std::u32string& text, std::vector<std::string>& out) const
-	{
-		Language::FileTable files;
-		const Language::FileId id = files.Add(path, text);
-		if (!id) return;
-
-		Language::Cpp::PPConfig cfg;
-		cfg.mode = Language::Cpp::PPMode::IncludesOnly;
-
-		if (!m_Root.empty())
-			cfg.includeDirs.emplace_back(m_Root);
-
-		for (const auto& d : m_IncludeDirs)
-			cfg.includeDirs.emplace_back(d);
-
-		for (const auto& d : m_SystemDirs)
-			cfg.systemDirs.emplace_back(d);
-
-		Language::Cpp::Preprocessor pp(files, cfg);
-		const Language::Cpp::PPResult r = pp.Run(id);
-
-		for (const auto& e : r.includes)
-			out.push_back(NormalizePath(files.Path(e.second).generic_string()));
-	}
-
 	std::vector<SymbolMatch> ProjectIndex::FindSymbol(std::u32string_view name, const std::string& fromFile, int maxResults) const
 	{
 		std::vector<SymbolMatch> out;

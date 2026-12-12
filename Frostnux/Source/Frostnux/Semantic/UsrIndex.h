@@ -13,13 +13,18 @@ namespace Frostnux::Semantic
 	struct UsrEntry
 	{
 		std::u32string	usr;
+		std::u32string	parentUsr;
+		std::u32string	qualifiedName;
 		std::u32string	name;
+		std::u32string	typeText;
+		std::vector<std::u32string> bases;
 		std::string		path;
 		uint32_t		line = 0;
 		uint32_t		column = 0;
 		uint32_t		offset = 0;
 		uint8_t			kind = 0;
 		uint8_t			flags = 0;
+		bool			isScope = false;
 	};
 
 	struct UsrHit
@@ -41,10 +46,14 @@ namespace Frostnux::Semantic
 		[[nodiscard]] std::vector<UsrHit> FindByName(std::u32string_view name, const std::string& fromFile, std::size_t maxResults) const;
 		[[nodiscard]] const UsrEntry* BestDefinition(std::u32string_view usr, const std::string& preferFile) const;
 		[[nodiscard]] const UsrEntry* FindInFile(const std::string& path, std::u32string_view name) const;
+		[[nodiscard]] const UsrEntry* FindQualified(std::u32string_view qualifiedName) const;
+		[[nodiscard]] const std::vector<UsrEntry>* ChildrenOf(std::u32string_view parentUsr) const;
 
 	private:
 		std::unordered_map<std::u32string, std::vector<UsrEntry>>		m_ByUsr;
 		std::unordered_map<std::u32string, std::vector<UsrEntry>>		m_ByName;
+		std::unordered_map<std::u32string, std::vector<UsrEntry>>		m_Children;
+		std::unordered_map<std::u32string, UsrEntry>					m_ByQualified;
 		std::unordered_map<std::string, std::vector<std::u32string>>	m_Files;
 		std::size_t														m_Count = 0;
 	};

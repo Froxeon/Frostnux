@@ -16,12 +16,15 @@ namespace Frostnux::Language
 		std::u32string	parentUsr;
 		std::u32string	qualifiedName;
 		std::u32string	signature;
+		std::u32string	typeText;
+		std::vector<std::u32string> bases;
 		FileId			file;
 		uint32_t		offset = 0;
 		uint32_t		line = 0;
 		uint32_t		column = 0;
 		uint8_t			kind = 0;
 		uint8_t			flags = 0;
+		bool			isScope = false;
 	};
 
 	class IFrontend

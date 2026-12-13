@@ -1,3 +1,4 @@
+#include "Frostnux/UI/uiTools/TextRenderer.h"
 #pragma once
 #include <glad/glad.h>
 #include "Frostnux/Managers/FontManager.h"

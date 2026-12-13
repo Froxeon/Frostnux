@@ -13,7 +13,7 @@ namespace Frostnux::Semantic
 		using Language::Cpp::Lexer;
 		using Language::Cpp::Token;
 		using Language::Cpp::TokenKind;
-		using Language::Cpp::CppDeclKind;
+		using Language::SymbolKind;
 
 		struct Tk
 		{
@@ -209,9 +209,9 @@ namespace Frostnux::Semantic
 
 		bool ReturnTypeOf(const UsrEntry& entry, std::u32string& out)
 		{
-			const auto kind = static_cast<CppDeclKind>(entry.kind);
+			const SymbolKind kind = entry.kind;
 
-			if (kind != CppDeclKind::Function && kind != CppDeclKind::Method)
+			if (kind != SymbolKind::Function && kind != SymbolKind::Method)
 				return false;
 
 			const std::u32string_view text = Trim(entry.typeText);

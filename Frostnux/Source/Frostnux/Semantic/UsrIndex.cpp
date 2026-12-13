@@ -42,6 +42,7 @@ namespace Frostnux::Semantic
 			e.kind = d.kind;
 			e.flags = d.flags;
 			e.isScope = d.isScope;
+		e.hasBody = d.hasBody;
 
 			owned.push_back(e.usr);
 

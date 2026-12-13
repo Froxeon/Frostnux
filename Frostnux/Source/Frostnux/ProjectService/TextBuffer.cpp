@@ -1,5 +1,5 @@
 #include "fxpch.h"
-#include "TextBuffer.h"
+#include "Frostnux/ProjectService/TextBuffer.h"
 #include <iterator>
 
 namespace Frostnux {

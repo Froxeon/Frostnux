@@ -1,6 +1,6 @@
 #pragma once
-#include "TextBuffer.h"
-#include "SymbolIndex.h"
+#include "Frostnux/ProjectService/TextBuffer.h"
+#include "Frostnux/ProjectService/SymbolIndex.h"
 #include "Frostnux/Language/Cpp/Lexer.h"
 #include <vector>
 

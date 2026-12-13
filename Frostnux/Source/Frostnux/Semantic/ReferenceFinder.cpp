@@ -97,7 +97,7 @@ namespace Frostnux::Semantic
 			if (!parent)
 				return false;
 
-			return parent->kind == static_cast<uint8_t>(Language::Cpp::CppDeclKind::Namespace);
+			return parent->kind == Language::SymbolKind::Namespace;
 		}
 
 		bool EndsWithQualified(std::u32string_view chain, std::u32string_view qualified)
@@ -210,9 +210,9 @@ namespace Frostnux::Semantic
 				}
 				else
 				{
-					const auto targetKind = static_cast<Language::Cpp::CppDeclKind>(target->kind);
+					const Language::SymbolKind targetKind = target->kind;
 
-					if (targetKind == Language::Cpp::CppDeclKind::Method || targetKind == Language::Cpp::CppDeclKind::Field)
+					if (targetKind == Language::SymbolKind::Method || targetKind == Language::SymbolKind::Field)
 					{
 						const std::u32string scope = EnclosingRecordUsr(index, path, t.offset);
 

@@ -1,9 +1,11 @@
 #include <fxpch.h>
+#include "Frostnux/Managers/SettingsManager.h"
+#include "Frostnux/Managers/Language.h"
+#include "Frostnux/Managers/Theme.h"
+#include "Global.h"
 #include "SettingsManager.h"
 #include "Frostnux/Core/Log.h"
 #include "Frostnux/Core/Application.h"
-#include "Frostnux/ui/uiTools/SolutionExplorer.h"
-#include "Frostnux/ui/CodeEditor/Highlighter.h"
 
 namespace Frostnux {
 
@@ -142,7 +144,6 @@ namespace Frostnux {
 		m_Settings.fontSize = (int)s_FontSize;
 		m_Settings.languageIndex = (int)LanguageManager::GetCurrentLanguage();
 		m_Settings.themeIndex = (int)ThemeManager::GetCurrentTheme();
-		m_Settings.tokenIndex = EditorTheme::GetTokenCount();
 
 		if (Application::HasInstance())
 		{
@@ -268,15 +269,13 @@ namespace Frostnux {
 
 		m_bProjectLoaded = true;
 
-		SolutionExplorer::SetScrollY(m_ProjectSettings.solutionExplorerScrollY);
-	}
+		}
 
 	void SettingsManager::SaveProject()
 	{
 		if (!m_bProjectLoaded)
 			return;
 
-		m_ProjectSettings.solutionExplorerScrollY = SolutionExplorer::GetScrollY();
 
 		nlohmann::json j;
 		j["openFiles"] = m_ProjectSettings.openFiles;

@@ -1,4 +1,5 @@
 #include "fxpch.h"
+#include "Frostnux/Core/Jobs.h"
 #include "ProcessRunner.h"
 
 #include <mutex>
@@ -86,9 +87,12 @@ namespace Frostnux {
 
 	void ProcessRunner::TerminateAll()
 	{
-		std::lock_guard<std::mutex> lock(s_ProcessMutex);
-		for (HANDLE h : s_Processes)
-			TerminateProcess(h, 1);
+		{
+			std::lock_guard<std::mutex> lock(s_ProcessMutex);
+			for (HANDLE h : s_Processes)
+				TerminateProcess(h, 1);
+		}
+		JobPool::Get().JoinAll();
 	}
 
 	struct PipePair
@@ -181,7 +185,7 @@ namespace Frostnux {
 
 	void ProcessRunner::Run(const std::vector<std::string>& argv, const std::string& workingDir, std::function<void(const std::string&)> onOutput, std::function<void(int)> onExit)
 	{
-		std::thread([argv, workingDir, onOutput, onExit]()
+		JobPool::Get().Submit([argv, workingDir, onOutput, onExit]()
 		{
 			PipePair pipe;
 			PROCESS_INFORMATION pi{};
@@ -212,7 +216,7 @@ namespace Frostnux {
 			RetireProcess(pi.hProcess);
 
 			if (onExit) onExit(static_cast<int>(exitCode));
-		}).detach();
+		});
 	}
 
 	int ProcessRunner::RunSync(const std::vector<std::string>& argv, const std::string& workingDir, std::function<void(const std::string&)> onOutput)
@@ -285,9 +289,12 @@ namespace Frostnux {
 
 	void ProcessRunner::TerminateAll()
 	{
-		std::lock_guard<std::mutex> lock(s_ProcessMutex);
-		for (pid_t pid : s_Processes)
-			kill(-pid, SIGKILL);
+		{
+			std::lock_guard<std::mutex> lock(s_ProcessMutex);
+			for (pid_t pid : s_Processes)
+				kill(-pid, SIGKILL);
+		}
+		JobPool::Get().JoinAll();
 	}
 
 	static bool Spawn(const std::vector<std::string>& argv, const std::string& workingDir, int& outReadFd, pid_t& outPid, std::string& errorOut)
@@ -376,7 +383,7 @@ namespace Frostnux {
 
 	void ProcessRunner::Run(const std::vector<std::string>& argv, const std::string& workingDir, std::function<void(const std::string&)> onOutput, std::function<void(int)> onExit)
 	{
-		std::thread([argv, workingDir, onOutput, onExit]()
+		JobPool::Get().Submit([argv, workingDir, onOutput, onExit]()
 		{
 			int fd = -1;
 			pid_t pid = -1;
@@ -405,7 +412,7 @@ namespace Frostnux {
 			const int exitCode = WaitForExit(pid);
 			RetireProcess(pid);
 			if (onExit) onExit(exitCode);
-		}).detach();
+		});
 	}
 
 	int ProcessRunner::RunSync(const std::vector<std::string>& argv, const std::string& workingDir, std::function<void(const std::string&)> onOutput)

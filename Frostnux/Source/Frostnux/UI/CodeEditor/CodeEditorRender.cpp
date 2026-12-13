@@ -1,7 +1,11 @@
 #include "fxpch.h"
+#include "Frostnux/Managers/FontManager.h"
+#include "Frostnux/Managers/Language.h"
+#include "Frostnux/Managers/Theme.h"
+#include "Frostnux/Language/LanguageRegistry.h"
 #include "CodeEditor.h"
-#include "TextBuffer.h"
-#include "SymbolIndex.h"
+#include "Frostnux/ProjectService/TextBuffer.h"
+#include "Frostnux/ProjectService/SymbolIndex.h"
 #include "../uiLayer.h"
 #include "CodeEditorInternal.h"
 #include "Frostnux/Core/ImeInput.h"
@@ -30,7 +34,7 @@ namespace Frostnux {
 		{
 			if (t->symbolsDirty && (now - t->symbolsDirtyAt) > kDebounceSeconds)
 			{
-				t->symbols.rebuild(t->buffer);
+				t->symbols.rebuild(Language::LanguageRegistry::Get().IndexSource(t->path, textOf(t->buffer)));
 				t->symbolsDirty = false;
 				t->symbolsDirtyAt = 0.0;
 			}

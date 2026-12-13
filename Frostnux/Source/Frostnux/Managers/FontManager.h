@@ -1,11 +1,12 @@
 #pragma once
-#include "Frostnux/ui/uiTools/TextRenderer.h"
 #include <unordered_map>
 #include <string>
 #include <cstdint>
 #include <memory>
 
 namespace Frostnux {
+
+	class TextRenderer;
 
 	enum class FontStyle : uint8_t
 	{
@@ -28,7 +29,7 @@ namespace Frostnux {
 		void UnloadAll();
 	private:
 		FontManager() = default;
-		~FontManager() = default;
+		~FontManager();
 
 		struct FontKey
 		{

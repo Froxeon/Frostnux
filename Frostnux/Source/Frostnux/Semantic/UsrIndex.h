@@ -22,9 +22,10 @@ namespace Frostnux::Semantic
 		uint32_t		line = 0;
 		uint32_t		column = 0;
 		uint32_t		offset = 0;
-		uint8_t			kind = 0;
+		Language::SymbolKind	kind = Language::SymbolKind::Unknown;
 		uint8_t			flags = 0;
 		bool			isScope = false;
+		bool			hasBody = false;
 	};
 
 	struct UsrHit

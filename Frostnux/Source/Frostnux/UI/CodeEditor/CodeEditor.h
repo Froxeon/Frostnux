@@ -1,6 +1,8 @@
+#include "Frostnux/Managers/FontManager.h"
+#include "Frostnux/Managers/Theme.h"
 #pragma once
 #include "Tab.h"
-#include "EditorFileState.h"
+#include "Frostnux/ProjectService/EditorFileState.h"
 #include "Frostnux/BuildSystem/Diagnostic.h"
 
 #include "Frostnux/Events/Event.h"
@@ -18,7 +20,7 @@
 
 #include "Completion.h"
 #include "Navigation.h"
-#include "ProjectIndex.h"
+#include "Frostnux/ProjectService/ProjectIndex.h"
 
 namespace Frostnux {
 

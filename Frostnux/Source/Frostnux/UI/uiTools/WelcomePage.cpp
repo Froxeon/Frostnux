@@ -1,4 +1,7 @@
 #include <fxpch.h>
+#include "Frostnux/UI/uiTools/TextRenderer.h"
+#include "Frostnux/Managers/Language.h"
+#include "Frostnux/Managers/Theme.h"
 #include "WelcomePage.h"
 #include "TextRenderer.h"
 #include "PhotoRenderer.h"

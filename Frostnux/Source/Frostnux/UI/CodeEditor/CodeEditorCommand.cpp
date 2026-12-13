@@ -1,7 +1,7 @@
 #include "fxpch.h"
 #include "CodeEditor.h"
-#include "TextBuffer.h"
-#include "SymbolIndex.h"
+#include "Frostnux/ProjectService/TextBuffer.h"
+#include "Frostnux/ProjectService/SymbolIndex.h"
 #include "../uiLayer.h"
 #include "CodeEditorInternal.h"
 #include "Frostnux/Language/Cpp/DeclarationParser.h"
@@ -13,21 +13,22 @@ namespace Frostnux {
 
 	namespace
 	{
-		CompletionKind KindOfDecl(uint8_t kind)
+		CompletionKind KindOfDecl(Language::SymbolKind kind)
 		{
-			using K = Language::Cpp::CppDeclKind;
+			using K = Language::SymbolKind;
 
-			switch (static_cast<K>(kind))
+			switch (kind)
 			{
 			case K::Function:
 			case K::Method:			return CompletionKind::Function;
-			case K::Class:			return CompletionKind::Class;
+			case K::Type:			return CompletionKind::Class;
 			case K::Struct:			return CompletionKind::Struct;
-			case K::Union:			return CompletionKind::Struct;
 			case K::Enum:			return CompletionKind::Enum;
 			case K::Enumerator:		return CompletionKind::EnumValue;
 			case K::Namespace:		return CompletionKind::Namespace;
+			case K::Module:			return CompletionKind::Namespace;
 			case K::Alias:			return CompletionKind::Type;
+			case K::Field:			return CompletionKind::Member;
 			default:				return CompletionKind::Member;
 			}
 		}

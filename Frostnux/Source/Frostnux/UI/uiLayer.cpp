@@ -1,4 +1,7 @@
 #include <fxpch.h>
+#include "Frostnux/Managers/FontManager.h"
+#include "Frostnux/Managers/Language.h"
+#include "Frostnux/Managers/Theme.h"
 #include "uiLayer.h"
 #include "uiTools/ui.h"
 #include "Frostnux/Core/Log.h"

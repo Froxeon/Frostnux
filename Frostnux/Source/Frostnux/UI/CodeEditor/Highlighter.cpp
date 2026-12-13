@@ -1,4 +1,6 @@
 #include "fxpch.h"
+#include "Frostnux/Managers/FontManager.h"
+#include "Frostnux/Managers/Theme.h"
 #include "Highlighter.h"
 #include "Frostnux/Language/Cpp/Lexer.h"
 

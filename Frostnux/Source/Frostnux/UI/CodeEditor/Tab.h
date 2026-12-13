@@ -1,7 +1,7 @@
 #pragma once
-#include "TextBuffer.h"
+#include "Frostnux/ProjectService/TextBuffer.h"
 #include "Highlighter.h"
-#include "SymbolIndex.h"
+#include "Frostnux/ProjectService/SymbolIndex.h"
 #include <atomic>
 #include <cstdint>
 #include <deque>

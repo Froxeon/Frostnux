@@ -1,9 +1,8 @@
 #include "fxpch.h"
-#include "ProjectIndex.h"
-#include "Frostnux/Language/Cpp/DeclarationParser.h"
-#include "Frostnux/Language/Cpp/Lexer.h"
-#include "Frostnux/Language/Cpp/Preprocessor.h"
+#include "Frostnux/ProjectService/ProjectIndex.h"
+#include "Frostnux/Language/LanguageRegistry.h"
 #include "Frostnux/Language/FileTable.h"
+#include "Frostnux/Language/Cpp/DeclarationParser.h"
 #include "Frostnux/Semantic/MemberResolver.h"
 #include "Frostnux/Semantic/StdLibrary.h"
 #include <filesystem>
@@ -51,7 +50,7 @@ namespace Frostnux {
 			if (!fromKey.empty() && e.path == fromKey)
 				return 0;
 
-			const bool body = (e.flags & Language::Cpp::CppDefHasBody) != 0;
+			const bool body = e.hasBody;
 
 			if (IsHeaderPath(e.path))
 				return body ? 2 : 1;
@@ -413,74 +412,47 @@ namespace Frostnux {
 		if (content.size() >= 3 && static_cast<unsigned char>(content[0]) == 0xEF && static_cast<unsigned char>(content[1]) == 0xBB && static_cast<unsigned char>(content[2]) == 0xBF)
 			content.erase(0, 3);
 
-		TextBuffer buf;
 		const std::u32string text = utf8_to_u32(content);
-		buf.setText(text);
-
-		auto idx = std::make_shared<SymbolIndex>();
-		idx->rebuild(buf);
 
 		std::vector<std::string> includes;
-		IndexUsrFile(key, text, includes, out);
+		std::vector<Language::Definition> defs = IndexDefs(key, text, includes, false);
+
+		auto idx = std::make_shared<SymbolIndex>();
+		idx->rebuild(defs);
 
 		idx->forEachSymbol([&](const Symbol& s)
 			{
 				out.m_NameToFiles[s.name].push_back(key);
 			});
 
+		out.m_Usr.AddFile(key, std::move(defs));
 		out.m_Indices[key] = std::move(idx);
 		out.m_Includes[key] = std::move(includes);
 	}
 
-	void ProjectIndex::IndexUsrFile(const std::string& path, std::u32string_view text, std::vector<std::string>& includes, Data& out, bool withBodies) const
+	std::vector<Language::Definition> ProjectIndex::IndexDefs(const std::string& path, std::u32string_view text, std::vector<std::string>& includes, bool withBodies) const
 	{
-		Language::FileTable files;
-		const Language::FileId id = files.Add(path, std::u32string(text));
-
-		if (!id)
-			return;
-
-		Language::Cpp::PPConfig cfg;
-		cfg.mode = Language::Cpp::PPMode::Full;
-		cfg.expandTokens = true;
-		cfg.followIncludes = false;
+		Language::IndexRequest request;
+		request.path = path;
+		request.text = text;
+		request.indexBodies = withBodies;
+		request.includesOut = &includes;
 
 		if (!m_Root.empty())
-			cfg.includeDirs.emplace_back(m_Root);
+			request.includeDirs.emplace_back(m_Root);
 
 		for (const auto& d : m_IncludeDirs)
-			cfg.includeDirs.emplace_back(d);
+			request.includeDirs.emplace_back(d);
 
 		for (const auto& d : m_SystemDirs)
-			cfg.systemDirs.emplace_back(d);
+			request.systemDirs.emplace_back(d);
 
-		Language::Cpp::Preprocessor pp(files, cfg);
-		const Language::Cpp::PPResult r = pp.Run(id);
+		return Language::LanguageRegistry::Get().IndexSource(request);
+	}
 
-		for (const auto& e : r.includes)
-		{
-			if (e.first.value != id.value)
-				continue;
-			includes.push_back(NormalizePath(files.Path(e.second).generic_string()));
-		}
-
-		std::vector<Language::Cpp::ExpandedToken> stream;
-		stream.reserve(r.tokens.size());
-
-		for (const auto& e : r.tokens)
-		{
-			if (e.token.fileId != id.value)
-				continue;
-			if ((e.token.flags & Language::Cpp::TokFromMacroExpansion) != 0)
-				continue;
-			stream.push_back(e);
-		}
-
-		std::vector<Language::Definition> defs;
-		Language::Cpp::DeclOptions options;
-		options.indexBodies = withBodies;
-
-		Language::Cpp::ParseDeclarations(id, stream, defs, nullptr, options);
+	void ProjectIndex::IndexUsrFile(const std::string& path, std::u32string_view text, std::vector<std::string>& includes, Data& out, bool withBodies) const
+	{
+		std::vector<Language::Definition> defs = IndexDefs(path, text, includes, withBodies);
 		out.m_Usr.AddFile(path, std::move(defs));
 	}
 

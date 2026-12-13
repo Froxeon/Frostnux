@@ -1,4 +1,5 @@
 #include <fxpch.h>
+#include "Frostnux/Managers/Language.h"
 #include "Language.h"
 
 namespace Frostnux {

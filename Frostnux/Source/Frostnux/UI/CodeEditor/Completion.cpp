@@ -74,14 +74,16 @@ namespace Frostnux {
 			switch (k)
 			{
 			case SymbolKind::Namespace:	return CompletionKind::Namespace;
-			case SymbolKind::Class:		return CompletionKind::Class;
+			case SymbolKind::Module:	return CompletionKind::Namespace;
+			case SymbolKind::Type:		return CompletionKind::Class;
 			case SymbolKind::Struct:	return CompletionKind::Struct;
-			case SymbolKind::Union:		return CompletionKind::Struct;
 			case SymbolKind::Enum:		return CompletionKind::Enum;
-			case SymbolKind::EnumValue:	return CompletionKind::EnumValue;
+			case SymbolKind::Enumerator:return CompletionKind::EnumValue;
 			case SymbolKind::Function:	return CompletionKind::Function;
+			case SymbolKind::Method:	return CompletionKind::Function;
+			case SymbolKind::Field:		return CompletionKind::Member;
 			case SymbolKind::Variable:	return CompletionKind::Identifier;
-			case SymbolKind::Member:	return CompletionKind::Member;
+			case SymbolKind::Alias:		return CompletionKind::Type;
 			default:					return CompletionKind::Identifier;
 			}
 		}

@@ -1,5 +1,6 @@
 #pragma once
 #include <fxpch.h>
+#include "Frostnux/UI/uiTools/TextRenderer.h"
 #include "TextRenderer.h"
 #include "Frostnux/Core/Layer.h"
 #include "uiButton.h"

@@ -1,4 +1,5 @@
 #include <fxpch.h>
+#include "Frostnux/Managers/Language.h"
 #include "uiShortcutBar.h"
 #include "Frostnux/Core/Application.h"
 #include "Frostnux/Core/Log.h"

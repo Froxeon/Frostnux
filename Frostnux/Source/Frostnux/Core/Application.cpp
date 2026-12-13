@@ -1,11 +1,15 @@
 #include <fxpch.h>
+#include "Frostnux/UI/uiTools/TextRenderer.h"
+#include "Frostnux/Managers/Language.h"
+#include "Frostnux/Managers/Theme.h"
+#include "Global.h"
 
 #include "Application.h"
 #include "Frostnux/Events/ApplicationEvent.h"
 #include "Log.h"
 #include "CrashHandler.h"
 #include "Window.h"
-#include "Frostnux/ui/uiTools/uiWindow.h"
+#include "Frostnux/UI/uiTools/uiWindow.h"
 
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>

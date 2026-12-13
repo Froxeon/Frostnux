@@ -45,6 +45,25 @@ namespace Frostnux::Language::Cpp
 			}
 		}
 
+		SymbolKind SymbolKindOf(CppDeclKind kind)
+		{
+			switch (kind)
+			{
+			case CppDeclKind::Namespace:	return SymbolKind::Namespace;
+			case CppDeclKind::Class:		return SymbolKind::Type;
+			case CppDeclKind::Struct:		return SymbolKind::Struct;
+			case CppDeclKind::Union:		return SymbolKind::Struct;
+			case CppDeclKind::Enum:			return SymbolKind::Enum;
+			case CppDeclKind::Enumerator:	return SymbolKind::Enumerator;
+			case CppDeclKind::Function:		return SymbolKind::Function;
+			case CppDeclKind::Method:		return SymbolKind::Method;
+			case CppDeclKind::Field:		return SymbolKind::Field;
+			case CppDeclKind::Variable:		return SymbolKind::Variable;
+			case CppDeclKind::Alias:		return SymbolKind::Alias;
+			}
+			return SymbolKind::Unknown;
+		}
+
 		class Parser
 		{
 		public:
@@ -269,8 +288,9 @@ namespace Frostnux::Language::Cpp
 			d.offset = m_T[atIdx].token.offset;
 			d.line = m_T[atIdx].token.line;
 			d.column = m_T[atIdx].token.column;
-			d.kind = static_cast<uint8_t>(kind);
+			d.kind = SymbolKindOf(kind);
 			d.flags = flags;
+			d.hasBody = (flags & CppDefHasBody) != 0;
 
 			ScopeKind scopeKind = ScopeKind::Root;
 			bool indexed = true;

@@ -1,4 +1,5 @@
 #include <fxpch.h>
+#include "Frostnux/UI/uiTools/TextRenderer.h"
 #include "TextRenderer.h"
 #define STB_TRUETYPE_IMPLEMENTATION
 #include <stb_truetype.h>

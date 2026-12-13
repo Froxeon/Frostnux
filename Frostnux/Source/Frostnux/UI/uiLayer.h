@@ -1,6 +1,6 @@
 #pragma once
 #include "Frostnux/Core/Layer.h"
-#include "CodeEditor/ProjectIndex.h"
+#include "Frostnux/ProjectService/ProjectIndex.h"
 #include "CodeEditor/CodeEditor.h"
 #include "CodeEditor/GLRenderer.h"
 #include "Frostnux/Managers/FontManager.h"

@@ -1,5 +1,5 @@
 #pragma once
-#include "TextBuffer.h"
+#include "Frostnux/ProjectService/TextBuffer.h"
 #include <vector>
 
 namespace Frostnux {

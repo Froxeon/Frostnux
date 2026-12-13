@@ -1,7 +1,6 @@
 #include "fxpch.h"
 #include "StdLibrary.h"
 #include "Frostnux/Language/Usr.h"
-#include "Frostnux/Language/Cpp/DeclarationParser.h"
 
 namespace Frostnux::Semantic
 {
@@ -11,7 +10,7 @@ namespace Frostnux::Semantic
 		using Language::UsrRoot;
 		namespace UsrSigil = Language::UsrSigil;
 		using Language::LangId;
-		using Language::Cpp::CppDeclKind;
+		using Language::SymbolKind;
 
 		struct MemberSpec
 		{
@@ -24,7 +23,7 @@ namespace Frostnux::Semantic
 		{
 			const char32_t*			name;
 			const char32_t*			base;
-			CppDeclKind				kind;
+			SymbolKind				kind;
 			const MemberSpec*		members;
 			std::size_t				count;
 		};
@@ -269,39 +268,39 @@ namespace Frostnux::Semantic
 
 		constexpr TypeSpec kTypes[] =
 		{
-			{ U"string", U"", CppDeclKind::Class, kString, std::size(kString) },
-			{ U"wstring", U"", CppDeclKind::Class, kString, std::size(kString) },
-			{ U"u32string", U"", CppDeclKind::Class, kString, std::size(kString) },
-			{ U"string_view", U"", CppDeclKind::Class, kStringView, std::size(kStringView) },
-			{ U"vector", U"", CppDeclKind::Class, kVector, std::size(kVector) },
-			{ U"array", U"", CppDeclKind::Class, kArray, std::size(kArray) },
-			{ U"deque", U"", CppDeclKind::Class, kDeque, std::size(kDeque) },
-			{ U"map", U"", CppDeclKind::Class, kMap, std::size(kMap) },
-			{ U"unordered_map", U"", CppDeclKind::Class, kMap, std::size(kMap) },
-			{ U"multimap", U"", CppDeclKind::Class, kMap, std::size(kMap) },
-			{ U"set", U"", CppDeclKind::Class, kSet, std::size(kSet) },
-			{ U"unordered_set", U"", CppDeclKind::Class, kSet, std::size(kSet) },
-			{ U"multiset", U"", CppDeclKind::Class, kSet, std::size(kSet) },
-			{ U"pair", U"", CppDeclKind::Struct, kPair, std::size(kPair) },
-			{ U"optional", U"", CppDeclKind::Class, kOptional, std::size(kOptional) },
-			{ U"expected", U"", CppDeclKind::Class, kExpected, std::size(kExpected) },
-			{ U"unique_ptr", U"", CppDeclKind::Class, kUniquePtr, std::size(kUniquePtr) },
-			{ U"shared_ptr", U"", CppDeclKind::Class, kSharedPtr, std::size(kSharedPtr) },
-			{ U"weak_ptr", U"", CppDeclKind::Class, kWeakPtr, std::size(kWeakPtr) },
-			{ U"function", U"", CppDeclKind::Class, kFunction, std::size(kFunction) },
-			{ U"span", U"", CppDeclKind::Class, kSpan, std::size(kSpan) },
-			{ U"ostream", U"", CppDeclKind::Class, kOstream, std::size(kOstream) },
-			{ U"ostringstream", U"std::ostream", CppDeclKind::Class, kOstream, std::size(kOstream) },
-			{ U"istream", U"", CppDeclKind::Class, kIstream, std::size(kIstream) },
-			{ U"istringstream", U"std::istream", CppDeclKind::Class, kIstream, std::size(kIstream) },
-			{ U"exception", U"", CppDeclKind::Class, kException, std::size(kException) },
-			{ U"runtime_error", U"std::exception", CppDeclKind::Class, kException, std::size(kException) },
-			{ U"logic_error", U"std::exception", CppDeclKind::Class, kException, std::size(kException) },
-			{ U"invalid_argument", U"std::logic_error", CppDeclKind::Class, kException, std::size(kException) },
-			{ U"out_of_range", U"std::logic_error", CppDeclKind::Class, kException, std::size(kException) },
-			{ U"thread", U"", CppDeclKind::Class, kThread, std::size(kThread) },
-			{ U"mutex", U"", CppDeclKind::Class, kMutex, std::size(kMutex) },
-			{ U"recursive_mutex", U"", CppDeclKind::Class, kMutex, std::size(kMutex) },
+			{ U"string", U"", SymbolKind::Type, kString, std::size(kString) },
+			{ U"wstring", U"", SymbolKind::Type, kString, std::size(kString) },
+			{ U"u32string", U"", SymbolKind::Type, kString, std::size(kString) },
+			{ U"string_view", U"", SymbolKind::Type, kStringView, std::size(kStringView) },
+			{ U"vector", U"", SymbolKind::Type, kVector, std::size(kVector) },
+			{ U"array", U"", SymbolKind::Type, kArray, std::size(kArray) },
+			{ U"deque", U"", SymbolKind::Type, kDeque, std::size(kDeque) },
+			{ U"map", U"", SymbolKind::Type, kMap, std::size(kMap) },
+			{ U"unordered_map", U"", SymbolKind::Type, kMap, std::size(kMap) },
+			{ U"multimap", U"", SymbolKind::Type, kMap, std::size(kMap) },
+			{ U"set", U"", SymbolKind::Type, kSet, std::size(kSet) },
+			{ U"unordered_set", U"", SymbolKind::Type, kSet, std::size(kSet) },
+			{ U"multiset", U"", SymbolKind::Type, kSet, std::size(kSet) },
+			{ U"pair", U"", SymbolKind::Struct, kPair, std::size(kPair) },
+			{ U"optional", U"", SymbolKind::Type, kOptional, std::size(kOptional) },
+			{ U"expected", U"", SymbolKind::Type, kExpected, std::size(kExpected) },
+			{ U"unique_ptr", U"", SymbolKind::Type, kUniquePtr, std::size(kUniquePtr) },
+			{ U"shared_ptr", U"", SymbolKind::Type, kSharedPtr, std::size(kSharedPtr) },
+			{ U"weak_ptr", U"", SymbolKind::Type, kWeakPtr, std::size(kWeakPtr) },
+			{ U"function", U"", SymbolKind::Type, kFunction, std::size(kFunction) },
+			{ U"span", U"", SymbolKind::Type, kSpan, std::size(kSpan) },
+			{ U"ostream", U"", SymbolKind::Type, kOstream, std::size(kOstream) },
+			{ U"ostringstream", U"std::ostream", SymbolKind::Type, kOstream, std::size(kOstream) },
+			{ U"istream", U"", SymbolKind::Type, kIstream, std::size(kIstream) },
+			{ U"istringstream", U"std::istream", SymbolKind::Type, kIstream, std::size(kIstream) },
+			{ U"exception", U"", SymbolKind::Type, kException, std::size(kException) },
+			{ U"runtime_error", U"std::exception", SymbolKind::Type, kException, std::size(kException) },
+			{ U"logic_error", U"std::exception", SymbolKind::Type, kException, std::size(kException) },
+			{ U"invalid_argument", U"std::logic_error", SymbolKind::Type, kException, std::size(kException) },
+			{ U"out_of_range", U"std::logic_error", SymbolKind::Type, kException, std::size(kException) },
+			{ U"thread", U"", SymbolKind::Type, kThread, std::size(kThread) },
+			{ U"mutex", U"", SymbolKind::Type, kMutex, std::size(kMutex) },
+			{ U"recursive_mutex", U"", SymbolKind::Type, kMutex, std::size(kMutex) },
 		};
 
 		struct FreeSpec
@@ -358,7 +357,7 @@ namespace Frostnux::Semantic
 		};
 
 		Language::Definition MakeDef(const std::u32string& parentUsr, const std::u32string& parentName, char32_t sigil,
-			std::u32string_view name, uint8_t kind, std::u32string_view typeText, bool isScope)
+			std::u32string_view name, SymbolKind kind, std::u32string_view typeText, bool isScope)
 		{
 			Language::Definition d;
 			d.usr = UsrAppend(parentUsr, sigil, name);
@@ -393,11 +392,11 @@ namespace Frostnux::Semantic
 			const std::u32string stdUsr = UsrAppend(root, UsrSigil::Namespace, U"std");
 			const std::u32string stdName = U"std";
 
-			out.push_back(MakeDef(root, {}, UsrSigil::Namespace, U"std", static_cast<uint8_t>(CppDeclKind::Namespace), {}, false));
+			out.push_back(MakeDef(root, {}, UsrSigil::Namespace, U"std", SymbolKind::Namespace, {}, false));
 
 			for (const auto& t : kTypes)
 			{
-				out.push_back(MakeDef(stdUsr, stdName, UsrSigil::Type, t.name, static_cast<uint8_t>(t.kind), {}, true));
+				out.push_back(MakeDef(stdUsr, stdName, UsrSigil::Type, t.name, t.kind, {}, true));
 
 				const std::u32string typeUsr = UsrAppend(stdUsr, UsrSigil::Type, t.name);
 				const std::u32string typeName = stdName + U"::" + t.name;
@@ -409,30 +408,30 @@ namespace Frostnux::Semantic
 				{
 					const MemberSpec& m = t.members[i];
 					const char32_t sigil = m.isFunction ? UsrSigil::Function : UsrSigil::Variable;
-					const CppDeclKind kind = m.isFunction ? CppDeclKind::Method : CppDeclKind::Field;
+					const SymbolKind kind = m.isFunction ? SymbolKind::Method : SymbolKind::Field;
 
-					out.push_back(MakeDef(typeUsr, typeName, sigil, m.name, static_cast<uint8_t>(kind), m.type, false));
+					out.push_back(MakeDef(typeUsr, typeName, sigil, m.name, kind, m.type, false));
 				}
 			}
 
 			for (const auto& f : kFree)
 			{
-				Language::Definition d = MakeDef(stdUsr, stdName, UsrSigil::Function, f.name, static_cast<uint8_t>(CppDeclKind::Function), {}, false);
+				Language::Definition d = MakeDef(stdUsr, stdName, UsrSigil::Function, f.name, SymbolKind::Function, {}, false);
 				d.signature = f.signature;
 				out.push_back(std::move(d));
 			}
 
 			for (const auto& g : kGlobals)
 			{
-				Language::Definition d = MakeDef(stdUsr, stdName, UsrSigil::Variable, g.name, static_cast<uint8_t>(CppDeclKind::Variable), g.type, false);
+				Language::Definition d = MakeDef(stdUsr, stdName, UsrSigil::Variable, g.name, SymbolKind::Variable, g.type, false);
 				out.push_back(std::move(d));
 			}
 
 			const std::u32string fsUsr = UsrAppend(stdUsr, UsrSigil::Namespace, U"filesystem");
 			const std::u32string fsName = stdName + U"::filesystem";
 
-			out.push_back(MakeDef(stdUsr, stdName, UsrSigil::Namespace, U"filesystem", static_cast<uint8_t>(CppDeclKind::Namespace), {}, false));
-			out.push_back(MakeDef(fsUsr, fsName, UsrSigil::Type, U"path", static_cast<uint8_t>(CppDeclKind::Class), {}, true));
+			out.push_back(MakeDef(stdUsr, stdName, UsrSigil::Namespace, U"filesystem", SymbolKind::Namespace, {}, false));
+			out.push_back(MakeDef(fsUsr, fsName, UsrSigil::Type, U"path", SymbolKind::Type, {}, true));
 
 			const std::u32string pathUsr = UsrAppend(fsUsr, UsrSigil::Type, U"path");
 			const std::u32string pathName = fsName + U"::path";
@@ -441,9 +440,9 @@ namespace Frostnux::Semantic
 			{
 				const MemberSpec& m = kPath[i];
 				const char32_t sigil = m.isFunction ? UsrSigil::Function : UsrSigil::Variable;
-				const CppDeclKind kind = m.isFunction ? CppDeclKind::Method : CppDeclKind::Field;
+				const SymbolKind kind = m.isFunction ? SymbolKind::Method : SymbolKind::Field;
 
-				out.push_back(MakeDef(pathUsr, pathName, sigil, m.name, static_cast<uint8_t>(kind), m.type, false));
+				out.push_back(MakeDef(pathUsr, pathName, sigil, m.name, kind, m.type, false));
 			}
 
 			return out;

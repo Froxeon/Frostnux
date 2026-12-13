@@ -1,4 +1,9 @@
 #include <fxpch.h>
+#include "Frostnux/UI/uiTools/TextRenderer.h"
+#include "Frostnux/Managers/Language.h"
+#include "Frostnux/Managers/Theme.h"
+#include "Global.h"
+#include "Frostnux/Managers/SettingsManager.h"
 #include "SolutionExplorer.h"
 #include "TextRenderer.h"
 #include "Frostnux/Core/Log.h"
@@ -863,6 +868,8 @@ constexpr float kExpandDuration = 0.13f;
 		if (m_ScrollY > maxScroll) m_ScrollY = maxScroll;
 		if (m_ScrollY < 0) m_ScrollY = 0;
 
+		SettingsManager::Get().GetProjectSettings().solutionExplorerScrollY = m_ScrollY;
+
 		float y = contentY - m_ScrollY;
 		DrawNode(m_Root, 0, y, contentX, contentW);
 
@@ -1153,6 +1160,7 @@ constexpr float kExpandDuration = 0.13f;
 		m_Solution = nullptr;
 		m_RootFolder = folderPath;
 		BuildTree();
+		m_ScrollY = SettingsManager::Get().GetProjectSettings().solutionExplorerScrollY;
 	}
 
 }

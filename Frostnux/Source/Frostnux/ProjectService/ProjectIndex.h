@@ -1,6 +1,6 @@
 #pragma once
-#include "SymbolIndex.h"
-#include "TextBuffer.h"
+#include "Frostnux/ProjectService/SymbolIndex.h"
+#include "Frostnux/ProjectService/TextBuffer.h"
 #include "Frostnux/Semantic/MemberCompletion.h"
 #include "Frostnux/Semantic/ReferenceFinder.h"
 #include "Frostnux/Semantic/UsrIndex.h"
@@ -33,7 +33,7 @@ namespace Frostnux {
 		uint32_t	line = 0;
 		uint32_t	column = 0;
 		uint32_t	offset = 0;
-		uint8_t		kind = 0;
+		Language::SymbolKind	kind = Language::SymbolKind::Unknown;
 	};
 
 	class ProjectIndex
@@ -92,6 +92,7 @@ namespace Frostnux {
 		void ScanDir(const std::string& dir, Data& out) const;
 		void SeedStd(Data& out) const;
 		void IndexFileInto(const std::string& path, Data& out) const;
+		std::vector<Language::Definition> IndexDefs(const std::string& path, std::u32string_view text, std::vector<std::string>& includes, bool withBodies) const;
 		void IndexUsrFile(const std::string& path, std::u32string_view text, std::vector<std::string>& includes, Data& out, bool withBodies = false) const;
 		void RemoveFileFrom(const std::string& path, Data& out) const;
 		void BodyLoop();

@@ -1,4 +1,5 @@
 #include <fxpch.h>
+#include "Frostnux/Managers/SettingsManager.h"
 #include "LinuxWindow.h"
 
 #ifdef FX_PLATFORM_LINUX

@@ -30,17 +30,11 @@
 #include <map>
 #include <set>
 
-#include "Frostnux/Managers/SettingsManager.h"
-#include "Frostnux/Managers/FontManager.h"
-#include "Frostnux/Managers/Language.h"
-#include "Frostnux/Managers/Theme.h"
 #include "Frostnux/Core/Core.h"
 #include "Frostnux/Core/Log.h"
 
 #include "Frostnux/Core/KeyCodes.h"
 #include "Frostnux/Core/MouseButtonCodes.h"
-
-#include "Global.h"
 
 #ifdef FX_PLATFORM_WINDOWS
 #include <Windows.h>

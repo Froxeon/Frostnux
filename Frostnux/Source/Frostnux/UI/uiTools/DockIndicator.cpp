@@ -1,4 +1,5 @@
 #include <fxpch.h>
+#include "Frostnux/Managers/Theme.h"
 #include "DockIndicator.h"
 #include "Frostnux/Renderer/Renderer2D.h"
 

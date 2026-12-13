@@ -1,4 +1,5 @@
 #include <fxpch.h>
+#include "Frostnux/Managers/SettingsManager.h"
 #include "WindowsWindow.h"
 
 #ifdef FX_PLATFORM_WINDOWS
@@ -15,7 +16,7 @@
 #include "Frostnux/Events/KeyEvent.h"
 #include "Frostnux/Events/MouseEvent.h"
 
-#include "Frostnux/ui/uiLayer.h"
+#include "Frostnux/UI/uiLayer.h"
 
 #include "Frostnux/Core/Application.h"
 

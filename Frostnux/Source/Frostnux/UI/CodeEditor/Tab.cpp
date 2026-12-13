@@ -1,5 +1,6 @@
 #include "fxpch.h"
 #include "Tab.h"
+#include "Frostnux/Language/LanguageRegistry.h"
 
 namespace Frostnux {
 
@@ -7,7 +8,7 @@ namespace Frostnux {
 	{
 		highlighter.markAllDirty();
 		longestDirty = true;
-		symbols.rebuild(buffer);
+		symbols.rebuild(Language::LanguageRegistry::Get().IndexSource(path, textOf(buffer)));
 		symbolsDirty = false;
 		symbolsDirtyAt = 0.0;
 	}

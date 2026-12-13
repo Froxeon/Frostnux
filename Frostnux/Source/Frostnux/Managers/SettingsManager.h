@@ -4,7 +4,7 @@
 #include <vector>
 #include <nlohmann/json.hpp>
 
-#include "Frostnux/UI/CodeEditor/EditorFileState.h"
+#include "Frostnux/ProjectService/EditorFileState.h"
 
 namespace Frostnux {
 

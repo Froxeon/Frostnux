@@ -1,3 +1,4 @@
+#include "Frostnux/UI/uiTools/TextRenderer.h"
 #pragma once
 
 #include "uiWindow.h"

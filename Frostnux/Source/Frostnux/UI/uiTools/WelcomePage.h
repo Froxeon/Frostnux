@@ -3,7 +3,7 @@
 #include <vector>
 #include <functional>
 #include <memory>
-#include "../CodeEditor/TextBuffer.h"
+#include "Frostnux/ProjectService/TextBuffer.h"
 #include "../CodeEditor/CodeEditor.h"
 
 namespace Frostnux {

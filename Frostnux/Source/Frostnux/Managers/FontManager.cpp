@@ -1,9 +1,13 @@
 #include <fxpch.h>
+#include "Frostnux/UI/uiTools/TextRenderer.h"
+#include "Frostnux/Managers/FontManager.h"
 #include "FontManager.h"
 
 namespace Frostnux {
 
 	uint64_t FontManager::s_Generation = 0;
+
+	FontManager::~FontManager() = default;
 
 	FontManager& FontManager::Get()
 	{

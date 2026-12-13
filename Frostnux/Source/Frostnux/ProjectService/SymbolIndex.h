@@ -1,19 +1,14 @@
 #pragma once
-#include "TextBuffer.h"
+#include "Frostnux/Language/Frontend.h"
 #include <vector>
 #include <deque>
 #include <unordered_map>
-#include <unordered_set>
 #include <string>
 #include <string_view>
 
 namespace Frostnux {
 
-	enum class SymbolKind : uint8_t
-	{
-		Namespace, Class, Struct, Union, Enum, EnumValue,
-		Function, Variable, Member, Typedef, Unknown
-	};
+	using SymbolKind = Language::SymbolKind;
 
 	struct Symbol
 	{
@@ -45,22 +40,6 @@ namespace Frostnux {
 			: name(std::move(n)), qualified(std::move(q)), children(std::move(ch)), parent(p), col(c), kind(k) {}
 	};
 
-	struct SymbolToken
-	{
-		enum class Kind : uint8_t { Ident, Punct, Number, String };
-
-		std::u32string_view	text;
-		int					col = 0;
-		Kind				kind = Kind::Ident;
-
-		SymbolToken() = default;
-
-		SymbolToken(Kind k, std::u32string_view t, int c = 0)
-			: text(t), col(c), kind(k) {}
-
-		SymbolToken(Kind, std::u32string&&, int = 0) = delete;
-	};
-
 	class SymbolIndex
 	{
 	public:
@@ -87,7 +66,7 @@ namespace Frostnux {
 			swap(m_typeNameLookup, other.m_typeNameLookup);
 		}
 
-		void rebuild(const TextBuffer& buf);
+		void rebuild(const std::vector<Language::Definition>& defs);
 
 		[[nodiscard]] int rootScope() const { return 0; }
 		[[nodiscard]] int findScope(std::u32string_view qualified) const;
@@ -119,8 +98,6 @@ namespace Frostnux {
 			for (const auto& s : m_symbols) f(s);
 		}
 	private:
-		struct ParseContext;
-
 		struct SymbolKey
 		{
 			std::u32string_view name;
@@ -170,14 +147,9 @@ namespace Frostnux {
 			}
 		};
 
-		void processTokens(const std::vector<SymbolToken>& toks, int line, ParseContext& ctx);
-		void tryParseDeclaration(const std::vector<SymbolToken>& toks, int line, ParseContext& ctx);
-
-		int  consumeEnumBody(const std::vector<SymbolToken>& toks, int line, ParseContext& ctx, int start);
-
-		void pushPendingScope(ParseContext& ctx, SymbolKind kind, const std::u32string& name, int col);
-		void registerSymbol(ParseContext& ctx, std::u32string name, SymbolKind kind,
-			std::u32string typeName, int line, int col);
+		int  ensureScope(int parent, const std::u32string& name, SymbolKind kind, int col);
+		void registerSymbol(int scopeId, const std::u32string& name, SymbolKind kind,
+			const std::u32string& typeName, int line, int col);
 
 		int internTypeName(const std::u32string& tn);
 

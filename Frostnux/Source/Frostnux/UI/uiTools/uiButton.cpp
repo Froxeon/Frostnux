@@ -1,4 +1,6 @@
 #include <fxpch.h>
+#include "Frostnux/UI/uiTools/TextRenderer.h"
+#include "Frostnux/Managers/Theme.h"
 #include "uiButton.h"
 #include "MouseCircle.h"
 #include "TextRenderer.h"

@@ -1,5 +1,6 @@
+#include "Frostnux/Managers/Theme.h"
 #pragma once
-#include "TextBuffer.h"
+#include "Frostnux/ProjectService/TextBuffer.h"
 #include <vector>
 #include <string>
 #include <string_view>

@@ -22,7 +22,7 @@ namespace Frostnux::Semantic
 		std::u32string	name;
 		std::u32string	detail;
 		std::u32string	usr;
-		uint8_t			kind = 0;
+		Language::SymbolKind	kind = Language::SymbolKind::Unknown;
 		int				depth = 0;
 		int				priority = 0;
 	};

@@ -1,6 +1,5 @@
 #include "fxpch.h"
 #include "MemberResolver.h"
-#include "Frostnux/Language/Cpp/DeclarationParser.h"
 
 #include <algorithm>
 
@@ -55,7 +54,7 @@ namespace Frostnux::Semantic
 
 		int EntryRank(const UsrEntry& e) noexcept
 		{
-			if ((e.flags & Language::Cpp::CppDefHasBody) != 0)
+			if (e.hasBody)
 				return 1;
 
 			return 0;

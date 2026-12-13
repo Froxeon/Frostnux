@@ -1,4 +1,5 @@
 #include <fxpch.h>
+#include "Frostnux/Core/Jobs.h"
 #include "CrashHandler.h"
 #include "Log.h"
 
@@ -670,7 +671,7 @@ namespace Frostnux {
 		if (exeLen > 0)
 			s_ExePath[exeLen] = '\0';
 
-		std::thread(LoadSymbols).detach();
+		JobPool::Get().Submit(LoadSymbols);
 
 		rlimit coreLimit{};
 		if (::getrlimit(RLIMIT_CORE, &coreLimit) == 0 && coreLimit.rlim_cur != coreLimit.rlim_max)

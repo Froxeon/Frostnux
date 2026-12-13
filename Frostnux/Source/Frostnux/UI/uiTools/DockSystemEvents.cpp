@@ -1,4 +1,5 @@
 #include <fxpch.h>
+#include "Frostnux/UI/uiTools/TextRenderer.h"
 #include "DockSystem.h"
 #include "uiWindow.h"
 #include "TextRenderer.h"

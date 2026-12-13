@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <algorithm>
+#include <chrono>
 #include <mutex>
 
 namespace Frostnux {
@@ -63,11 +64,113 @@ namespace Frostnux {
 	ProjectIndex::ProjectIndex()
 	{
 		SeedStd(m_Data);
+		m_BodyThread = std::thread([this]() { BodyLoop(); });
 	}
 
 	ProjectIndex::~ProjectIndex()
 	{
+		{
+			std::lock_guard<std::mutex> guard(m_BodyMutex);
+			m_BodyStop = true;
+		}
+
+		m_BodyWork.notify_all();
+
+		if (m_BodyThread.joinable())
+			m_BodyThread.join();
+
+		m_BodyIdle.notify_all();
 		WaitScan();
+	}
+
+	void ProjectIndex::BodyLoop()
+	{
+		for (;;)
+		{
+			std::string path;
+
+			{
+				std::unique_lock<std::mutex> guard(m_BodyMutex);
+				m_BodyWork.wait(guard, [this] { return m_BodyStop || !m_BodyQueue.empty(); });
+
+				if (m_BodyStop)
+					return;
+
+				path = std::move(m_BodyQueue.front());
+				m_BodyQueue.pop_front();
+				m_BodyBusy = true;
+			}
+
+			while (m_Scanning.load(std::memory_order_acquire))
+			{
+				{
+					std::lock_guard<std::mutex> guard(m_BodyMutex);
+
+					if (m_BodyStop)
+						return;
+				}
+
+				std::this_thread::sleep_for(std::chrono::milliseconds(15));
+			}
+
+			IndexFileBodies(path);
+
+			{
+				std::lock_guard<std::mutex> guard(m_BodyMutex);
+				m_BodyBusy = false;
+				m_BodyQueued.erase(path);
+			}
+
+			m_BodyIdle.notify_all();
+		}
+	}
+
+	void ProjectIndex::WarmBodies()
+	{
+		std::vector<std::string> pending;
+
+		{
+			std::shared_lock<std::shared_mutex> lock(m_Mutex);
+
+			const std::string stdKey(Semantic::StdPath.begin(), Semantic::StdPath.end());
+
+			for (const auto& file : m_Data.m_Usr.Files())
+			{
+				if (file == stdKey || m_BodyFiles.contains(file))
+					continue;
+
+				pending.push_back(file);
+			}
+		}
+
+		if (pending.empty())
+			return;
+
+		{
+			std::lock_guard<std::mutex> guard(m_BodyMutex);
+
+			for (auto& file : pending)
+			{
+				if (m_BodyStop || !m_BodyQueued.insert(file).second)
+					continue;
+
+				m_BodyQueue.push_back(std::move(file));
+			}
+		}
+
+		m_BodyWork.notify_one();
+	}
+
+	void ProjectIndex::WaitBodies()
+	{
+		std::unique_lock<std::mutex> guard(m_BodyMutex);
+		m_BodyIdle.wait(guard, [this] { return m_BodyStop || (m_BodyQueue.empty() && !m_BodyBusy); });
+	}
+
+	bool ProjectIndex::IsWarmingBodies() const
+	{
+		std::lock_guard<std::mutex> guard(m_BodyMutex);
+		return m_BodyBusy || !m_BodyQueue.empty();
 	}
 
 	void ProjectIndex::SeedStd(Data& out) const
@@ -90,15 +193,19 @@ namespace Frostnux {
 		Data built;
 		ScanDir(m_Root, built);
 
-		std::unique_lock<std::shared_mutex> lock(m_Mutex);
-		m_Data = std::move(built);
-		SeedStd(m_Data);
-		m_BodyFiles.clear();
+		{
+			std::unique_lock<std::shared_mutex> lock(m_Mutex);
+			m_Data = std::move(built);
+			SeedStd(m_Data);
+			m_BodyFiles.clear();
 
-		for (const auto& path : m_PendingReindex)
-			IndexFileInto(path, m_Data);
+			for (const auto& path : m_PendingReindex)
+				IndexFileInto(path, m_Data);
 
-		m_PendingReindex.clear();
+			m_PendingReindex.clear();
+		}
+
+		WarmBodies();
 	}
 
 	void ProjectIndex::ScanAsync()
@@ -131,6 +238,8 @@ namespace Frostnux {
 				}
 
 				m_Scanning.store(false, std::memory_order_release);
+
+				WarmBodies();
 			});
 	}
 
@@ -172,8 +281,13 @@ namespace Frostnux {
 
 		const std::string key = NormalizePath(path);
 
-		std::unique_lock<std::shared_mutex> lock(m_Mutex);
-		IndexFileInto(key, m_Data);
+		{
+			std::unique_lock<std::shared_mutex> lock(m_Mutex);
+			IndexFileInto(key, m_Data);
+			m_BodyFiles.erase(key);
+		}
+
+		WarmBodies();
 	}
 
 	bool ProjectIndex::IndexFileBodies(const std::string& path)
@@ -236,14 +350,8 @@ namespace Frostnux {
 		const std::string fromKey = NormalizePath(fromFile);
 		const std::string stdKey(Semantic::StdPath.begin(), Semantic::StdPath.end());
 
-		for (const auto& f : files)
-		{
-			if (f == stdKey || f == fromKey)
-				continue;
-
-			if (!m_BodyFiles.contains(f))
-				IndexFileBodies(f);
-		}
+		WarmBodies();
+		WaitBodies();
 
 		std::shared_lock<std::shared_mutex> lock(m_Mutex);
 

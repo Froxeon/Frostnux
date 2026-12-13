@@ -1,6 +1,7 @@
 #include "fxpch.h"
 #include "ReferenceFinder.h"
 #include "MemberResolver.h"
+#include "ExpressionType.h"
 #include "Frostnux/Language/FileTable.h"
 #include "Frostnux/Language/Usr.h"
 #include "Frostnux/Language/Cpp/Lexer.h"
@@ -66,27 +67,24 @@ namespace Frostnux::Semantic
 			return false;
 		}
 
-		const UsrEntry* ObjectTypeRecord(const UsrIndex& index, const std::vector<const UsrEntry*>& entries, std::u32string_view objectName, uint32_t before)
+		const UsrEntry* ObjectRecordAt(const UsrIndex& index, std::u32string_view text, const std::vector<Token>& raw,
+			const std::string& path, std::size_t caret, std::u32string_view thisScope)
 		{
-			const UsrEntry* best = nullptr;
+			ExprResult result;
 
-			for (const auto* e : entries)
-			{
-				if (!e || e->name != objectName || e->offset > before)
-					continue;
-
-				if (e->kind != static_cast<uint8_t>(Language::Cpp::CppDeclKind::Variable)
-					&& e->kind != static_cast<uint8_t>(Language::Cpp::CppDeclKind::Field))
-					continue;
-
-				if (!best || e->offset >= best->offset)
-					best = e;
-			}
-
-			if (!best || best->typeText.empty())
+			if (!EvalExpressionType(index, text, raw, caret, path, thisScope, result))
 				return nullptr;
 
-			return ResolveRecord(index, TypeNameOf(best->typeText));
+			if (!result.recordUsr.empty())
+			{
+				if (const UsrEntry* record = index.BestDefinition(result.recordUsr, std::string()))
+					return record;
+			}
+
+			if (!result.typeText.empty())
+				return ResolveRecord(index, TypeNameOf(result.typeText));
+
+			return nullptr;
 		}
 
 		bool ParentIsNamespace(const UsrIndex& index, const UsrEntry& entry)
@@ -141,9 +139,6 @@ namespace Frostnux::Semantic
 			if (!Language::LoadFileText(path, text, error))
 				continue;
 
-			std::vector<const UsrEntry*> entries;
-			index.CollectFileEntries(path, entries);
-
 			const std::vector<Token> raw = Lexer::Tokenize(text);
 
 			std::vector<TokenRef> tokens;
@@ -180,9 +175,10 @@ namespace Frostnux::Semantic
 					hit = true;
 					declaration = true;
 				}
-				else if (i >= 2 && (IsPunct(tokens[i - 1], U".") || IsPunct(tokens[i - 1], U"->")) && IsIdent(tokens[i - 2]))
+				else if (i >= 1 && (IsPunct(tokens[i - 1], U".") || IsPunct(tokens[i - 1], U"->")))
 				{
-					const UsrEntry* record = ObjectTypeRecord(index, entries, tokens[i - 2].text, t.offset);
+					const std::u32string scope = EnclosingRecordUsr(index, path, t.offset);
+					const UsrEntry* record = ObjectRecordAt(index, text, raw, path, t.offset, scope);
 
 					if (record && ReachesRecord(index, record, targetUsr, 0))
 						hit = true;

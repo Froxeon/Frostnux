@@ -884,6 +884,15 @@ namespace Frostnux::Language::Cpp
 						continue;
 					}
 
+					if (IsPunct(j, U">>"))
+					{
+						depth -= 2;
+
+						if (depth < 0)
+							depth = 0;
+						continue;
+					}
+
 					if (depth > 0)
 						continue;
 
@@ -911,16 +920,25 @@ namespace Frostnux::Language::Cpp
 
 				if (!atEnd)
 				{
-					if (IsPunct(j, U"(") || IsPunct(j, U"[") || IsPunct(j, U"{"))
+					if (IsPunct(j, U"(") || IsPunct(j, U"[") || IsPunct(j, U"{") || IsPunct(j, U"<"))
 					{
 						++depth;
 						continue;
 					}
 
-					if (IsPunct(j, U")") || IsPunct(j, U"]") || IsPunct(j, U"}"))
+					if (IsPunct(j, U")") || IsPunct(j, U"]") || IsPunct(j, U"}") || IsPunct(j, U">"))
 					{
 						if (depth > 0)
 							--depth;
+						continue;
+					}
+
+					if (IsPunct(j, U">>"))
+					{
+						depth -= 2;
+
+						if (depth < 0)
+							depth = 0;
 						continue;
 					}
 

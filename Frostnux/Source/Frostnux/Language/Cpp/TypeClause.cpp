@@ -1,6 +1,8 @@
 #include "fxpch.h"
 #include "TypeClause.h"
 
+#include <algorithm>
+
 namespace Frostnux::Language::Cpp
 {
 	namespace
@@ -72,8 +74,11 @@ namespace Frostnux::Language::Cpp
 
 				if (s == U">>")
 				{
-					if (angle > 2)
-						ty.args.append(s);
+					const int closers = std::min(angle - 1, 2);
+
+					for (int c = 0; c < closers; ++c)
+						ty.args.push_back(U'>');
+
 					angle -= 2;
 					if (angle < 0)
 						angle = 0;

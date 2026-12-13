@@ -5,7 +5,10 @@
 #include "Frostnux/Semantic/ReferenceFinder.h"
 #include "Frostnux/Semantic/UsrIndex.h"
 #include <atomic>
+#include <condition_variable>
+#include <deque>
 #include <memory>
+#include <mutex>
 #include <shared_mutex>
 #include <string>
 #include <string_view>
@@ -70,6 +73,10 @@ namespace Frostnux {
 		bool IndexFileBodies(const std::string& path);
 		bool IndexFileBodies(const std::string& path, std::u32string_view text);
 
+		void WarmBodies();
+		void WaitBodies();
+		[[nodiscard]] bool IsWarmingBodies() const;
+
 		[[nodiscard]] std::vector<Semantic::CompletionItem> CompleteMembers(const std::string& path, std::u32string_view text, std::size_t caret) const;
 
 		[[nodiscard]] std::vector<Semantic::ReferenceHit> FindReferences(std::u32string_view name, const std::string& fromFile, std::size_t limit = 2000);
@@ -87,6 +94,7 @@ namespace Frostnux {
 		void IndexFileInto(const std::string& path, Data& out) const;
 		void IndexUsrFile(const std::string& path, std::u32string_view text, std::vector<std::string>& includes, Data& out, bool withBodies = false) const;
 		void RemoveFileFrom(const std::string& path, Data& out) const;
+		void BodyLoop();
 
 		std::string					m_Root;
 		std::vector<std::string>	m_IncludeDirs;
@@ -98,6 +106,15 @@ namespace Frostnux {
 
 		std::thread			m_ScanThread;
 		std::atomic<bool>	m_Scanning{ false };
+
+		mutable std::mutex				m_BodyMutex;
+		std::condition_variable			m_BodyWork;
+		std::condition_variable			m_BodyIdle;
+		std::deque<std::string>			m_BodyQueue;
+		std::unordered_set<std::string>	m_BodyQueued;
+		bool							m_BodyBusy = false;
+		bool							m_BodyStop = false;
+		std::thread						m_BodyThread;
 	};
 
 }

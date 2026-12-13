@@ -1,6 +1,7 @@
 #include "fxpch.h"
 #include "MemberCompletion.h"
 #include "MemberResolver.h"
+#include "ExpressionType.h"
 
 #include <algorithm>
 
@@ -16,6 +17,30 @@ namespace Frostnux::Semantic
 		bool StartsWith(std::u32string_view text, std::u32string_view prefix)
 		{
 			return text.size() >= prefix.size() && text.compare(0, prefix.size(), prefix) == 0;
+		}
+
+		std::size_t MatchBack(std::u32string_view text, std::size_t close, char32_t openCh, char32_t closeCh)
+		{
+			int depth = 0;
+
+			for (std::size_t i = close + 1; i-- > 0;)
+			{
+				if (text[i] == closeCh)
+				{
+					++depth;
+					continue;
+				}
+
+				if (text[i] == openCh)
+				{
+					--depth;
+
+					if (depth == 0)
+						return i;
+				}
+			}
+
+			return 0;
 		}
 	}
 
@@ -68,9 +93,24 @@ namespace Frostnux::Semantic
 			const char32_t c = text[r - 1];
 
 			if (IsIdentChar(c) || c == U':' || c == U'.' || c == U'>' || c == U'-')
+			{
 				--r;
-			else
-				break;
+				continue;
+			}
+
+			if (c == U')')
+			{
+				r = MatchBack(text, r - 1, U'(', U')');
+				continue;
+			}
+
+			if (c == U']')
+			{
+				r = MatchBack(text, r - 1, U'[', U']');
+				continue;
+			}
+
+			break;
 		}
 
 		std::u32string chunk(text.substr(r, q - r));
@@ -113,7 +153,10 @@ namespace Frostnux::Semantic
 
 		const MemberAccessKind kind = ParseMemberAccess(text, caret, target, prefix);
 
-		if (kind == MemberAccessKind::None || target.empty())
+		if (kind == MemberAccessKind::None)
+			return out;
+
+		if (target.empty() && kind != MemberAccessKind::Dot && kind != MemberAccessKind::Arrow)
 			return out;
 
 		const UsrEntry* record = nullptr;
@@ -129,22 +172,36 @@ namespace Frostnux::Semantic
 		}
 		else
 		{
-			const std::vector<UsrHit> hits = index.FindByName(target, fromFile, 32);
+			ExprResult expr;
 
-			for (const auto& h : hits)
+			if (EvalExpressionType(index, text, caret, fromFile, thisScopeUsr, expr))
 			{
-				if (!h.entry)
-					continue;
+				if (!expr.recordUsr.empty())
+					record = index.BestDefinition(expr.recordUsr, std::string());
 
-				const std::u32string_view typeName = TypeNameOf(h.entry->typeText);
+				if (!record)
+					record = ResolveRecord(index, TypeNameOf(expr.typeText));
+			}
 
-				if (typeName.empty())
-					continue;
+			if (!record)
+			{
+				const std::vector<UsrHit> hits = index.FindByName(target, fromFile, 32);
 
-				record = ResolveRecord(index, typeName);
+				for (const auto& h : hits)
+				{
+					if (!h.entry)
+						continue;
 
-				if (record)
-					break;
+					const std::u32string_view typeName = TypeNameOf(h.entry->typeText);
+
+					if (typeName.empty())
+						continue;
+
+					record = ResolveRecord(index, typeName);
+
+					if (record)
+						break;
+				}
 			}
 
 			if (!record)

@@ -80,6 +80,8 @@ namespace Frostnux {
 		[[nodiscard]] std::vector<Semantic::CompletionItem> CompleteMembers(const std::string& path, std::u32string_view text, std::size_t caret) const;
 
 		[[nodiscard]] std::vector<Semantic::ReferenceHit> FindReferences(std::u32string_view name, const std::string& fromFile, std::size_t limit = 2000);
+
+		[[nodiscard]] std::vector<Language::Definition> IndexEditingDefs(const std::string& path, std::u32string_view text) const;
 	private:
 		struct Data
 		{

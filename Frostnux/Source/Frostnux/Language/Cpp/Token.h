@@ -31,8 +31,8 @@ namespace Frostnux::Language::Cpp
 	{
 		uint32_t		offset = 0;
 		uint32_t		length = 0;
-		uint16_t		line = 0;
-		uint16_t		column = 0;
+		uint32_t		line = 0;
+		uint32_t		column = 0;
 		TokenKind		kind = TokenKind::EndOfFile;
 		uint8_t			flags = 0;
 		uint16_t		fileId = 0;			// P2 预留：0 = 未盖章
@@ -40,5 +40,5 @@ namespace Frostnux::Language::Cpp
 		[[nodiscard]] bool Has(uint8_t f) const noexcept { return (flags & f) != 0; }
 	};
 
-	static_assert(sizeof(Token) == 16, "Token must stay 16 bytes");
+	static_assert(sizeof(Token) == 20, "Token layout");
 }

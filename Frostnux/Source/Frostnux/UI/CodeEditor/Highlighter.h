@@ -85,18 +85,6 @@ namespace Frostnux {
 		{
 			return tokenFont[(size_t)index];
 		}
-
-		static std::vector<int> GetTokenCount()
-		{
-			std::vector<int> tokenCount;
-
-			for (int i = 0; i < (int)tokenFont.size(); i++)
-			{
-				tokenCount.push_back(static_cast<int>(tokenFont[(size_t)i]));
-			}
-
-			return tokenCount;
-		}
 	};
 
 	class Highlighter
@@ -128,6 +116,15 @@ namespace Frostnux {
 		{
 			m_dirtyFrom = 0;
 			m_forceAll = true;
+		}
+
+		void clear() noexcept
+		{
+			m_tokens.clear();
+			m_states.clear();
+			m_dirtyFrom = 0;
+			m_forceAll = true;
+			m_forceToEnd = false;
 		}
 
 	private:

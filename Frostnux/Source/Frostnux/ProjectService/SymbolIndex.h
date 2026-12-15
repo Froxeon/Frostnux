@@ -148,6 +148,7 @@ namespace Frostnux {
 		};
 
 		int  ensureScope(int parent, const std::u32string& name, SymbolKind kind, int col);
+		int  ensureQualifiedScope(const std::u32string& qualified);
 		void registerSymbol(int scopeId, const std::u32string& name, SymbolKind kind,
 			const std::u32string& typeName, int line, int col);
 

@@ -11,7 +11,6 @@ namespace Frostnux {
 	struct AppSettings
 	{
 		std::vector<std::string> recentFiles;
-		std::vector<int> tokenIndex;
 
 		int languageIndex = 1;
 		int themeIndex = 0;

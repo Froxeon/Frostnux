@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cstdint>
 #include <deque>
+#include <memory>
 
 namespace Frostnux {
 
@@ -167,6 +168,12 @@ namespace Frostnux {
 		bool   m_dragging = false;
 	};
 
+	struct SymbolBuild
+	{
+		std::atomic<bool>	ready{ false };
+		SymbolIndex			index;
+	};
+
 	struct Tab
 	{
 		uint64_t		serial = NextTabSerial();
@@ -178,6 +185,12 @@ namespace Frostnux {
 		UndoStack	undo;
 		Highlighter	highlighter;
 		SymbolIndex	symbols;
+
+		Language::LangId	language = Language::LangId::Cpp;
+		std::shared_ptr<SymbolBuild>	symbolBuild;
+		bool	symbolBuildRunning = false;
+		uint64_t	symbolRevision = 0;
+		uint64_t	buildRevision = 0;
 
 		Selection	selection;
 		ScrollBar	vbar{ ScrollBar::Orientation::Vertical };
@@ -202,6 +215,7 @@ namespace Frostnux {
 
 		void invalidateHighlight();
 		void markSymbolsDirty(double now);
+		void RefreshLanguage();
 	};
 
 }

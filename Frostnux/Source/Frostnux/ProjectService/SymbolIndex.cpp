@@ -12,6 +12,14 @@ namespace Frostnux {
 				return std::u32string(qualified);
 			return std::u32string(qualified.substr(pos + 2));
 		}
+
+		std::u32string ParentQualified(std::u32string_view qualified)
+		{
+			const std::size_t pos = qualified.rfind(U"::");
+			if (pos == std::u32string_view::npos)
+				return {};
+			return std::u32string(qualified.substr(0, pos));
+		}
 	}
 
 	void SymbolIndex::rebuild(const std::vector<Language::Definition>& defs)
@@ -45,6 +53,8 @@ namespace Frostnux {
 				auto it = usrToScope.find(std::u32string_view(d.parentUsr));
 				if (it != usrToScope.end())
 					parent = it->second;
+				else
+					parent = ensureQualifiedScope(ParentQualified(d.qualifiedName));
 			}
 
 			const int id = ensureScope(parent, LastSegment(d.qualifiedName), d.kind, static_cast<int>(d.column));
@@ -64,6 +74,8 @@ namespace Frostnux {
 				auto it = usrToScope.find(std::u32string_view(d.parentUsr));
 				if (it != usrToScope.end())
 					scopeId = it->second;
+				else
+					scopeId = ensureQualifiedScope(ParentQualified(d.qualifiedName));
 			}
 
 			const std::u32string name = LastSegment(d.qualifiedName);
@@ -96,6 +108,40 @@ namespace Frostnux {
 		m_scopeSymbols.emplace_back();
 
 		return id;
+	}
+
+	int SymbolIndex::ensureQualifiedScope(const std::u32string& qualified)
+	{
+		int scope = 0;
+		std::u32string cur;
+
+		for (std::size_t i = 0; i <= qualified.size(); ++i)
+		{
+			const bool atEnd = i == qualified.size();
+			const bool atSep = !atEnd && qualified[i] == U':';
+
+			if (atSep && i + 1 < qualified.size() && qualified[i + 1] == U':')
+			{
+				if (!cur.empty())
+				{
+					scope = ensureScope(scope, cur, SymbolKind::Namespace, 0);
+					cur.clear();
+				}
+				++i;
+				continue;
+			}
+
+			if (atEnd)
+			{
+				if (!cur.empty())
+					scope = ensureScope(scope, cur, SymbolKind::Namespace, 0);
+				break;
+			}
+
+			cur.push_back(qualified[i]);
+		}
+
+		return scope;
 	}
 
 	void SymbolIndex::registerSymbol(int scopeId, const std::u32string& name, SymbolKind kind, const std::u32string& typeName, int line, int col)

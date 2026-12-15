@@ -122,7 +122,7 @@ namespace Frostnux::Language::Cpp {
 			e.token = t;
 			e.token.flags |= TokFromMacroExpansion;
 			e.token.fileId = m.file.value;
-			e.token.line = static_cast<uint16_t>(m.line);
+			e.token.line = m.line;
 			e.text = Lexer::TextOf(m.ownerText, t);
 			out.push_back(e);
 		}
@@ -207,7 +207,7 @@ namespace Frostnux::Language::Cpp {
 							c.token.kind = TokenKind::Punct;
 							c.token.flags = TokFromMacroExpansion;
 							c.token.fileId = m.file.value;
-							c.token.line = static_cast<uint16_t>(m.line);
+							c.token.line = m.line;
 							c.text = kComma;
 							out.push_back(c);
 						}
@@ -221,7 +221,7 @@ namespace Frostnux::Language::Cpp {
 			e.token = bt;
 			e.token.flags |= TokFromMacroExpansion;
 			e.token.fileId = m.file.value;
-			e.token.line = static_cast<uint16_t>(m.line);
+			e.token.line = m.line;
 			e.text = sv;
 			out.push_back(e);
 		}

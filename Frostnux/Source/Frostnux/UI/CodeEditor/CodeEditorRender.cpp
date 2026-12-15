@@ -9,6 +9,7 @@
 #include "../uiLayer.h"
 #include "CodeEditorInternal.h"
 #include "Frostnux/Core/ImeInput.h"
+#include "Frostnux/Core/Jobs.h"
 #include <glad/glad.h>
 
 namespace Frostnux {
@@ -27,14 +28,24 @@ namespace Frostnux {
 		}
 
 		for (auto& t : m_Tabs)
-			t->highlighter.update(t->buffer);
+		{
+			if (t->language == Language::LangId::Cpp)
+				t->highlighter.update(t->buffer);
+		}
 
 		constexpr double kDebounceSeconds = 0.1;
+
 		for (auto& t : m_Tabs)
 		{
-			if (t->symbolsDirty && (now - t->symbolsDirtyAt) > kDebounceSeconds)
+			if (!t->symbolBuild || !t->symbolBuild->ready.load(std::memory_order_acquire))
+				continue;
+
+			t->symbols = std::move(t->symbolBuild->index);
+			t->symbolBuild.reset();
+			t->symbolBuildRunning = false;
+
+			if (t->buildRevision == t->symbolRevision)
 			{
-				t->symbols.rebuild(Language::LanguageRegistry::Get().IndexSource(t->path, textOf(t->buffer)));
 				t->symbolsDirty = false;
 				t->symbolsDirtyAt = 0.0;
 			}
@@ -45,6 +56,37 @@ namespace Frostnux {
 			if (t->symbolsDirty)
 				rebuildFolds(*t);
 			updateReferenceHighlights(*t);
+		}
+
+		for (auto& t : m_Tabs)
+		{
+			if (!t->symbolsDirty || t->symbolBuildRunning)
+				continue;
+			if (t->language != Language::LangId::Cpp)
+				continue;
+			if ((now - t->symbolsDirtyAt) <= kDebounceSeconds)
+				continue;
+
+			auto build = std::make_shared<SymbolBuild>();
+
+			t->symbolBuild = build;
+			t->symbolBuildRunning = true;
+			t->buildRevision = t->symbolRevision;
+			t->symbolsDirty = false;
+			t->symbolsDirtyAt = 0.0;
+
+			ProjectIndex* index = m_ProjectIndex;
+			std::string path = t->path;
+			std::u32string text = textOf(t->buffer);
+
+			JobPool::Get().Submit([build, index, path, text = std::move(text)]() mutable
+				{
+					std::vector<Language::Definition> defs = index
+						? index->IndexEditingDefs(path, text)
+						: Language::LanguageRegistry::Get().IndexSource(path, text);
+					build->index.rebuild(defs);
+					build->ready.store(true, std::memory_order_release);
+				});
 		}
 
 		if (m_Search.active && m_Search.pending && (now - m_Search.pendingAt) >= 0.15)

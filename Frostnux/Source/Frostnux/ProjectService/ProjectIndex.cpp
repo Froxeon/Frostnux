@@ -450,6 +450,12 @@ namespace Frostnux {
 		return Language::LanguageRegistry::Get().IndexSource(request);
 	}
 
+	std::vector<Language::Definition> ProjectIndex::IndexEditingDefs(const std::string& path, std::u32string_view text) const
+	{
+		std::vector<std::string> includes;
+		return IndexDefs(path, text, includes, true);
+	}
+
 	void ProjectIndex::IndexUsrFile(const std::string& path, std::u32string_view text, std::vector<std::string>& includes, Data& out, bool withBodies) const
 	{
 		std::vector<Language::Definition> defs = IndexDefs(path, text, includes, withBodies);

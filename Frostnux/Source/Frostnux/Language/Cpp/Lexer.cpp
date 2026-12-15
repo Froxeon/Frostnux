@@ -202,8 +202,8 @@ namespace Frostnux::Language::Cpp {
 				t.kind = kind;
 				t.offset = static_cast<uint32_t>(start);
 				t.length = static_cast<uint32_t>(i - start);
-				t.line = static_cast<uint16_t>(std::min(sline, 0xFFFF));
-				t.column = static_cast<uint16_t>(std::min(scol, 0xFFFF));
+				t.line = sline;
+				t.column = scol;
 				t.flags = static_cast<uint8_t>(extra | (atStart ? TokAtLineStart : 0) | (adjacent ? TokAdjacentToPrev : 0));
 				out.push_back(t);
 				lineStart = false;

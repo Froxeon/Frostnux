@@ -150,7 +150,7 @@ namespace Frostnux::Language::Cpp
 
 			std::u32string text;
 
-			if (m_Config.mode == PPMode::Full)
+			if (m_Config.mode == PPMode::Full && m_Config.followIncludes)
 			{
 				std::string err;
 				if (!LoadFileText(full, text, err))

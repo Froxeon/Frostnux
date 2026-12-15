@@ -317,7 +317,7 @@ namespace Frostnux
 
 				std::vector<PopupMenu::Item> languagesSub;
 
-				auto addLanguageItem = [&](LanguageType language, const char* label, const char* shortcut)
+				auto addLanguageItem = [&](UiLocale language, const char* label, const char* shortcut)
 					{
 						PopupMenu::Item item;
 						item.label = label;
@@ -330,11 +330,11 @@ namespace Frostnux
 						languagesSub.push_back(std::move(item));
 					};
 
-				addLanguageItem(LanguageType::en_US, "English", "");
-				addLanguageItem(LanguageType::zh_CN, "简体中文", "");
-				addLanguageItem(LanguageType::zh_TW, "繁體中文", "");
-				addLanguageItem(LanguageType::ru_RU, "Русский", "");
-				addLanguageItem(LanguageType::hu_HU, "Magyar", "");
+				addLanguageItem(UiLocale::en_US, "English", "");
+				addLanguageItem(UiLocale::zh_CN, "简体中文", "");
+				addLanguageItem(UiLocale::zh_TW, "繁體中文", "");
+				addLanguageItem(UiLocale::ru_RU, "Русский", "");
+				addLanguageItem(UiLocale::hu_HU, "Magyar", "");
 
 				PopupMenu::Item itemLanguage;
 				itemLanguage.label = j.value("LanguageSwitch", "Language");

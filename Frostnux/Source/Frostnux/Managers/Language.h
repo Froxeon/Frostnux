@@ -4,7 +4,7 @@
 
 namespace Frostnux {
 
-	enum class LanguageType : uint8_t
+	enum class UiLocale : uint8_t
 	{
 		en_US,
 		zh_CN,
@@ -16,33 +16,33 @@ namespace Frostnux {
 	class LanguageManager
 	{
 	public:
-		static LanguageType GetCurrentLanguage() { return s_CurrentLanguageType; }
-		static void SetLanguage(LanguageType languageType)
+		static UiLocale GetCurrentLanguage() { return s_CurrentUiLocale; }
+		static void SetLanguage(UiLocale languageType)
 		{
-			s_CurrentLanguageType = languageType;
+			s_CurrentUiLocale = languageType;
 			s_TextLoaded = false;
 		}
 		static std::string GetLanguageName()
 		{
-			switch (s_CurrentLanguageType)
+			switch (s_CurrentUiLocale)
 			{
-			case LanguageType::en_US: return "English (US)";
-			case LanguageType::zh_CN: return "简体中文";
-			case LanguageType::zh_TW: return "繁體中文";
-			case LanguageType::ru_RU: return "Pусский";
-			case LanguageType::hu_HU: return "Magyar";
+			case UiLocale::en_US: return "English (US)";
+			case UiLocale::zh_CN: return "简体中文";
+			case UiLocale::zh_TW: return "繁體中文";
+			case UiLocale::ru_RU: return "Pусский";
+			case UiLocale::hu_HU: return "Magyar";
 			default: return "Unknown";
 			}
 		}
 		static std::string GetLanguageCode()
 		{
-			switch (s_CurrentLanguageType)
+			switch (s_CurrentUiLocale)
 			{
-			case LanguageType::en_US: return "en-US";
-			case LanguageType::zh_CN: return "zh-CN";
-			case LanguageType::zh_TW: return "zh-TW";
-			case LanguageType::ru_RU: return "ru-RU";
-			case LanguageType::hu_HU: return "hu-HU";
+			case UiLocale::en_US: return "en-US";
+			case UiLocale::zh_CN: return "zh-CN";
+			case UiLocale::zh_TW: return "zh-TW";
+			case UiLocale::ru_RU: return "ru-RU";
+			case UiLocale::hu_HU: return "hu-HU";
 			default: return "Unknown";
 			}
 		}
@@ -69,7 +69,7 @@ namespace Frostnux {
 		LanguageManager& operator=(LanguageManager&&) = delete;
 		LanguageManager& operator=(const LanguageManager&&) = delete;
 
-		static LanguageType s_CurrentLanguageType;
+		static UiLocale s_CurrentUiLocale;
 		static nlohmann::json s_Text;
 		static bool s_TextLoaded;
 	};

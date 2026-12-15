@@ -4,7 +4,7 @@
 
 namespace Frostnux {
 
-	LanguageType	LanguageManager::s_CurrentLanguageType;
+	UiLocale	LanguageManager::s_CurrentUiLocale;
 	nlohmann::json	LanguageManager::s_Text = nlohmann::json::object();
 	bool			LanguageManager::s_TextLoaded = false;
 

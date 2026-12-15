@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Frostnux/Language/Cpp/Token.h"
+#include "Frostnux/Language/Token.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -33,10 +33,7 @@ namespace Frostnux::Language::Cpp
 
 		[[nodiscard]] static std::u32string_view TextOf(std::u32string_view source, const Token& token)
 		{
-			if (token.offset >= source.size())
-				return {};
-			const size_t len = std::min<size_t>(token.length, source.size() - token.offset);
-			return source.substr(token.offset, len);
+			return Frostnux::Language::TextOf(source, token);
 		}
 	};
 }

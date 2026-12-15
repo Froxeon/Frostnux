@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Frostnux/Language/Cpp/MacroTable.h"
-#include "Frostnux/Language/Cpp/Token.h"
+#include "Frostnux/Language/Token.h"
 
 #include <cstdint>
 #include <string>

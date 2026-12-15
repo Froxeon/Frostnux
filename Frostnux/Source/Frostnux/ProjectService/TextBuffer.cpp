@@ -12,6 +12,102 @@ namespace Frostnux {
 		return l[(size_t)p.col];
 	}
 
+	std::size_t TextBuffer::indexPrefix(int lines) const
+	{
+		std::size_t sum = 0;
+
+		for (int i = lines; i > 0; i -= i & -i)
+			sum += m_Bit[(std::size_t)i];
+
+		return sum;
+	}
+
+	void TextBuffer::indexAdd(int line, std::ptrdiff_t delta)
+	{
+		const int lines = lineCount();
+
+		for (int i = line + 1; i <= lines; i += i & -i)
+			m_Bit[(std::size_t)i] = static_cast<std::size_t>(static_cast<std::ptrdiff_t>(m_Bit[(std::size_t)i]) + delta);
+	}
+
+	void TextBuffer::rebuildIndex()
+	{
+		const int lines = lineCount();
+
+		m_Bit.assign(static_cast<std::size_t>(lines) + 1, 0);
+
+		for (int i = 1; i <= lines; ++i)
+			m_Bit[(std::size_t)i] = m_lines[(std::size_t)(i - 1)].size() + 1;
+
+		for (int i = 1; i <= lines; ++i)
+		{
+			const int j = i + (i & -i);
+
+			if (j <= lines)
+				m_Bit[(std::size_t)j] += m_Bit[(std::size_t)i];
+		}
+	}
+
+	std::size_t TextBuffer::lineStart(int line) const
+	{
+		const int lines = lineCount();
+
+		if (lines <= 0)
+			return 0;
+
+		return indexPrefix(std::clamp(line, 0, lines));
+	}
+
+	std::size_t TextBuffer::totalSize() const
+	{
+		const int lines = lineCount();
+
+		if (lines <= 0)
+			return 0;
+
+		return indexPrefix(lines) - 1;
+	}
+
+	Position TextBuffer::positionOf(std::size_t offset) const
+	{
+		const int lines = lineCount();
+
+		if (lines <= 0)
+			return {};
+
+		const std::size_t total = totalSize();
+
+		if (offset >= total)
+		{
+			const int last = lines - 1;
+			return { last, static_cast<int>(m_lines[(std::size_t)last].size()) };
+		}
+
+		std::size_t idx = 0;
+		std::size_t acc = 0;
+		std::size_t bit = 1;
+
+		while ((bit << 1) <= static_cast<std::size_t>(lines))
+			bit <<= 1;
+
+		for (; bit != 0; bit >>= 1)
+		{
+			const std::size_t next = idx + bit;
+
+			if (next <= static_cast<std::size_t>(lines) && acc + m_Bit[next] <= offset)
+			{
+				idx = next;
+				acc += m_Bit[next];
+			}
+		}
+
+		const int line = static_cast<int>(idx);
+		const int width = static_cast<int>(m_lines[(std::size_t)line].size());
+		const int col = static_cast<int>(offset - acc);
+
+		return { line, std::min(col, width) };
+	}
+
 	Position TextBuffer::clamp(Position p) const
 	{
 		p.line = std::clamp(p.line, 0, lineCount() - 1);
@@ -66,6 +162,7 @@ namespace Frostnux {
 		if (firstNl == std::u32string_view::npos) [[likely]]
 		{
 			m_lines[(size_t)p.line].insert((size_t)p.col, text);
+			indexAdd(p.line, static_cast<std::ptrdiff_t>(text.size()));
 			++m_Revision;
 			return;
 		}
@@ -97,6 +194,7 @@ namespace Frostnux {
 		parts.back() += std::move(tail);
 		const int lastOffset = p.line + static_cast<int>(parts.size()) - 1;
 		m_lines.insert(m_lines.begin() + lastOffset, std::move(parts.back()));
+		rebuildIndex();
 		++m_Revision;
 	}
 
@@ -109,6 +207,7 @@ namespace Frostnux {
 		if (from.line == to.line) [[likely]]
 		{
 			m_lines[(size_t)from.line].erase((size_t)from.col, (size_t)(to.col - from.col));
+			indexAdd(from.line, -static_cast<std::ptrdiff_t>(to.col - from.col));
 			++m_Revision;
 			return;
 		}
@@ -120,6 +219,7 @@ namespace Frostnux {
 		fromLine += toLine.substr((size_t)to.col);
 
 		m_lines.erase(m_lines.begin() + from.line + 1, m_lines.begin() + to.line + 1);
+		rebuildIndex();
 		++m_Revision;
 	}
 
@@ -142,6 +242,7 @@ namespace Frostnux {
 			start = nl + 1;
 		}
 
+		rebuildIndex();
 		++m_Revision;
 	}
 
@@ -154,6 +255,7 @@ namespace Frostnux {
 			p.col--;
 			outDeleted = 1;
 			m_lines[(size_t)p.line].erase((size_t)p.col, 1);
+			indexAdd(p.line, -1);
 			++m_Revision;
 			return p;
 		}
@@ -161,6 +263,7 @@ namespace Frostnux {
 		int prevLen = (int)m_lines[(size_t)p.line - 1].size();
 		m_lines[(size_t)p.line - 1] += m_lines[(size_t)p.line];
 		m_lines.erase(m_lines.begin() + p.line);
+		rebuildIndex();
 		p.line--;
 		p.col = prevLen;
 		outDeleted = 1;
@@ -175,12 +278,14 @@ namespace Frostnux {
 		if (p.col < (int)l.size())
 		{
 			l.erase((size_t)p.col, 1);
+			indexAdd(p.line, -1);
 			++m_Revision;
 			return true;
 		}
 		if (p.line + 1 >= lineCount()) return false;
 		l += m_lines[(size_t)p.line + 1];
 		m_lines.erase(m_lines.begin() + p.line + 1);
+		rebuildIndex();
 		++m_Revision;
 		return true;
 	}

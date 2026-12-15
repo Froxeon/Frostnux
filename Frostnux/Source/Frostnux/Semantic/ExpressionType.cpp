@@ -1,8 +1,8 @@
 #include "fxpch.h"
 #include "ExpressionType.h"
 #include "MemberResolver.h"
-#include "Frostnux/Language/Cpp/Lexer.h"
-#include "Frostnux/Language/Cpp/DeclarationParser.h"
+#include "Frostnux/Language/Token.h"
+#include "Frostnux/Language/LanguageRegistry.h"
 
 #include <algorithm>
 
@@ -10,9 +10,8 @@ namespace Frostnux::Semantic
 {
 	namespace
 	{
-		using Language::Cpp::Lexer;
-		using Language::Cpp::Token;
-		using Language::Cpp::TokenKind;
+		using Language::Token;
+		using Language::TokenKind;
 		using Language::SymbolKind;
 
 		struct Tk
@@ -285,7 +284,7 @@ namespace Frostnux::Semantic
 					continue;
 
 				Tk t;
-				const std::u32string_view slice = Lexer::TextOf(text, token);
+				const std::u32string_view slice = Language::TextOf(text, token);
 				t.text.assign(slice.begin(), slice.end());
 				t.kind = token.kind;
 				t.offset = token.offset;
@@ -487,7 +486,7 @@ namespace Frostnux::Semantic
 	bool EvalExpressionType(const UsrIndex& index, std::u32string_view text, std::size_t caret,
 		const std::string& fromFile, std::u32string_view thisScopeUsr, ExprResult& out)
 	{
-		return EvalTokens(index, text, Lexer::Tokenize(text), caret, fromFile, thisScopeUsr, out);
+		return EvalTokens(index, text, Language::LanguageRegistry::Get().Tokenize(fromFile, text), caret, fromFile, thisScopeUsr, out);
 	}
 
 	bool EvalExpressionType(const UsrIndex& index, std::u32string_view text, const std::vector<Token>& tokens,

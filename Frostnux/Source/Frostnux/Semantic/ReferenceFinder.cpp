@@ -4,8 +4,8 @@
 #include "ExpressionType.h"
 #include "Frostnux/Language/FileTable.h"
 #include "Frostnux/Language/Usr.h"
-#include "Frostnux/Language/Cpp/Lexer.h"
-#include "Frostnux/Language/Cpp/DeclarationParser.h"
+#include "Frostnux/Language/Token.h"
+#include "Frostnux/Language/LanguageRegistry.h"
 
 #include <algorithm>
 
@@ -13,10 +13,8 @@ namespace Frostnux::Semantic
 {
 	namespace
 	{
-		using Language::Cpp::Lexer;
-		using Language::Cpp::Token;
-		using Language::Cpp::TokenKind;
-		using Language::Cpp::ExpandedToken;
+		using Language::Token;
+		using Language::TokenKind;
 		using Language::Definition;
 
 		struct TokenRef
@@ -139,7 +137,7 @@ namespace Frostnux::Semantic
 			if (!Language::LoadFileText(path, text, error))
 				continue;
 
-			const std::vector<Token> raw = Lexer::Tokenize(text);
+			const std::vector<Token> raw = Language::LanguageRegistry::Get().Tokenize(path, text);
 
 			std::vector<TokenRef> tokens;
 			tokens.reserve(raw.size());
@@ -150,7 +148,7 @@ namespace Frostnux::Semantic
 					continue;
 
 				TokenRef r;
-				r.text = Lexer::TextOf(text, token);
+				r.text = Language::TextOf(text, token);
 				r.offset = token.offset;
 				r.length = token.length;
 				r.line = token.line;

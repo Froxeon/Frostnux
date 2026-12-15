@@ -2,6 +2,7 @@
 
 #include "Frostnux/Language/SourceLocation.h"
 #include "Frostnux/Language/SymbolKind.h"
+#include "Frostnux/Language/Token.h"
 
 #include <cstdint>
 #include <string>
@@ -47,5 +48,7 @@ namespace Frostnux::Language
 		[[nodiscard]] virtual std::vector<std::string_view> Extensions() const = 0;
 
 		virtual void IndexFile(const IndexRequest& request, std::vector<Definition>& out) = 0;
+
+		[[nodiscard]] virtual std::vector<Token> Tokenize(std::u32string_view text) const = 0;
 	};
 }

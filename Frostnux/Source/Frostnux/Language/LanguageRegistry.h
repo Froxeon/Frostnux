@@ -19,9 +19,12 @@ namespace Frostnux::Language
 
 		[[nodiscard]] IFrontend* For(LangId id) const;
 		[[nodiscard]] IFrontend* ForPath(std::string_view path) const;
+		[[nodiscard]] IFrontend* Default() const;
 
 		[[nodiscard]] std::vector<Definition> IndexSource(std::string_view path, std::u32string_view text) const;
 		[[nodiscard]] std::vector<Definition> IndexSource(const IndexRequest& request) const;
+
+		[[nodiscard]] std::vector<Token> Tokenize(std::string_view path, std::u32string_view text) const;
 
 	private:
 		LanguageRegistry() = default;

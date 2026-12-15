@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Frostnux/Language/Cpp/Token.h"
+#include "Frostnux/Language/Token.h"
 #include "Frostnux/Language/SourceLocation.h"
 
 #include <string>

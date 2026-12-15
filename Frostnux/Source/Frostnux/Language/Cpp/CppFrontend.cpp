@@ -1,6 +1,7 @@
 #include <fxpch.h>
 #include "Frostnux/Language/Cpp/CppFrontend.h"
 #include "Frostnux/Language/Cpp/DeclarationParser.h"
+#include "Frostnux/Language/Cpp/Lexer.h"
 #include "Frostnux/Language/Cpp/Preprocessor.h"
 #include "Frostnux/Language/FileTable.h"
 
@@ -16,6 +17,11 @@ namespace Frostnux::Language::Cpp
 		};
 
 		return extensions;
+	}
+
+	std::vector<Token> CppFrontend::Tokenize(std::u32string_view text) const
+	{
+		return Lexer::Tokenize(text);
 	}
 
 	void CppFrontend::IndexFile(const IndexRequest& request, std::vector<Definition>& out)

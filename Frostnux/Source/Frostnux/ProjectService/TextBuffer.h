@@ -3,6 +3,7 @@
 #include <string_view>
 #include <vector>
 #include <cstdint>
+#include <cstddef>
 #include <algorithm>
 #include <cmath>
 #include <compare>
@@ -145,11 +146,15 @@ namespace Frostnux {
 	class TextBuffer
 	{
 	public:
-		TextBuffer() { m_lines.emplace_back(&m_Pool); }
+		TextBuffer() { m_lines.emplace_back(&m_Pool); rebuildIndex(); }
 
 		[[nodiscard]] int					lineCount() const noexcept { return (int)m_lines.size(); }
 		[[nodiscard]] std::u32string_view	line(int i) const noexcept { return m_lines[i]; }
 		[[nodiscard]] uint64_t				revision() const noexcept { return m_Revision; }
+
+		[[nodiscard]] std::size_t	lineStart(int line) const;
+		[[nodiscard]] std::size_t	totalSize() const;
+		[[nodiscard]] Position		positionOf(std::size_t offset) const;
 
 		[[nodiscard]] char32_t		 at(Position p) const;
 		[[nodiscard]] Position		 clamp(Position p) const;
@@ -164,8 +169,13 @@ namespace Frostnux {
 		bool	 deleteAt(Position p);
 
 	private:
+		[[nodiscard]] std::size_t indexPrefix(int lines) const;
+		void					  indexAdd(int line, std::ptrdiff_t delta);
+		void					  rebuildIndex();
+
 		std::pmr::unsynchronized_pool_resource m_Pool;
 		std::vector<Line> m_lines;
+		std::vector<std::size_t> m_Bit;
 		uint64_t m_Revision = 0;
 	};
 
@@ -176,13 +186,8 @@ namespace Frostnux {
 		if (lines <= 0)
 			return {};
 
-		std::size_t total = 0;
-
-		for (int i = 0; i < lines; ++i)
-			total += buffer.line(i).size() + 1;
-
 		std::u32string out;
-		out.reserve(total);
+		out.reserve(buffer.totalSize());
 
 		for (int i = 0; i < lines; ++i)
 		{
@@ -204,15 +209,10 @@ namespace Frostnux {
 
 		const int line = std::clamp(p.line, 0, lines - 1);
 
-		std::size_t offset = 0;
-
-		for (int i = 0; i < line; ++i)
-			offset += buffer.line(i).size() + 1;
-
 		const int width = static_cast<int>(buffer.line(line).size());
 		const std::size_t col = static_cast<std::size_t>(std::clamp(p.col, 0, width));
 
-		return offset + col;
+		return buffer.lineStart(line) + col;
 	}
 
 }

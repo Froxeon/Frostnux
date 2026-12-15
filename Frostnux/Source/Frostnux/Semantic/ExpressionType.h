@@ -1,7 +1,7 @@
 #pragma once
 
 #include "UsrIndex.h"
-#include "Frostnux/Language/Cpp/Token.h"
+#include "Frostnux/Language/Token.h"
 
 #include <cstddef>
 #include <string>
@@ -23,6 +23,6 @@ namespace Frostnux::Semantic
 		const std::string& fromFile, std::u32string_view thisScopeUsr, ExprResult& out);
 
 	[[nodiscard]] bool EvalExpressionType(const UsrIndex& index, std::u32string_view text,
-		const std::vector<Language::Cpp::Token>& tokens, std::size_t caret,
+		const std::vector<Language::Token>& tokens, std::size_t caret,
 		const std::string& fromFile, std::u32string_view thisScopeUsr, ExprResult& out);
 }

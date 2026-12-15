@@ -82,6 +82,16 @@ namespace Frostnux::Language
 		return nullptr;
 	}
 
+	IFrontend* LanguageRegistry::Default() const
+	{
+		std::shared_lock<std::shared_mutex> lock(m_Mutex);
+
+		if (m_Frontends.empty())
+			return nullptr;
+
+		return m_Frontends.front().get();
+	}
+
 	std::vector<Definition> LanguageRegistry::IndexSource(std::string_view path, std::u32string_view text) const
 	{
 		IndexRequest request;
@@ -100,6 +110,22 @@ namespace Frostnux::Language
 
 		frontend->IndexFile(request, defs);
 		return defs;
+	}
+
+	std::vector<Token> LanguageRegistry::Tokenize(std::string_view path, std::u32string_view text) const
+	{
+		std::vector<Token> tokens;
+
+		IFrontend* frontend = ForPath(path);
+
+		if (!frontend)
+			frontend = Default();
+
+		if (!frontend)
+			return tokens;
+
+		tokens = frontend->Tokenize(text);
+		return tokens;
 	}
 
 	LangId LanguageOfPath(std::string_view path) noexcept

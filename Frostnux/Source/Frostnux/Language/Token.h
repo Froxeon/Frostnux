@@ -1,8 +1,11 @@
 #pragma once
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <string_view>
 
-namespace Frostnux::Language::Cpp
+namespace Frostnux::Language
 {
 	enum class TokenKind : uint8_t
 	{
@@ -23,8 +26,8 @@ namespace Frostnux::Language::Cpp
 		TokAdjacentToPrev		= 1u << 1,
 		TokUnterminated			= 1u << 3,
 		TokSpliceEncountered	= 1u << 4,
-		TokFromMacroExpansion	= 1u << 5,		// P2 预留：由宏展开产生
-		TokFromInclude			= 1u << 6,		// P2 预留：来自被包含的文件
+		TokFromMacroExpansion	= 1u << 5,
+		TokFromInclude			= 1u << 6,
 	};
 
 	struct Token
@@ -35,10 +38,19 @@ namespace Frostnux::Language::Cpp
 		uint32_t		column = 0;
 		TokenKind		kind = TokenKind::EndOfFile;
 		uint8_t			flags = 0;
-		uint16_t		fileId = 0;			// P2 预留：0 = 未盖章
+		uint16_t		fileId = 0;
 
 		[[nodiscard]] bool Has(uint8_t f) const noexcept { return (flags & f) != 0; }
 	};
 
 	static_assert(sizeof(Token) == 20, "Token layout");
+
+	[[nodiscard]] inline std::u32string_view TextOf(std::u32string_view source, const Token& token)
+	{
+		if (token.offset >= source.size())
+			return {};
+
+		const std::size_t len = std::min<std::size_t>(token.length, source.size() - token.offset);
+		return source.substr(token.offset, len);
+	}
 }

@@ -9,6 +9,7 @@
 #include "Frostnux/DebugSystem/Debugger.h"
 #include "uiTools/ProjectSettingsWindow.h"
 #include "Frostnux/BuildSystem/Diagnostic.h"
+#include "Frostnux/BuildSystem/LintService.h"
 #include "Frostnux/Core/Application.h"
 
 #include <vector>
@@ -18,6 +19,8 @@
 #include <atomic>
 #include <string>
 #include <unordered_set>
+#include <unordered_map>
+#include <memory>
 
 namespace Frostnux {
 
@@ -117,6 +120,9 @@ namespace Frostnux {
 		std::mutex m_DiagnosticMutex;
 		std::vector<Diagnostic> m_DiagnosticQueue;
 		std::vector<Diagnostic> m_AllDiagnostics;
+		std::vector<Diagnostic> m_BuildDiagnostics;
+		std::unordered_map<std::string, std::vector<Diagnostic>> m_EditorDiagnostics;
+		std::unique_ptr<LintService> m_Lint;
 
 		std::atomic<bool> m_OutputPending{ false };
 		std::atomic<bool> m_DiagnosticPending{ false };
@@ -154,6 +160,9 @@ namespace Frostnux {
 		void QueueOutputBlock(const std::vector<std::string>& lines);
 		void FlushOutputQueue();
 		void FlushDiagnosticQueue();
+		void ScheduleLint(const std::string& path);
+		void PollLint();
+		void RefreshDiagnostics();
 		void EnqueueDiagnostics(const std::vector<Diagnostic>& diags);
 		void RefreshUIText();
 		void PollBuildStatus();

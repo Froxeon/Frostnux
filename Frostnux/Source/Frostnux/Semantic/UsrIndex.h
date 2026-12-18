@@ -45,6 +45,7 @@ namespace Frostnux::Semantic
 		[[nodiscard]] std::size_t DefinitionCount() const { return m_Count; }
 
 		[[nodiscard]] std::vector<UsrHit> FindByName(std::u32string_view name, const std::string& fromFile, std::size_t maxResults) const;
+		[[nodiscard]] std::vector<UsrHit> FindByPrefix(std::u32string_view prefix, const std::string& fromFile, std::size_t maxResults) const;
 		[[nodiscard]] const UsrEntry* BestDefinition(std::u32string_view usr, const std::string& preferFile) const;
 		[[nodiscard]] const UsrEntry* FindInFile(const std::string& path, std::u32string_view name) const;
 		[[nodiscard]] const UsrEntry* FindQualified(std::u32string_view qualifiedName) const;

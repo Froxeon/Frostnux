@@ -53,4 +53,14 @@ namespace Frostnux::Language
 		const std::size_t len = std::min<std::size_t>(token.length, source.size() - token.offset);
 		return source.substr(token.offset, len);
 	}
+
+	[[nodiscard]] constexpr bool IsIdentifierStart(char32_t c) noexcept
+	{
+		return (c >= U'a' && c <= U'z') || (c >= U'A' && c <= U'Z') || c == U'_' || c >= 0x80;
+	}
+
+	[[nodiscard]] constexpr bool IsIdentifierChar(char32_t c) noexcept
+	{
+		return IsIdentifierStart(c) || (c >= U'0' && c <= U'9');
+	}
 }

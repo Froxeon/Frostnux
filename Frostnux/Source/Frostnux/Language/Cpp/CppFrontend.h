@@ -12,6 +12,10 @@ namespace Frostnux::Language::Cpp
 
 		void IndexFile(const IndexRequest& request, std::vector<Definition>& out) override;
 
+		[[nodiscard]] bool SupportsIndex() const override { return true; }
+
 		[[nodiscard]] std::vector<Token> Tokenize(std::u32string_view text) const override;
+
+		void HighlightLine(std::u32string_view line, const HighlightState& in, HighlightState& out, std::vector<HighlightSpan>& spans) const override;
 	};
 }

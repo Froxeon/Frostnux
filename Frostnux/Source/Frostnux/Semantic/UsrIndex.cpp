@@ -162,6 +162,58 @@ namespace Frostnux::Semantic
 		return out;
 	}
 
+	std::vector<UsrHit> UsrIndex::FindByPrefix(std::u32string_view prefix, const std::string& fromFile, std::size_t maxResults) const
+	{
+		std::vector<UsrHit> out;
+
+		if (prefix.empty() || maxResults == 0)
+			return out;
+
+		const std::size_t cap = maxResults * 8;
+
+		for (const auto& bucket : m_ByName)
+		{
+			if (bucket.first.size() < prefix.size())
+				continue;
+
+			if (std::u32string_view(bucket.first).substr(0, prefix.size()) != prefix)
+				continue;
+
+			for (const auto& e : bucket.second)
+			{
+				if (e.kind == Language::SymbolKind::Unknown)
+					continue;
+
+				out.push_back({ &e, e.path == fromFile ? 0 : 1 });
+			}
+
+			if (out.size() >= cap)
+				break;
+		}
+
+		std::stable_sort(out.begin(), out.end(),
+			[prefix](const UsrHit& a, const UsrHit& b)
+			{
+				const bool aExact = a.entry->name == prefix;
+				const bool bExact = b.entry->name == prefix;
+
+				if (aExact != bExact)
+					return aExact;
+
+				if (a.priority != b.priority)
+					return a.priority < b.priority;
+
+				if (a.entry->name.size() != b.entry->name.size())
+					return a.entry->name.size() < b.entry->name.size();
+
+				return a.entry->name < b.entry->name;
+			});
+
+		if (out.size() > maxResults)
+			out.resize(maxResults);
+
+		return out;
+	}
 	const UsrEntry* UsrIndex::BestDefinition(std::u32string_view usr, const std::string& preferFile) const
 	{
 		auto it = m_ByUsr.find(std::u32string(usr));

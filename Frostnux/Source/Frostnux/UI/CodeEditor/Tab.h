@@ -7,6 +7,8 @@
 #include <deque>
 #include <memory>
 
+namespace Frostnux::Language { class IFrontend; }
+
 namespace Frostnux {
 
 	inline uint64_t NextTabSerial()
@@ -216,6 +218,8 @@ namespace Frostnux {
 		void invalidateHighlight();
 		void markSymbolsDirty(double now);
 		void RefreshLanguage();
+
+		[[nodiscard]] Language::IFrontend* frontend() const;
 	};
 
 }

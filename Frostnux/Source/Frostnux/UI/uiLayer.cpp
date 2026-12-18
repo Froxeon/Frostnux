@@ -551,6 +551,9 @@ namespace Frostnux
 			});
 		m_Editor.SetOnTabListChanged([this]() { RequestSaveEditorState(); });
 
+		m_Lint = std::make_unique<LintService>();
+		m_Editor.SetOnFileSaved([this](const std::string& path) { ScheduleLint(path); });
+
 		m_WelcomePage.OnAttach();
 		m_WelcomePage.SetCallbacks(
 			[this]()
@@ -777,6 +780,7 @@ namespace Frostnux
 
 		FlushOutputQueue();
 		FlushDiagnosticQueue();
+		PollLint();
 		FlushDebugQueue();
 
 		if (s_StateSavePending && (glfwGetTime() - s_StateSaveAt) >= 0.4)
@@ -1261,10 +1265,25 @@ namespace Frostnux
 			drained.swap(m_DiagnosticQueue);
 		}
 		m_DiagnosticPending.store(false, std::memory_order_relaxed);
-		m_ErrorListPanel->AppendDiagnostics(drained);
 
-		m_AllDiagnostics.insert(m_AllDiagnostics.end(), drained.begin(), drained.end());
+		m_BuildDiagnostics.insert(m_BuildDiagnostics.end(), drained.begin(), drained.end());
+		RefreshDiagnostics();
+	}
+
+	void uiLayer::RefreshDiagnostics()
+	{
+		m_AllDiagnostics.clear();
+		m_AllDiagnostics.reserve(m_BuildDiagnostics.size() + 16);
+		m_AllDiagnostics.insert(m_AllDiagnostics.end(), m_BuildDiagnostics.begin(), m_BuildDiagnostics.end());
+
+		for (const auto& entry : m_EditorDiagnostics)
+			m_AllDiagnostics.insert(m_AllDiagnostics.end(), entry.second.begin(), entry.second.end());
+
+		if (m_ErrorListPanel)
+			m_ErrorListPanel->SetDiagnostics(m_AllDiagnostics);
+
 		m_Editor.SetDiagnostics(m_AllDiagnostics);
+
 		if (m_StatusBar && m_ErrorListPanel)
 		{
 			const int ec = m_ErrorListPanel->GetErrorCount();
@@ -1273,6 +1292,100 @@ namespace Frostnux
 		}
 	}
 
+	void uiLayer::ScheduleLint(const std::string& path)
+	{
+		if (!m_Lint || path.empty())
+			return;
+
+		std::string ext = std::filesystem::path(path).extension().string();
+
+		for (char& c : ext)
+		{
+			if (c >= 'A' && c <= 'Z')
+				c = static_cast<char>(c - 'A' + 'a');
+		}
+
+		if (ext != ".cpp" && ext != ".cc" && ext != ".cxx" && ext != ".h" &&
+			ext != ".hpp" && ext != ".hxx" && ext != ".inl" && ext != ".ixx")
+			return;
+
+		const std::filesystem::path filePath(path);
+		Project* owner = nullptr;
+
+		for (const auto& p : m_Solution.projects)
+		{
+			if (!p)
+				continue;
+
+			const auto dir = p->Directory();
+
+			if (dir.empty())
+				continue;
+
+			std::error_code ec;
+			const auto rel = std::filesystem::relative(filePath, dir, ec);
+
+			if (ec || rel.empty())
+				continue;
+
+			const std::string relStr = rel.generic_string();
+
+			if (relStr == ".." || relStr.rfind("../", 0) == 0)
+				continue;
+
+			owner = p.get();
+			break;
+		}
+
+		if (!owner)
+			return;
+
+		const BuildToolchain tc = LocateToolchain();
+
+		if (tc.compiler.empty())
+			return;
+
+		LintConfig config;
+		config.compiler = tc.compiler.generic_string();
+		config.workingDir = owner->Directory().generic_string();
+		config.flags.push_back("-std=" + owner->standard);
+		config.flags.push_back("-Wall");
+		config.flags.push_back("-fdiagnostics-column-unit=byte");
+		AppendFlags(config.flags, tc.compilerExtraFlags);
+
+		if (const ProjectConfig* cfg = owner->ActiveConfig())
+		{
+			for (const auto& inc : cfg->includeDirs)
+				config.flags.push_back("-I" + (owner->Directory() / inc).generic_string());
+
+			for (const auto& def : cfg->defines)
+				config.flags.push_back("-D" + def);
+		}
+
+		m_Lint->SetConfig(config);
+		m_Lint->Schedule(path);
+	}
+
+	void uiLayer::PollLint()
+	{
+		if (!m_Lint)
+			return;
+
+		std::unordered_map<std::string, std::vector<Diagnostic>> updates;
+
+		if (!m_Lint->TakeUpdates(updates))
+			return;
+
+		for (auto& entry : updates)
+		{
+			if (entry.second.empty())
+				m_EditorDiagnostics.erase(entry.first);
+			else
+				m_EditorDiagnostics[entry.first] = std::move(entry.second);
+		}
+
+		RefreshDiagnostics();
+	}
 	void uiLayer::BuildSolution()
 	{
 		if (m_IsBuilding) return;
@@ -1285,10 +1398,8 @@ namespace Frostnux
 		}
 
 		if (m_OutputPanel) m_OutputPanel->Clear();
-		if (m_ErrorListPanel) m_ErrorListPanel->Clear();
-		m_AllDiagnostics.clear();
-		m_Editor.ClearDiagnostics();
-		if (m_StatusBar) m_StatusBar->SetRightText("");
+		m_BuildDiagnostics.clear();
+		RefreshDiagnostics();
 		{
 			std::lock_guard<std::mutex> lock(m_DiagnosticMutex);
 			m_DiagnosticQueue.clear();

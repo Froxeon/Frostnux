@@ -131,7 +131,7 @@ namespace Frostnux {
 		{
 			std::shared_lock<std::shared_mutex> lock(m_Mutex);
 
-			const std::string stdKey(Semantic::StdPath.begin(), Semantic::StdPath.end());
+			const std::string stdKey = u32_to_utf8(Semantic::StdPath);
 
 			for (const auto& file : m_Data.m_Usr.Files())
 			{
@@ -175,7 +175,7 @@ namespace Frostnux {
 	void ProjectIndex::SeedStd(Data& out) const
 	{
 		std::vector<Language::Definition> defs = Semantic::StdDefinitions();
-		out.m_Usr.AddFile(std::string(Semantic::StdPath.begin(), Semantic::StdPath.end()), std::move(defs));
+		out.m_Usr.AddFile(u32_to_utf8(Semantic::StdPath), std::move(defs));
 	}
 
 	void ProjectIndex::WaitScan()
@@ -335,6 +335,17 @@ namespace Frostnux {
 		return Semantic::CompleteMembers(m_Data.m_Usr, text, caret, key, scope);
 	}
 
+	std::vector<Semantic::CompletionItem> ProjectIndex::CompleteSymbols(const std::string& path, std::u32string_view prefix, std::size_t limit) const
+	{
+		if (prefix.empty())
+			return {};
+
+		const std::string key = NormalizePath(path);
+
+		std::shared_lock<std::shared_mutex> lock(m_Mutex);
+
+		return Semantic::CompleteSymbols(m_Data.m_Usr, prefix, key, limit);
+	}
 	std::vector<Semantic::ReferenceHit> ProjectIndex::FindReferences(std::u32string_view name, const std::string& fromFile, std::size_t limit)
 	{
 		std::vector<Semantic::ReferenceHit> out;
@@ -347,7 +358,7 @@ namespace Frostnux {
 		}
 
 		const std::string fromKey = NormalizePath(fromFile);
-		const std::string stdKey(Semantic::StdPath.begin(), Semantic::StdPath.end());
+		const std::string stdKey = u32_to_utf8(Semantic::StdPath);
 
 		WarmBodies();
 		WaitBodies();

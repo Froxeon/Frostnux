@@ -18,12 +18,12 @@ namespace Frostnux::Language::Cpp
 
 		[[nodiscard]] static constexpr bool IsIdentifierStart(char32_t c) noexcept
 		{
-			return (c >= U'a' && c <= U'z') || (c >= U'A' && c <= U'Z') || c == U'_' || c >= 0x80;
+			return Frostnux::Language::IsIdentifierStart(c);
 		}
 
 		[[nodiscard]] static constexpr bool IsIdentifierChar(char32_t c) noexcept
 		{
-			return IsIdentifierStart(c) || (c >= U'0' && c <= U'9');
+			return Frostnux::Language::IsIdentifierChar(c);
 		}
 
 		[[nodiscard]] static constexpr bool IsSpace(char32_t c) noexcept

@@ -123,6 +123,11 @@ namespace Frostnux {
 			m_OnTabListChanged = std::move(fn);
 		}
 
+		void SetOnFileSaved(std::function<void(const std::string&)> fn)
+		{
+			m_OnFileSaved = std::move(fn);
+		}
+
 		void doUndo(Tab& t);
 		void doRedo(Tab& t);
 		void doCopy(Tab& t);
@@ -240,6 +245,9 @@ namespace Frostnux {
 
 		void triggerCompletion(bool force);
 		bool tryMemberCompletion(Tab& t, Position cur);
+		void appendProjectSymbols(Tab& t, const std::u32string& prefix, std::vector<CompletionItem>& items);
+		std::u32string wordPrefixAt(const Tab& t, Position cur) const;
+		bool atMemberContext(const Tab& t, Position cur) const;
 		void placeCompletionPopup(Tab& t, int replaceStart);
 		void cancelCompletion();
 		void moveCompletion(int dir);
@@ -453,6 +461,7 @@ namespace Frostnux {
 		void jumpToPosition(Tab& t, Position target, bool recordHistory);
 
 		std::function<void()> m_OnTabListChanged;
+		std::function<void(const std::string&)> m_OnFileSaved;
 	};
 
 }

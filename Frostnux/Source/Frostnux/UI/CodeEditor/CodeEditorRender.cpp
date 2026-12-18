@@ -28,10 +28,7 @@ namespace Frostnux {
 		}
 
 		for (auto& t : m_Tabs)
-		{
-			if (t->language == Language::LangId::Cpp)
-				t->highlighter.update(t->buffer);
-		}
+			t->highlighter.update(t->buffer, t->frontend());
 
 		constexpr double kDebounceSeconds = 0.1;
 
@@ -62,7 +59,8 @@ namespace Frostnux {
 		{
 			if (!t->symbolsDirty || t->symbolBuildRunning)
 				continue;
-			if (t->language != Language::LangId::Cpp)
+			const Language::IFrontend* source = t->frontend();
+			if (!source || !source->SupportsIndex())
 				continue;
 			if ((now - t->symbolsDirtyAt) <= kDebounceSeconds)
 				continue;
@@ -295,8 +293,8 @@ namespace Frostnux {
 			int cursor = 0;
 			for (const auto& tok : tokens)
 			{
-				int s = std::clamp(tok.start, 0, textLen);
-				int e = std::clamp(tok.end, s, textLen);
+				const int s = std::clamp(static_cast<int>(tok.start), 0, textLen);
+				const int e = std::clamp(s + static_cast<int>(tok.length), s, textLen);
 				if (e <= s) continue;
 
 				if (s > cursor)
@@ -305,7 +303,7 @@ namespace Frostnux {
 					x += m_Renderer->drawText(chunk, x, y, m_CharScale, m_Theme.text);
 				}
 				const auto chunk = text.substr(s, static_cast<std::basic_string_view<char32_t, std::char_traits<char32_t>>::size_type>(e) - s);
-				x += m_Renderer->drawText(chunk, x, y, m_CharScale, m_Theme.of(tok.type), m_Theme.fontOf(tok.type));
+				x += m_Renderer->drawText(chunk, x, y, m_CharScale, m_Theme.of(tok.role), m_Theme.fontOf(tok.role));
 				cursor = e;
 			}
 

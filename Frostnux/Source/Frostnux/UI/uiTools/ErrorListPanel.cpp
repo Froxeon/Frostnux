@@ -51,6 +51,24 @@ namespace Frostnux {
 		m_Dirty = true;
 	}
 
+	void ErrorListPanel::SetDiagnostics(const std::vector<Diagnostic>& diags)
+	{
+		std::lock_guard<std::mutex> lock(m_Mutex);
+		m_Diagnostics = diags;
+		m_ErrorCount = 0;
+		m_WarnCount = 0;
+
+		for (const auto& d : m_Diagnostics)
+		{
+			if (d.severity == DiagnosticSeverity::Error) ++m_ErrorCount;
+			else if (d.severity == DiagnosticSeverity::Warning) ++m_WarnCount;
+		}
+
+		m_Selected = -1;
+		m_ScrollY = 0.0f;
+		m_CacheDirty = true;
+		m_Dirty = true;
+	}
 	int ErrorListPanel::GetErrorCount() const
 	{
 		std::lock_guard<std::mutex> lock(m_Mutex);

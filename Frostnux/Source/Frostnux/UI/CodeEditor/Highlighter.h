@@ -6,20 +6,11 @@
 #include <string_view>
 #include <algorithm>
 #include "Frostnux/Managers/FontManager.h"
+#include "Frostnux/Language/Highlight.h"
+
+namespace Frostnux::Language { class IFrontend; }
 
 namespace Frostnux {
-
-	enum class TokenType : uint8_t
-	{
-		Default, Keyword, Control, Type, Identifier, Function,
-		Number, String, Char, Comment, Preprocessor, Macro, Operator
-	};
-
-	struct Token
-	{
-		int start, end;
-		TokenType type;
-	};
 
 	struct EditorTheme
 	{
@@ -50,27 +41,27 @@ namespace Frostnux {
 		Color scrollTrack{ 0.14f, 0.14f, 0.14f, 1 };
 		Color scrollThumb{ 0.30f, 0.30f, 0.32f, 1 };
 
-		[[nodiscard]] Color of(TokenType t) const noexcept
+		[[nodiscard]] Color of(Language::HighlightRole t) const noexcept
 		{
 			switch (t)
 			{
-			case TokenType::Control:		return control;
-			case TokenType::Keyword:		return keyword;
-			case TokenType::Type:			return type;
-			case TokenType::Function:		return function;
-			case TokenType::Number:			return number;
-			case TokenType::String:
-			case TokenType::Char:			return string;
-			case TokenType::Comment:		return comment;
-			case TokenType::Preprocessor:	return preproc;
-			case TokenType::Macro:			return macro;
-			default:						return text;
+			case Language::HighlightRole::Control:		return control;
+			case Language::HighlightRole::Keyword:		return keyword;
+			case Language::HighlightRole::Type:			return type;
+			case Language::HighlightRole::Function:		return function;
+			case Language::HighlightRole::Number:		return number;
+			case Language::HighlightRole::String:
+			case Language::HighlightRole::Char:			return string;
+			case Language::HighlightRole::Comment:		return comment;
+			case Language::HighlightRole::Preprocessor:	return preproc;
+			case Language::HighlightRole::Macro:		return macro;
+			default:									return text;
 			}
 		}
 
 		static std::vector<FontStyle> tokenFont;
 
-		[[nodiscard]] FontStyle fontOf(TokenType t) const noexcept
+		[[nodiscard]] FontStyle fontOf(Language::HighlightRole t) const noexcept
 		{
 			const auto idx = static_cast<size_t>(t);
 			return idx < tokenFont.size() ? tokenFont[idx] : FontStyle::Regular;
@@ -103,11 +94,11 @@ namespace Frostnux {
 			m_forceToEnd = true;
 		}
 
-		void update(const TextBuffer& buf);
+		void update(const TextBuffer& buf, const Language::IFrontend* frontend);
 
-		[[nodiscard]] const std::vector<Token>& tokens(int line) const noexcept
+		[[nodiscard]] const std::vector<Language::HighlightSpan>& tokens(int line) const noexcept
 		{
-			static const std::vector<Token> empty;
+			static const std::vector<Language::HighlightSpan> empty;
 			if (line < 0 || line >= (int)m_tokens.size()) return empty;
 			return m_tokens[(size_t)line];
 		}
@@ -128,46 +119,8 @@ namespace Frostnux {
 		}
 
 	private:
-		struct LineState
-		{
-			enum class Mode : uint8_t { Normal, BlockComment, RawString };
-
-			static constexpr uint8_t kMaxDelim = 16;
-
-			Mode	mode = Mode::Normal;
-			bool	lineContinuation = false;
-			uint8_t	delimLen = 0;
-			char	rawDelim[kMaxDelim] = {};
-
-			[[nodiscard]] std::string_view delim() const noexcept
-			{
-				return std::string_view(rawDelim, delimLen);
-			}
-
-			void setDelim(std::string_view d) noexcept
-			{
-				delimLen = static_cast<uint8_t>(std::min<size_t>(d.size(), kMaxDelim));
-				std::copy(d.begin(), d.begin() + delimLen, rawDelim);
-			}
-
-			void clearDelim() noexcept
-			{
-				delimLen = 0;
-			}
-
-			[[nodiscard]] bool operator==(const LineState& o) const noexcept
-			{
-				return mode == o.mode
-					&& lineContinuation == o.lineContinuation
-					&& delimLen == o.delimLen
-					&& std::equal(rawDelim, rawDelim + delimLen, o.rawDelim);
-			}
-		};
-
-		void tokenizeLine(std::u32string_view s, LineState st, std::vector<Token>& out, LineState& end);
-
-		std::vector<std::vector<Token>>	m_tokens;
-		std::vector<LineState>			m_states;
+		std::vector<std::vector<Language::HighlightSpan>>	m_tokens;
+		std::vector<Language::HighlightState>				m_states;
 		int m_dirtyFrom = INT32_MAX;
 
 		bool m_forceAll = false;

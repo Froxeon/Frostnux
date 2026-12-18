@@ -17,6 +17,7 @@ namespace Frostnux {
 		virtual void RefreshText() override {}
 
 		void AppendDiagnostics(const std::vector<Diagnostic>& diags);
+		void SetDiagnostics(const std::vector<Diagnostic>& diags);
 		void Clear();
 
 		[[nodiscard]] int GetErrorCount() const;

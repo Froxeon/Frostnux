@@ -249,4 +249,49 @@ namespace Frostnux::Semantic
 
 		return out;
 	}
+
+	std::vector<CompletionItem> CompleteSymbols(const UsrIndex& index, std::u32string_view prefix, const std::string& fromFile, std::size_t limit)
+	{
+		std::vector<CompletionItem> out;
+
+		if (prefix.empty() || limit == 0)
+			return out;
+
+		const std::vector<UsrHit> hits = index.FindByPrefix(prefix, fromFile, limit * 2);
+		out.reserve(hits.size());
+
+		for (const auto& h : hits)
+		{
+			if (!h.entry || h.entry->name.empty())
+				continue;
+
+			bool duplicate = false;
+
+			for (const auto& existing : out)
+			{
+				if (existing.name == h.entry->name)
+				{
+					duplicate = true;
+					break;
+				}
+			}
+
+			if (duplicate)
+				continue;
+
+			CompletionItem item;
+			item.name = h.entry->name;
+			item.detail = h.entry->typeText.empty() ? h.entry->qualifiedName : h.entry->typeText;
+			item.usr = h.entry->usr;
+			item.kind = h.entry->kind;
+			item.depth = 0;
+			item.priority = h.priority;
+			out.push_back(std::move(item));
+		}
+
+		if (out.size() > limit)
+			out.resize(limit);
+
+		return out;
+	}
 }

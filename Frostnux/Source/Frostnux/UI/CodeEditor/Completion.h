@@ -1,7 +1,7 @@
 #pragma once
 #include "Frostnux/ProjectService/TextBuffer.h"
 #include "Frostnux/ProjectService/SymbolIndex.h"
-#include "Frostnux/Language/Cpp/Lexer.h"
+#include "Frostnux/Language/Token.h"
 #include <vector>
 
 namespace Frostnux {

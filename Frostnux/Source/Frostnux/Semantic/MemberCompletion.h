@@ -30,4 +30,6 @@ namespace Frostnux::Semantic
 	[[nodiscard]] MemberAccessKind ParseMemberAccess(std::u32string_view text, std::size_t caret, std::u32string& target, std::u32string& prefix);
 
 	[[nodiscard]] std::vector<CompletionItem> CompleteMembers(const UsrIndex& index, std::u32string_view text, std::size_t caret, const std::string& fromFile, std::u32string_view thisScopeUsr = {}, std::size_t limit = 64);
+
+	[[nodiscard]] std::vector<CompletionItem> CompleteSymbols(const UsrIndex& index, std::u32string_view prefix, const std::string& fromFile, std::size_t limit = 64);
 }

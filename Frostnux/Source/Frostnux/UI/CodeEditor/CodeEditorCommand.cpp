@@ -4,7 +4,6 @@
 #include "Frostnux/ProjectService/SymbolIndex.h"
 #include "../uiLayer.h"
 #include "CodeEditorInternal.h"
-#include "Frostnux/Language/Cpp/DeclarationParser.h"
 #include <glad/glad.h>
 
 namespace Frostnux {
@@ -94,6 +93,101 @@ namespace Frostnux {
 		return true;
 	}
 
+	void CodeEditor::appendProjectSymbols(Tab& t, const std::u32string& prefix, std::vector<CompletionItem>& items)
+	{
+		if (!m_ProjectIndex || t.path.empty() || prefix.empty())
+			return;
+
+		const std::vector<Semantic::CompletionItem> found = m_ProjectIndex->CompleteSymbols(t.path, prefix, 48);
+
+		for (const auto& f : found)
+		{
+			bool exists = false;
+
+			for (const auto& item : items)
+			{
+				if (item.label == f.name)
+				{
+					exists = true;
+					break;
+				}
+			}
+
+			if (exists)
+				continue;
+
+			CompletionItem item;
+			item.label = f.name;
+			item.insertText = f.name;
+			item.detail = f.detail;
+			item.kind = KindOfDecl(f.kind);
+			items.push_back(std::move(item));
+		}
+	}
+
+	std::u32string CodeEditor::wordPrefixAt(const Tab& t, Position cur) const
+	{
+		if (cur.line < 0 || cur.line >= t.buffer.lineCount())
+			return {};
+
+		const std::u32string_view line = t.buffer.line(cur.line);
+
+		if (cur.col < 0 || cur.col > static_cast<int>(line.size()))
+			return {};
+
+		std::size_t start = static_cast<std::size_t>(cur.col);
+		const std::size_t end = start;
+
+		while (start > 0 && isWordChar(line[start - 1]))
+			--start;
+
+		return std::u32string(line.substr(start, end - start));
+	}
+
+	bool CodeEditor::atMemberContext(const Tab& t, Position cur) const
+	{
+		if (cur.line < 0 || cur.line >= t.buffer.lineCount())
+			return false;
+
+		const std::u32string_view line = t.buffer.line(cur.line);
+
+		if (cur.col < 0 || cur.col > static_cast<int>(line.size()))
+			return false;
+
+		int p = cur.col;
+
+		while (p > 0 && isWordChar(line[static_cast<std::size_t>(p) - 1]))
+			--p;
+
+		--p;
+
+		while (p >= 0)
+		{
+			const char32_t c = line[static_cast<std::size_t>(p)];
+
+			if (c != U' ' && c != U'\t')
+				break;
+
+			--p;
+		}
+
+		if (p < 0)
+			return false;
+
+		const char32_t c = line[static_cast<std::size_t>(p)];
+
+		if (c == U'.')
+			return true;
+
+		if (c == U'>' && p >= 1 && line[static_cast<std::size_t>(p) - 1] == U'-')
+			return true;
+
+		if (c == U':' && p >= 1 && line[static_cast<std::size_t>(p) - 1] == U':')
+			return true;
+
+		return false;
+	}
+
 	void CodeEditor::triggerCompletion(bool force)
 	{
 		Tab* t = activeTab();
@@ -106,9 +200,32 @@ namespace Frostnux {
 		if (tryMemberCompletion(*t, cur))
 			return;
 
+		const bool memberCtx = atMemberContext(*t, cur);
+
 		CompletionResult r = m_Completion.complete(t->buffer, t->symbols, cur, force);
 
-		if (!r.valid)
+		std::u32string prefix;
+
+		if (r.valid)
+		{
+			const std::u32string text = textOf(t->buffer);
+			const std::size_t start = static_cast<std::size_t>(r.replaceStart);
+			const std::size_t end = static_cast<std::size_t>(r.replaceEnd);
+
+			if (start <= end && end <= text.size())
+				prefix.assign(text, start, end - start);
+		}
+		else if (!memberCtx)
+		{
+			prefix = wordPrefixAt(*t, cur);
+		}
+
+		const std::size_t prefixSize = prefix.size();
+
+		if (!prefix.empty() && !memberCtx && (force ? prefixSize >= 1 : prefixSize >= 2))
+			appendProjectSymbols(*t, prefix, r.items);
+
+		if (r.items.empty())
 		{
 			cancelCompletion();
 			return;
@@ -116,23 +233,23 @@ namespace Frostnux {
 
 		if (r.items.size() == 1)
 		{
-			const int n = r.replaceEnd - r.replaceStart;
-			if ((int)r.items[0].label.size() == n && r.items[0].label == r.items[0].insertText)
+			if (r.items.front().label.size() == prefixSize && r.items.front().label == r.items.front().insertText)
 			{
 				cancelCompletion();
 				return;
 			}
 		}
 
+		const int caret = static_cast<int>(offsetOf(t->buffer, cur));
+
 		m_Comp.active = true;
 		m_Comp.items = std::move(r.items);
 		m_Comp.selected = 0;
-		m_Comp.replaceStart = r.replaceStart;
-		m_Comp.replaceEnd = r.replaceEnd;
+		m_Comp.replaceStart = r.valid ? r.replaceStart : caret - static_cast<int>(prefixSize);
+		m_Comp.replaceEnd = r.valid ? r.replaceEnd : caret;
 
 		placeCompletionPopup(*t, m_Comp.replaceStart);
 	}
-
 	void CodeEditor::cancelCompletion()
 	{
 		m_Comp.active = false;
@@ -572,6 +689,9 @@ namespace Frostnux {
 
 		if (m_ProjectIndex && !path.empty())
 			m_ProjectIndex->IndexFile(path);
+
+		if (m_OnFileSaved && !path.empty())
+			m_OnFileSaved(path);
 
 		return true;
 	}

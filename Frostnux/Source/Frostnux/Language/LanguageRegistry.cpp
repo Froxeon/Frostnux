@@ -1,6 +1,7 @@
 #include <fxpch.h>
 #include "Frostnux/Language/LanguageRegistry.h"
 #include "Frostnux/Language/Cpp/CppFrontend.h"
+#include "Frostnux/Language/Python/PythonFrontend.h"
 
 #include <algorithm>
 #include <cctype>
@@ -30,7 +31,10 @@ namespace Frostnux::Language
 	LanguageRegistry& LanguageRegistry::Get()
 	{
 		static LanguageRegistry registry;
-		static const bool initialized = (registry.Register(std::make_unique<Cpp::CppFrontend>()), true);
+		static const bool initialized =
+			(registry.Register(std::make_unique<Cpp::CppFrontend>()),
+			 registry.Register(std::make_unique<Python::PythonFrontend>()),
+			 true);
 
 		(void)initialized;
 		return registry;

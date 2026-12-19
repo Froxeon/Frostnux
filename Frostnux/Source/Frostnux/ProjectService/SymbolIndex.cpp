@@ -5,20 +5,34 @@ namespace Frostnux {
 
 	namespace
 	{
+		std::size_t SepAt(std::u32string_view qualified) noexcept
+		{
+			const std::size_t scope = qualified.rfind(U"::");
+			const std::size_t member = qualified.rfind(U".");
+
+			if (scope == std::u32string_view::npos)
+				return member == std::u32string_view::npos ? std::u32string_view::npos : member + 1;
+
+			if (member == std::u32string_view::npos)
+				return scope + 2;
+
+			return scope > member ? scope + 2 : member + 1;
+		}
+
 		std::u32string LastSegment(std::u32string_view qualified)
 		{
-			const std::size_t pos = qualified.rfind(U"::");
+			const std::size_t pos = SepAt(qualified);
 			if (pos == std::u32string_view::npos)
 				return std::u32string(qualified);
-			return std::u32string(qualified.substr(pos + 2));
+			return std::u32string(qualified.substr(pos));
 		}
 
 		std::u32string ParentQualified(std::u32string_view qualified)
 		{
-			const std::size_t pos = qualified.rfind(U"::");
+			const std::size_t pos = SepAt(qualified);
 			if (pos == std::u32string_view::npos)
 				return {};
-			return std::u32string(qualified.substr(0, pos));
+			return std::u32string(qualified.substr(0, pos - 1));
 		}
 	}
 
@@ -118,6 +132,7 @@ namespace Frostnux {
 		for (std::size_t i = 0; i <= qualified.size(); ++i)
 		{
 			const bool atEnd = i == qualified.size();
+			const bool atDot = !atEnd && qualified[i] == U'.';
 			const bool atSep = !atEnd && qualified[i] == U':';
 
 			if (atSep && i + 1 < qualified.size() && qualified[i + 1] == U':')
@@ -128,6 +143,16 @@ namespace Frostnux {
 					cur.clear();
 				}
 				++i;
+				continue;
+			}
+
+			if (atDot)
+			{
+				if (!cur.empty())
+				{
+					scope = ensureScope(scope, cur, SymbolKind::Namespace, 0);
+					cur.clear();
+				}
 				continue;
 			}
 
@@ -198,7 +223,7 @@ namespace Frostnux {
 		std::u32string cur;
 		for (char32_t c : q)
 		{
-			if (c == U':')
+			if (c == U':' || c == U'.')
 			{
 				if (!cur.empty()) { parts.push_back(std::move(cur)); cur.clear(); }
 			}
@@ -258,6 +283,23 @@ namespace Frostnux {
 	{
 		auto it = m_symbolsByName.find(name);
 		return it == m_symbolsByName.end() ? nullptr : &m_symbols[(std::size_t)it->second];
+	}
+
+	const Symbol* SymbolIndex::findSymbolNear(std::u32string_view name, int line, int col) const
+	{
+		const Symbol* best = nullptr;
+
+		for (const auto& s : m_symbols)
+		{
+			if (s.name != name) continue;
+			if (s.line > line) continue;
+			if (s.line == line && s.col > col) continue;
+
+			if (!best || s.line > best->line || (s.line == best->line && s.col >= best->col))
+				best = &s;
+		}
+
+		return best ? best : findSymbolAnywhere(name);
 	}
 
 }

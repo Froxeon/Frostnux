@@ -202,7 +202,7 @@ namespace Frostnux {
 
 		const bool memberCtx = atMemberContext(*t, cur);
 
-		CompletionResult r = m_Completion.complete(t->buffer, t->symbols, cur, force);
+		CompletionResult r = m_Completion.complete(t->buffer, t->symbols, cur, force, t->language);
 
 		std::u32string prefix;
 

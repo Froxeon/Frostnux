@@ -111,7 +111,7 @@ namespace Frostnux::Language::Cpp
 	{
 		static const std::vector<std::string_view> extensions =
 		{
-			"cpp", "cc", "cxx", "c++", "hpp", "hh", "hxx", "h++", "h", "inl", "ipp", "ixx", "cppm"
+			"cpp", "cc", "cxx", "c++", "c", "hpp", "hh", "hxx", "h++", "h", "inl", "ipp", "ixx", "cppm"
 		};
 
 		return extensions;

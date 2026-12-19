@@ -33,6 +33,7 @@ namespace Frostnux::Language
 	struct IndexRequest
 	{
 		std::string				path;
+		std::string				moduleName;
 		std::u32string_view		text;
 		std::vector<std::string>	includeDirs;
 		std::vector<std::string>	systemDirs;

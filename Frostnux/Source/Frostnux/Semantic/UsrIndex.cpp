@@ -162,6 +162,21 @@ namespace Frostnux::Semantic
 		return out;
 	}
 
+	bool UsrIndex::IsFunctionLocal(const UsrEntry& e) const
+	{
+		if (e.kind != Language::SymbolKind::Variable || e.parentUsr.empty())
+			return false;
+
+		const auto it = m_ByUsr.find(e.parentUsr);
+
+		if (it == m_ByUsr.end() || it->second.empty())
+			return false;
+
+		const Language::SymbolKind parent = it->second.front().kind;
+
+		return parent == Language::SymbolKind::Function || parent == Language::SymbolKind::Method;
+	}
+
 	std::vector<UsrHit> UsrIndex::FindByPrefix(std::u32string_view prefix, const std::string& fromFile, std::size_t maxResults) const
 	{
 		std::vector<UsrHit> out;
@@ -182,6 +197,9 @@ namespace Frostnux::Semantic
 			for (const auto& e : bucket.second)
 			{
 				if (e.kind == Language::SymbolKind::Unknown)
+					continue;
+
+				if (e.path != fromFile && IsFunctionLocal(e))
 					continue;
 
 				out.push_back({ &e, e.path == fromFile ? 0 : 1 });

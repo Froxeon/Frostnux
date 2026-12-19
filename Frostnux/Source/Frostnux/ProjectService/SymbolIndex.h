@@ -75,6 +75,7 @@ namespace Frostnux {
 		[[nodiscard]] std::vector<const Symbol*> allSymbols() const;
 		[[nodiscard]] bool empty() const { return m_symbols.empty(); }
 		[[nodiscard]] const Symbol* findSymbolAnywhere(std::u32string_view name) const;
+		[[nodiscard]] const Symbol* findSymbolNear(std::u32string_view name, int line, int col) const;
 
 		[[nodiscard]] std::u32string_view typeNameOf(const Symbol& s) const
 		{

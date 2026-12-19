@@ -19,12 +19,7 @@ namespace Frostnux {
 
 		bool IsCodeFile(const fs::path& p)
 		{
-			static const std::unordered_set<std::string> exts =
-			{
-				".cpp", ".c", ".cc", ".cxx",
-				".h", ".hpp", ".hxx", ".hh",
-			};
-			return exts.count(p.extension().string()) > 0;
+			return Language::LanguageRegistry::Get().ForPath(p.generic_string()) != nullptr;
 		}
 
 		std::string NormalizePath(const std::string& path)
@@ -33,6 +28,65 @@ namespace Frostnux {
 			auto p = fs::weakly_canonical(path, ec);
 			if (ec) return path;
 			return p.generic_string();
+		}
+
+		std::string ModuleNameOf(const std::string& root, const std::string& path)
+		{
+			if (root.empty() || path.empty())
+				return {};
+
+			std::error_code rootEc;
+			std::error_code fileEc;
+
+			const fs::path rootPath = fs::weakly_canonical(root, rootEc);
+			const fs::path filePath = fs::weakly_canonical(path, fileEc);
+
+			if (rootEc || fileEc)
+				return {};
+
+			const fs::path rel = filePath.lexically_relative(rootPath);
+
+			if (rel.empty() || *rel.begin() == "..")
+				return {};
+
+			std::vector<std::string> parts;
+
+			for (const auto& part : rel)
+			{
+				if (part == ".")
+					continue;
+
+				parts.push_back(part.string());
+			}
+
+			if (parts.empty())
+				return {};
+
+			std::string file = parts.back();
+			parts.pop_back();
+
+			const std::size_t dot = file.rfind('.');
+
+			if (dot != std::string::npos)
+				file.resize(dot);
+
+			if (!file.empty() && file != "__init__")
+				parts.push_back(file);
+
+			std::string out;
+
+			for (const auto& p : parts)
+			{
+				if (p.empty())
+					continue;
+
+				if (!out.empty())
+					out.push_back('.');
+
+				out += p;
+			}
+
+			return out;
 		}
 
 		bool IsHeaderPath(const std::string& path)
@@ -47,6 +101,9 @@ namespace Frostnux {
 
 		int RankOf(const Semantic::UsrEntry& e, const std::string& fromKey)
 		{
+			if (e.kind == Language::SymbolKind::Alias)
+				return 8;
+
 			if (!fromKey.empty() && e.path == fromKey)
 				return 0;
 
@@ -445,6 +502,7 @@ namespace Frostnux {
 	{
 		Language::IndexRequest request;
 		request.path = path;
+		request.moduleName = ModuleNameOf(m_Root, path);
 		request.text = text;
 		request.indexBodies = withBodies;
 		request.includesOut = &includes;
@@ -640,6 +698,50 @@ namespace Frostnux {
 	{
 		std::shared_lock<std::shared_mutex> lock(m_Mutex);
 		return m_Data.m_Usr.DefinitionCount();
+	}
+
+	Semantic::SymbolScopeRef ProjectIndex::ResolveScope(std::u32string_view qualified, std::string_view fromFile) const
+	{
+		Semantic::SymbolScopeRef ref;
+
+		if (qualified.empty())
+			return ref;
+
+		std::shared_lock<std::shared_mutex> lock(m_Mutex);
+
+		if (!fromFile.empty())
+		{
+			auto it = m_Data.m_Indices.find(std::string(fromFile));
+
+			if (it != m_Data.m_Indices.end() && it->second)
+			{
+				const int scope = it->second->findScope(qualified);
+
+				if (scope >= 0)
+				{
+					ref.owner = it->second;
+					ref.scope = scope;
+					return ref;
+				}
+			}
+		}
+
+		for (const auto& entry : m_Data.m_Indices)
+		{
+			if (!entry.second || entry.first == fromFile)
+				continue;
+
+			const int scope = entry.second->findScope(qualified);
+
+			if (scope >= 0)
+			{
+				ref.owner = entry.second;
+				ref.scope = scope;
+				return ref;
+			}
+		}
+
+		return ref;
 	}
 
 	bool ProjectIndex::IsIndexed(const std::string& path) const

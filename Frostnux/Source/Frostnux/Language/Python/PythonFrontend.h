@@ -9,7 +9,7 @@ namespace Frostnux::Language::Python
 	public:
 		[[nodiscard]] LangId Id() const override { return LangId::Python; }
 		[[nodiscard]] std::vector<std::string_view> Extensions() const override;
-		[[nodiscard]] bool SupportsIndex() const override { return false; }
+		[[nodiscard]] bool SupportsIndex() const override { return true; }
 
 		void IndexFile(const IndexRequest& request, std::vector<Definition>& out) override;
 

@@ -1,8 +1,12 @@
 #pragma once
 #include "Frostnux/ProjectService/TextBuffer.h"
 #include "Frostnux/ProjectService/SymbolIndex.h"
+#include "Frostnux/Language/SourceLocation.h"
 #include "Frostnux/Language/Token.h"
+#include <string_view>
 #include <vector>
+
+namespace Frostnux::Semantic { class IScopeResolver; }
 
 namespace Frostnux {
 
@@ -32,7 +36,7 @@ namespace Frostnux {
 	class CompletionEngine
 	{
 	public:
-		[[nodiscard]] CompletionResult complete(const TextBuffer& buf, const SymbolIndex& symbols, Position cursor, bool force = false) const;
+		[[nodiscard]] CompletionResult complete(const TextBuffer& buf, const SymbolIndex& symbols, Position cursor, bool force = false, Language::LangId lang = Language::LangId::Cpp, const Semantic::IScopeResolver* resolver = nullptr, std::string_view fromFile = {}) const;
 
 		[[nodiscard]] static bool isIdentifierChar(char32_t c) noexcept;
 	private:
@@ -44,7 +48,7 @@ namespace Frostnux {
 
 		[[nodiscard]] static Context detectContext(std::u32string_view line, int prefixStart, int& qualifierEnd);
 
-		[[nodiscard]] static const std::vector<std::u32string>& keywords();
+		[[nodiscard]] static const std::vector<std::u32string>& keywords(Language::LangId lang);
 
 		static void sortItems(std::vector<CompletionItem>& items);
 	};

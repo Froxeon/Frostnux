@@ -2,6 +2,7 @@
 #include "Frostnux/ProjectService/SymbolIndex.h"
 #include "Frostnux/ProjectService/TextBuffer.h"
 #include "Frostnux/Semantic/MemberCompletion.h"
+#include "Frostnux/Semantic/ScopeResolver.h"
 #include "Frostnux/Semantic/ReferenceFinder.h"
 #include "Frostnux/Semantic/UsrIndex.h"
 #include <atomic>
@@ -36,7 +37,7 @@ namespace Frostnux {
 		Language::SymbolKind	kind = Language::SymbolKind::Unknown;
 	};
 
-	class ProjectIndex
+	class ProjectIndex : public Semantic::IScopeResolver
 	{
 	public:
 		ProjectIndex();
@@ -58,6 +59,8 @@ namespace Frostnux {
 
 		void IndexFile(const std::string& path);
 		void RemoveFile(const std::string& path);
+
+		[[nodiscard]] Semantic::SymbolScopeRef ResolveScope(std::u32string_view qualified, std::string_view fromFile) const override;
 
 		[[nodiscard]] std::vector<SymbolMatch> FindSymbol(std::u32string_view name, const std::string& fromFile, int maxResults = 16) const;
 

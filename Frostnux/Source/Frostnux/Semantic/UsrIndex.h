@@ -52,6 +52,7 @@ namespace Frostnux::Semantic
 		[[nodiscard]] const std::vector<UsrEntry>* ChildrenOf(std::u32string_view parentUsr) const;
 
 		void CollectFileEntries(const std::string& path, std::vector<const UsrEntry*>& out) const;
+		[[nodiscard]] bool IsFunctionLocal(const UsrEntry& e) const;
 		[[nodiscard]] std::vector<std::string> Files() const;
 
 	private:

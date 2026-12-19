@@ -70,6 +70,12 @@ namespace Frostnux {
 
 		[[nodiscard]] int rootScope() const { return 0; }
 		[[nodiscard]] int findScope(std::u32string_view qualified) const;
+		[[nodiscard]] SymbolKind scopeKind(int scopeId) const
+		{
+			return scopeId >= 0 && scopeId < static_cast<int>(m_scopes.size())
+				? m_scopes[static_cast<std::size_t>(scopeId)].kind
+				: SymbolKind::Unknown;
+		}
 		[[nodiscard]] const Symbol* findSymbol(int scopeId, std::u32string_view name) const;
 		[[nodiscard]] std::vector<const Symbol*> symbolsInScope(int scopeId) const;
 		[[nodiscard]] std::vector<const Symbol*> allSymbols() const;

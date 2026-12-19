@@ -62,6 +62,8 @@ namespace Frostnux {
 
 		[[nodiscard]] Semantic::SymbolScopeRef ResolveScope(std::u32string_view qualified, std::string_view fromFile) const override;
 
+		void ResolveScopeAll(std::u32string_view qualified, std::string_view fromFile, std::vector<Semantic::SymbolScopeRef>& out) const override;
+
 		[[nodiscard]] std::vector<SymbolMatch> FindSymbol(std::u32string_view name, const std::string& fromFile, int maxResults = 16) const;
 
 		[[nodiscard]] bool FindDefinition(std::u32string_view name, const std::string& fromFile, SymbolLocation& out) const;

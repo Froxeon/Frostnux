@@ -272,6 +272,7 @@ namespace Frostnux {
 
 			int scopeId = -1;
 			const SymbolIndex* owner = &symbols;
+			std::u32string scopeType;
 
 			auto findScopeAnywhere = [&](std::u32string_view typeName, const SymbolIndex*& outOwner) -> int
 				{
@@ -345,9 +346,14 @@ namespace Frostnux {
 
 					if (candScope >= 0)
 					{
-						type = cand;
-						curOwner = candOwner;
-						continue;
+						const SymbolKind candKind = candOwner->scopeKind(candScope);
+
+						if (candKind == SymbolKind::Module || candKind == SymbolKind::Type)
+						{
+							type = cand;
+							curOwner = candOwner;
+							continue;
+						}
 					}
 
 					const SymbolIndex* memberOwner = curOwner;
@@ -377,15 +383,47 @@ namespace Frostnux {
 
 				owner = curOwner;
 				scopeId = findScopeAnywhere(type, owner);
+				scopeType = type;
 			}
 
 			if (scopeId < 0 || !owner) return result;
 
-			for (const auto* s : owner->symbolsInScope(scopeId))
+			const bool moduleScope = !scopeType.empty() && owner->scopeKind(scopeId) == SymbolKind::Module;
+
+			if (moduleScope && resolver)
 			{
-				if (!startsWith(s->name, prefix)) continue;
-				if (alreadyContains(result.items, s->name)) continue;
-				result.items.push_back({ s->name, s->name, std::u32string(owner->typeNameOf(*s)), toCompletionKind(s->kind) });
+				std::vector<Semantic::SymbolScopeRef> refs;
+				resolver->ResolveScopeAll(scopeType, fromFile, refs);
+
+				auto pushMembers = [&](const SymbolIndex* src, int scope)
+					{
+						if (!src || scope < 0) return;
+
+						for (const auto* s : src->symbolsInScope(scope))
+						{
+							if (!startsWith(s->name, prefix)) continue;
+							if (alreadyContains(result.items, s->name)) continue;
+							result.items.push_back({ s->name, s->name, std::u32string(src->typeNameOf(*s)), toCompletionKind(s->kind) });
+						}
+					};
+
+				pushMembers(owner, scopeId);
+
+				for (const auto& ref : refs)
+				{
+					if (!ref.valid()) continue;
+
+					pushMembers(ref.owner.get(), ref.scope);
+				}
+			}
+			else
+			{
+				for (const auto* s : owner->symbolsInScope(scopeId))
+				{
+					if (!startsWith(s->name, prefix)) continue;
+					if (alreadyContains(result.items, s->name)) continue;
+					result.items.push_back({ s->name, s->name, std::u32string(owner->typeNameOf(*s)), toCompletionKind(s->kind) });
+				}
 			}
 		}
 

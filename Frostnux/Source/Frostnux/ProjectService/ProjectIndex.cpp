@@ -744,6 +744,48 @@ namespace Frostnux {
 		return ref;
 	}
 
+	void ProjectIndex::ResolveScopeAll(std::u32string_view qualified, std::string_view fromFile, std::vector<Semantic::SymbolScopeRef>& out) const
+	{
+		out.clear();
+
+		if (qualified.empty())
+			return;
+
+		std::shared_lock<std::shared_mutex> lock(m_Mutex);
+
+		auto collect = [&](const std::shared_ptr<SymbolIndex>& index)
+			{
+				if (!index)
+					return;
+
+				const int scope = index->findScope(qualified);
+
+				if (scope < 0)
+					return;
+
+				Semantic::SymbolScopeRef ref;
+				ref.owner = index;
+				ref.scope = scope;
+				out.push_back(ref);
+			};
+
+		if (!fromFile.empty())
+		{
+			auto it = m_Data.m_Indices.find(std::string(fromFile));
+
+			if (it != m_Data.m_Indices.end())
+				collect(it->second);
+		}
+
+		for (const auto& entry : m_Data.m_Indices)
+		{
+			if (entry.first == fromFile)
+				continue;
+
+			collect(entry.second);
+		}
+	}
+
 	bool ProjectIndex::IsIndexed(const std::string& path) const
 	{
 		const std::string key = NormalizePath(path);

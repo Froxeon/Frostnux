@@ -622,6 +622,205 @@ namespace Frostnux::Language::Python
 				}
 			};
 
+		std::unordered_map<std::u32string, std::u32string> aliasToQual;
+
+		{
+			std::size_t p = 0;
+
+			while (p < text.size())
+			{
+				const std::size_t nl = text.find(U'\n', p);
+				const std::size_t lineEnd = nl == std::u32string_view::npos ? text.size() : nl;
+
+				std::u32string_view core = text.substr(p, lineEnd - p);
+
+				std::size_t k = 0;
+
+				while (k < core.size() && (core[k] == U' ' || core[k] == U'\t'))
+					++k;
+
+				core = core.substr(k);
+
+				if (StartsWithWord(core, U"async"))
+					core = SkipSpaces(core.substr(5));
+
+				if (StartsWithWord(core, U"import"))
+				{
+					std::size_t pos = 6;
+
+					for (;;)
+					{
+						pos = skipAt(core, pos);
+
+						std::u32string module;
+						const std::size_t afterModule = readDottedAt(core, pos, module);
+
+						if (module.empty())
+							break;
+
+						const std::size_t dot = module.find(U'.');
+						const std::u32string top = dot == std::u32string::npos ? module : module.substr(0, dot);
+
+						aliasToQual[top] = top;
+
+						pos = skipAt(core, afterModule);
+
+						if (StartsWithWord(core.substr(pos), U"as"))
+						{
+							pos = skipAt(core, pos + 2);
+
+							const std::u32string_view alias = ReadWord(core.substr(pos));
+
+							if (!alias.empty())
+							{
+								aliasToQual[std::u32string(alias)] = module;
+								pos += alias.size();
+							}
+						}
+
+						pos = skipAt(core, pos);
+
+						if (pos < core.size() && core[pos] == U',')
+						{
+							++pos;
+							continue;
+						}
+
+						break;
+					}
+				}
+				else if (StartsWithWord(core, U"from"))
+				{
+					std::size_t pos = skipAt(core, 4);
+					int level = 0;
+
+					while (pos < core.size() && core[pos] == U'.')
+					{
+						++level;
+						++pos;
+					}
+
+					std::u32string module;
+					const std::size_t afterModule = readDottedAt(core, pos, module);
+
+					std::u32string base;
+
+					if (level > 0)
+					{
+						base = moduleQual;
+
+						for (int i = 0; i < level && !base.empty(); ++i)
+						{
+							const std::size_t d = base.rfind(U'.');
+
+							if (d == std::u32string::npos)
+								base.clear();
+							else
+								base.resize(d);
+						}
+					}
+
+					if (!module.empty())
+						base = base.empty() ? module : base + U"." + module;
+
+					pos = skipAt(core, afterModule);
+
+					if (StartsWithWord(core.substr(pos), U"import") && !base.empty())
+					{
+						pos = skipAt(core, pos + 6);
+
+						if (pos < core.size() && core[pos] == U'(')
+							pos = skipAt(core, pos + 1);
+
+						for (;;)
+						{
+							pos = skipAt(core, pos);
+
+							if (pos >= core.size() || core[pos] == U'*')
+								break;
+
+							const std::u32string_view w = ReadWord(core.substr(pos));
+
+							if (w.empty())
+								break;
+
+							std::u32string bound(w);
+
+							pos += w.size();
+
+							const std::size_t afterName = skipAt(core, pos);
+
+							if (StartsWithWord(core.substr(afterName), U"as"))
+							{
+								const std::size_t aliasPos = skipAt(core, afterName + 2);
+								const std::u32string_view alias = ReadWord(core.substr(aliasPos));
+
+								if (!alias.empty())
+								{
+									bound.assign(alias);
+									pos = aliasPos + alias.size();
+								}
+							}
+
+							aliasToQual[bound] = base + U"." + std::u32string(w);
+
+							pos = skipAt(core, pos);
+
+							if (pos < core.size() && core[pos] == U',')
+							{
+								++pos;
+								continue;
+							}
+
+							break;
+						}
+					}
+				}
+
+				if (nl == std::u32string_view::npos)
+					break;
+
+				p = nl + 1;
+			}
+		}
+
+		auto expandType = [&aliasToQual](std::u32string_view type) -> std::u32string
+			{
+				while (!type.empty() && (type.front() == U' ' || type.front() == U'\t'))
+					type.remove_prefix(1);
+
+				while (!type.empty() && (type.back() == U' ' || type.back() == U'\t'))
+					type.remove_suffix(1);
+
+				if (type.empty())
+					return {};
+
+				std::size_t end = 0;
+
+				while (end < type.size() && (IsIdentifierChar(type[end]) || type[end] == U'.'))
+					++end;
+
+				if (end == 0)
+					return std::u32string(type);
+
+				const std::u32string_view head = type.substr(0, end);
+				const std::size_t dot = head.find(U'.');
+
+				const auto it = aliasToQual.find(std::u32string(dot == std::u32string_view::npos ? head : head.substr(0, dot)));
+
+				if (it == aliasToQual.end())
+					return std::u32string(type);
+
+				std::u32string replaced = it->second;
+
+				if (dot != std::u32string_view::npos)
+					replaced.append(head.substr(dot));
+
+				replaced.append(type.substr(end));
+
+				return replaced;
+			};
+
 		while (offset < text.size())
 		{
 			const std::size_t nl = text.find(U'\n', offset);
@@ -718,7 +917,7 @@ namespace Frostnux::Language::Python
 							const std::size_t arrow = signature.find(U"->");
 
 							if (arrow != std::u32string::npos)
-								typeText = std::u32string(TrimRight(SkipSpaces(std::u32string_view(signature).substr(arrow + 2))));
+								typeText = expandType(TrimRight(SkipSpaces(std::u32string_view(signature).substr(arrow + 2))));
 
 							Definition d;
 							d.usr = UsrAppend(stack.back().usr, UsrSigil::Function, name);
@@ -778,7 +977,7 @@ namespace Frostnux::Language::Python
 												paramType = TrimRight(SkipSpaces(tail.substr(1, eq == std::u32string_view::npos ? std::u32string_view::npos : eq - 1)));
 											}
 
-											emit(param, innerCol + p + lead, SymbolKind::Variable, d.usr, d.qualifiedName, paramType);
+											emit(param, innerCol + p + lead, SymbolKind::Variable, d.usr, d.qualifiedName, expandType(paramType));
 										}
 
 										if (comma == std::u32string_view::npos)
@@ -1018,7 +1217,7 @@ namespace Frostnux::Language::Python
 								if (declares)
 								{
 									if (const Level* owner = classOwner())
-										emit(field, coreCol + 4 + (core.size() - 4 - after.size()) + 1, SymbolKind::Field, owner->usr, owner->qual, fieldType);
+										emit(field, coreCol + 4 + (core.size() - 4 - after.size()) + 1, SymbolKind::Field, owner->usr, owner->qual, expandType(fieldType));
 								}
 							}
 						}
@@ -1041,7 +1240,7 @@ namespace Frostnux::Language::Python
 							const SymbolKind kind = stack.back().isClass ? SymbolKind::Field : SymbolKind::Variable;
 
 							for (const auto& t : targets)
-								emit(t.name, t.col, kind, stack.back().usr, stack.back().qual, typeText);
+								emit(t.name, t.col, kind, stack.back().usr, stack.back().qual, expandType(typeText));
 						}
 					}
 				}

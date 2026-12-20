@@ -22,6 +22,23 @@ namespace Frostnux {
 			return Language::LanguageRegistry::Get().ForPath(p.generic_string()) != nullptr;
 		}
 
+		bool IsIgnoredDirectoryName(const std::string& name)
+		{
+			static constexpr std::string_view kIgnored[] =
+			{
+				".git", "build", "bin", "bin-int", ".fx", "Binaries", "Intermediate", "Intermediates",
+				"Binaries-Intermediates", "node_modules", ".vs", "vendor", "Resources", ".vscode",
+			};
+
+			for (std::string_view ignored : kIgnored)
+			{
+				if (name == ignored)
+					return true;
+			}
+
+			return !name.empty() && name[0] == '.';
+		}
+
 		std::string NormalizePath(const std::string& path)
 		{
 			std::error_code ec;
@@ -317,7 +334,7 @@ namespace Frostnux {
 			const auto& p = entry.path();
 			const std::string name = p.filename().string();
 
-			if (name == ".git" || name == "build" || name == "bin" || name == "bin-int" || name == ".fx" || name == "Binaries" || name == "Intermediate" || name == "Intermediates" || name == "Binaries-Intermediates" || name == "node_modules" || name == ".vs" || name == "vendor" || name == "Resources" || name == ".vscode" || (!name.empty() && name[0] == '.'))
+			if (IsIgnoredDirectoryName(name))
 				continue;
 
 			std::error_code ec2;
@@ -485,8 +502,8 @@ namespace Frostnux {
 		std::string content(static_cast<size_t>(size), '\0');
 		if (!file.read(content.data(), size)) return;
 
-		if (content.size() >= 3 && static_cast<unsigned char>(content[0]) == 0xEF && static_cast<unsigned char>(content[1]) == 0xBB && static_cast<unsigned char>(content[2]) == 0xBF)
-			content.erase(0, 3);
+		if (has_utf8_bom(content))
+			content.erase(0, kUtf8BomLength);
 
 		const std::u32string text = utf8_to_u32(content);
 

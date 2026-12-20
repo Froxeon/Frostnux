@@ -20,6 +20,67 @@ namespace Frostnux {
 	static constexpr float kLineW = 56.0f;
 	static constexpr float kIndent = 14.0f;
 
+	static constexpr float kFilterBarContrast = 0.060f;
+	static constexpr float kFilterBarDark = 0.20f;
+	static constexpr float kFilterBarLight = 0.90f;
+	static constexpr float kHeaderBarContrast = 0.060f;
+	static constexpr float kHeaderBarDark = 0.18f;
+	static constexpr float kHeaderBarLight = 0.93f;
+	static constexpr float kRowHoverDark = 0.24f;
+	static constexpr float kRowHoverLight = 0.86f;
+	static constexpr float kContentContrast = 0.020f;
+	static constexpr float kContentDark = 0.16f;
+	static constexpr float kContentLight = 0.98f;
+	static constexpr float kBarLift = 0.03f;
+	static constexpr float kHeaderLift = 0.02f;
+	static constexpr float kHeaderInkContrast = 0.900f;
+	static constexpr float kHeaderInkNormal = 0.72f;
+	static constexpr float kChipRadius = 4.0f;
+	static constexpr float kRowRadius = 2.0f;
+	static constexpr float kChipPaddingX = 8.0f;
+	static constexpr float kChipGap = 6.0f;
+	static constexpr float kChipTextInk = 0.78f;
+	static constexpr float kSummaryInk = 0.70f;
+	static constexpr float kMessageInk = 0.90f;
+	static constexpr float kChildAlpha = 0.72f;
+	static constexpr float kLocationInk = 0.66f;
+	static constexpr float kTooltipDelay = 0.45f;
+
+	struct SeverityColor
+	{
+		float r;
+		float g;
+		float b;
+	};
+
+	static SeverityColor SeverityColorOf(DiagnosticSeverity severity)
+	{
+		switch (severity)
+		{
+		case DiagnosticSeverity::Warning: return { 0.95f, 0.75f, 0.30f };
+		case DiagnosticSeverity::Note:    return { 0.60f, 0.80f, 1.00f };
+		default:                          return { 0.95f, 0.40f, 0.40f };
+		}
+	}
+
+	static float FilterBarTint()
+	{
+		if (ThemeManager::IsContrastTheme()) return kFilterBarContrast;
+		return ThemeManager::IsDarkTheme() ? kFilterBarDark : kFilterBarLight;
+	}
+
+	static float HeaderBarTint()
+	{
+		if (ThemeManager::IsContrastTheme()) return kHeaderBarContrast;
+		return ThemeManager::IsDarkTheme() ? kHeaderBarDark : kHeaderBarLight;
+	}
+
+	static float ContentTint()
+	{
+		if (ThemeManager::IsContrastTheme()) return kContentContrast;
+		return ThemeManager::IsDarkTheme() ? kContentDark : kContentLight;
+	}
+
 	ErrorListPanel::ErrorListPanel(const std::string& name) : uiWindow(name) {}
 
 	void ErrorListPanel::Clear()
@@ -170,49 +231,51 @@ namespace Frostnux {
 
 	void ErrorListPanel::DrawFilterBar(float x, float y, float w)
 	{
-		const bool isDark = ThemeManager::IsDarkTheme();
-		const float bt = ThemeManager::IsContrastTheme() ? 0.060f : (isDark ? 0.20f : 0.90f);
-		Renderer2D::DrawRoundedQuad(x, y, w, FilterH(), 0.0f, bt, bt, std::min(bt + 0.03f, 1.0f), 1.0f);
+		const float barTint = FilterBarTint();
+		Renderer2D::DrawRoundedQuad(x, y, w, FilterH(), 0.0f, barTint, barTint, std::min(barTint + kBarLift, 1.0f), 1.0f);
 
 		static const char* kLabels[3] = { "All", "Errors", "Warnings" };
 		m_FilterHits.clear();
 
-		float bx = x + 8.0f;
+		const float chipTop = y + 4.0f;
+		const float chipHeight = FilterH() - 8.0f;
+
+		float chipX = x + kChipPaddingX;
 		for (int i = 0; i < 3; ++i)
 		{
-			const float tw = TextRenderer::Get().GetTextWidth(kLabels[i]);
-			const float bw = tw + 16.0f;
+			const float textWidth = TextRenderer::Get().GetTextWidth(kLabels[i]);
+			const float chipWidth = textWidth + kChipPaddingX * 2;
 			const bool active = (static_cast<int>(m_Filter) == i);
-			const bool hovered = (m_MouseX >= bx && m_MouseX <= bx + bw && m_MouseY >= y + 4.0f && m_MouseY <= y + FilterH() - 4.0f);
+			const bool hovered = (m_MouseX >= chipX && m_MouseX <= chipX + chipWidth &&
+				m_MouseY >= chipTop && m_MouseY <= chipTop + chipHeight);
 
 			if (active)
-				Renderer2D::DrawRoundedQuad(bx, y + 4.0f, bw, FilterH() - 8.0f, 4.0f, 0.0f, 0.62f, 0.85f, 1.0f);
+				Renderer2D::DrawRoundedQuad(chipX, chipTop, chipWidth, chipHeight, kChipRadius, 0.0f, 0.62f, 0.85f, 1.0f);
 			else if (hovered)
-				Renderer2D::DrawRoundedQuad(bx, y + 4.0f, bw, FilterH() - 8.0f, 4.0f, 0.28f, 0.28f, 0.32f, 1.0f);
+				Renderer2D::DrawRoundedQuad(chipX, chipTop, chipWidth, chipHeight, kChipRadius, 0.28f, 0.28f, 0.32f, 1.0f);
 
-			const float ty = y + (FilterH() - TextRenderer::Get().GetTextHeight()) * 0.5f;
+			const float textY = y + (FilterH() - TextRenderer::Get().GetTextHeight()) * 0.5f;
 			if (active)
-				TextRenderer::Get().DrawTextUTF8(kLabels[i], bx + 8.0f, ty, 1.0f, 1.0f, 1.0f, 1.0f);
+				TextRenderer::Get().DrawTextUTF8(kLabels[i], chipX + kChipPaddingX, textY, 1.0f, 1.0f, 1.0f, 1.0f);
 			else
-				TextRenderer::Get().DrawTextUTF8(kLabels[i], bx + 8.0f, ty, 0.78f, 0.78f, 0.80f, 1.0f);
+				TextRenderer::Get().DrawTextUTF8(kLabels[i], chipX + kChipPaddingX, textY, kChipTextInk, kChipTextInk, kChipTextInk + 0.02f, 1.0f);
 
-			m_FilterHits.push_back({ bx, y + 4.0f, bw, FilterH() - 8.0f, i });
-			bx += bw + 6.0f;
+			m_FilterHits.push_back({ chipX, chipTop, chipWidth, chipHeight, i });
+			chipX += chipWidth + kChipGap;
 		}
 
 		const std::string summary = std::to_string(GetErrorCount()) + " error(s), " + std::to_string(GetWarningCount()) + " warning(s)";
-		const float sw = TextRenderer::Get().GetTextWidth(summary);
-		const float ty = y + (FilterH() - TextRenderer::Get().GetTextHeight()) * 0.5f;
-		TextRenderer::Get().DrawTextUTF8(summary, x + w - sw - 10.0f, ty, 0.70f, 0.70f, 0.72f, 1.0f);
+		const float summaryWidth = TextRenderer::Get().GetTextWidth(summary);
+		const float summaryY = y + (FilterH() - TextRenderer::Get().GetTextHeight()) * 0.5f;
+		TextRenderer::Get().DrawTextUTF8(summary, x + w - summaryWidth - 10.0f, summaryY, kSummaryInk, kSummaryInk, kSummaryInk + 0.02f, 1.0f);
 	}
 
 	void ErrorListPanel::DrawHeader(float x, float y, float w)
 	{
-		const bool isDark = ThemeManager::IsDarkTheme();
-		const float bt = ThemeManager::IsContrastTheme() ? 0.060f : (isDark ? 0.18f : 0.93f);
-		Renderer2D::DrawRoundedQuad(x, y, w, HeaderH(), 0.0f, bt, bt, std::min(bt + 0.02f, 1.0f), 1.0f);
+		const float barTint = HeaderBarTint();
+		Renderer2D::DrawRoundedQuad(x, y, w, HeaderH(), 0.0f, barTint, barTint, std::min(barTint + kHeaderLift, 1.0f), 1.0f);
 
-		const float tc = ThemeManager::IsContrastTheme() ? 0.900f : 0.72f;
+		const float ink = ThemeManager::IsContrastTheme() ? kHeaderInkContrast : kHeaderInkNormal;
 
 		const float descX = x + kSevW + 6.0f;
 		const float locX = x + w - kLineW - kLocW - 8.0f;
@@ -227,9 +290,14 @@ namespace Frostnux {
 
 		m_HeaderHits.clear();
 
-		TextRenderer::Get().DrawTextUTF8("Description" + arrow(SortKey::Severity), descX, ty, tc, tc, std::min(tc + 0.03f, 1.0f), 1.0f);
-		TextRenderer::Get().DrawTextUTF8("File" + arrow(SortKey::File), locX, ty, tc, tc, std::min(tc + 0.03f, 1.0f), 1.0f);
-		TextRenderer::Get().DrawTextUTF8("Line" + arrow(SortKey::Line), lineX, ty, tc, tc, std::min(tc + 0.03f, 1.0f), 1.0f);
+		auto drawHeading = [&](const std::string& label, SortKey key, float columnX)
+			{
+				TextRenderer::Get().DrawTextUTF8(label + arrow(key), columnX, ty, ink, ink, std::min(ink + kBarLift, 1.0f), 1.0f);
+			};
+
+		drawHeading("Description", SortKey::Severity, descX);
+		drawHeading("File", SortKey::File, locX);
+		drawHeading("Line", SortKey::Line, lineX);
 
 		m_HeaderHits.push_back({ descX, y, locX - descX, HeaderH(), static_cast<int>(SortKey::Severity) });
 		m_HeaderHits.push_back({ locX, y, lineX - locX, HeaderH(), static_cast<int>(SortKey::File) });
@@ -253,41 +321,42 @@ namespace Frostnux {
 		m_Rows.clear();
 		m_Rows.reserve(std::min<size_t>(m_View.size(), static_cast<size_t>(h / RowH()) + 2));
 
-		float cy = y - m_ScrollY;
+		const float rowHeight = RowH();
+		const float hoverTint = isDark ? kRowHoverDark : kRowHoverLight;
+
+		float rowY = y - m_ScrollY;
 		for (int i = 0; i < static_cast<int>(m_View.size()); ++i)
 		{
 			const Diagnostic& d = m_View[i];
-			const float rowY = cy;
-			cy += RowH();
+			const float currentY = rowY;
+			rowY += rowHeight;
 
-			if (rowY + RowH() < y || rowY > y + h) continue;
+			if (currentY + rowHeight < y || currentY > y + h) continue;
 
 			const bool isChild = (d.severity == DiagnosticSeverity::Note && i > 0 && m_View[i - 1].file == d.file);
-			const bool hovered = (m_MouseX >= x && m_MouseX <= x + w && m_MouseY >= rowY && m_MouseY <= rowY + RowH());
+			const bool hovered = (m_MouseX >= x && m_MouseX <= x + w && m_MouseY >= currentY && m_MouseY <= currentY + rowHeight);
 
 			if (i == m_Selected)
-				Renderer2D::DrawRoundedQuad(x, rowY, w, RowH(), 2.0f, 0.10f, 0.42f, 0.68f, 1.0f);
+				Renderer2D::DrawRoundedQuad(x, currentY, w, rowHeight, kRowRadius, 0.10f, 0.42f, 0.68f, 1.0f);
 			else if (hovered)
-			{
-				const float hb = isDark ? 0.24f : 0.86f;
-				Renderer2D::DrawRoundedQuad(x, rowY, w, RowH(), 2.0f, hb, hb, std::min(hb + 0.03f, 1.0f), 1.0f);
-			}
+				Renderer2D::DrawRoundedQuad(x, currentY, w, rowHeight, kRowRadius, hoverTint, hoverTint, std::min(hoverTint + kBarLift, 1.0f), 1.0f);
 
-			float cr = 0.95f, cg = 0.40f, cb = 0.40f;
-			if (d.severity == DiagnosticSeverity::Warning) { cr = 0.95f; cg = 0.75f; cb = 0.30f; }
-			else if (d.severity == DiagnosticSeverity::Note) { cr = 0.60f; cg = 0.80f; cb = 1.00f; }
+			const SeverityColor dot = SeverityColorOf(d.severity);
 
-			const float dotX = x + 8.0f + (isChild ? kIndent : 0.0f);
-			Renderer2D::DrawRoundedQuad(dotX, rowY + RowH() * 0.5f - 3.0f, 6.0f, 6.0f, 3.0f, cr, cg, cb, 1.0f);
+			const float indentStep = isChild ? kIndent : 0.0f;
+			const float dotSide = 6.0f;
+			const float dotCenterY = currentY + rowHeight * 0.5f - dotSide * 0.5f;
+			const float dotX = x + 8.0f + indentStep;
+			Renderer2D::DrawRoundedQuad(dotX, dotCenterY, dotSide, dotSide, dotSide * 0.5f, dot.r, dot.g, dot.b, 1.0f);
 
-			const float ty = rowY + (RowH() - TextRenderer::Get().GetTextHeight()) * 0.5f;
-			const float tx = descX + (isChild ? kIndent : 0.0f);
+			const float textY = currentY + (rowHeight - TextRenderer::Get().GetTextHeight()) * 0.5f;
+			const float textX = descX + indentStep;
 
-			TextRenderer::Get().DrawTextUTF8(m_MsgCache[i], tx, ty, 0.90f, 0.90f, 0.90f, isChild ? 0.72f : 1.0f);
-			TextRenderer::Get().DrawTextUTF8(m_FileCache[i], locX, ty, 0.66f, 0.76f, 0.86f, 1.0f);
-			TextRenderer::Get().DrawTextUTF8(m_LineCache[i], lineX, ty, 0.66f, 0.76f, 0.86f, 1.0f);
+			TextRenderer::Get().DrawTextUTF8(m_MsgCache[i], textX, textY, kMessageInk, kMessageInk, kMessageInk, isChild ? kChildAlpha : 1.0f);
+			TextRenderer::Get().DrawTextUTF8(m_FileCache[i], locX, textY, kLocationInk, kLocationInk + 0.10f, kLocationInk + 0.20f, 1.0f);
+			TextRenderer::Get().DrawTextUTF8(m_LineCache[i], lineX, textY, kLocationInk, kLocationInk + 0.10f, kLocationInk + 0.20f, 1.0f);
 
-			m_Rows.push_back({ x, rowY, w, RowH(), i });
+			m_Rows.push_back({ x, currentY, w, rowHeight, i });
 		}
 	}
 
@@ -311,7 +380,7 @@ namespace Frostnux {
 			m_HoverSince = now;
 		}
 
-		if (m_HoverRow < 0 || now - m_HoverSince < 0.45) return;
+		if (m_HoverRow < 0 || now - m_HoverSince < kTooltipDelay) return;
 
 		const std::string& full = m_View[m_Rows[m_HoverRow].index].message;
 		if (full.empty()) return;
@@ -366,9 +435,8 @@ namespace Frostnux {
 		const float h = static_cast<float>(GetHeight()) - 38.0f;
 		if (h <= 0.0f) return;
 
-		const bool isDark = ThemeManager::IsDarkTheme();
-		const float bg = ThemeManager::IsContrastTheme() ? 0.020f : (isDark ? 0.16f : 0.98f);
-		Renderer2D::DrawRoundedQuad(x, y, w, h, 0.0f, bg, bg, std::min(bg + 0.02f, 1.0f), 1.0f);
+		const float bg = ContentTint();
+		Renderer2D::DrawRoundedQuad(x, y, w, h, 0.0f, bg, bg, std::min(bg + kHeaderLift, 1.0f), 1.0f);
 
 		DrawFilterBar(x, y, w);
 		DrawHeader(x, y + FilterH(), w);

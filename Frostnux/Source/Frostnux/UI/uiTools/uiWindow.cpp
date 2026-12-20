@@ -18,6 +18,25 @@ namespace Frostnux {
 
 	namespace {
 
+		constexpr float kPanelCornerRadius = 12.0f;
+		constexpr float kTitleBarHeight = 35.0f;
+		constexpr int kShadowSteps = 7;
+		constexpr float kShadowStartAlpha = 0.1f;
+		constexpr float kShadowSpread = 5.0f;
+		constexpr float kPanelSurfaceLift = 0.05f;
+		constexpr float kPanelSurfaceAlpha = 0.9f;
+		constexpr float kContrastOutlineAlpha = 0.55f;
+		constexpr float kContrastTitleLift = 0.06f;
+		constexpr float kTitleStripLift = 0.001f;
+		constexpr float kCloseButtonMargin = 5.0f;
+		constexpr float kCloseButtonRowHeight = 30.0f;
+		constexpr float kCloseGlyphPad = 5.0f;
+		constexpr float kCloseGlyphThickness = 2.0f;
+		constexpr float kTitleInkOffsetX = 12.0f;
+		constexpr float kTitleInkOffsetY = 8.0f;
+		constexpr float kResizeGripSide = 12.0f;
+		constexpr float kResizeGripInk = 0.5f;
+
 		std::unordered_map<int, GLFWcursor*> s_CursorCache;
 
 		GLFWcursor* GetStandardCursor(int type)
@@ -86,66 +105,105 @@ namespace Frostnux {
 	void uiWindow::DrawContent()
 	{
 		auto& app = Application::Get();
-		float s = DockSystem::Get().GetDpiScale();
-		float titleH = 35.0f * s;
-		float closeBtnSize = m_CloseButtonSize * s;
+		const float s = DockSystem::Get().GetDpiScale();
+		const float titleHeight = kTitleBarHeight * s;
+		const float closeSize = m_CloseButtonSize * s;
 
-		const int shadowSteps = 7;
-		const float startAlpha = 0.1f;
-		for (int i = 0; i < shadowSteps; ++i)
-		{
-			const float t = (float)i / (shadowSteps - 1);
-			const float alpha = startAlpha * (1.0f - t);
-			const float off = 5.0f * s * (1.0f - t);
-			Renderer2D::DrawRoundedQuad(m_RectX, m_RectY, m_RectWidth + off, m_RectHeight + off, 12.0f, 0, 0, 0, alpha);
-		}
+		auto drawShadow = [&]()
+			{
+				for (int i = 0; i < kShadowSteps; ++i)
+				{
+					const float t = static_cast<float>(i) / (kShadowSteps - 1);
+					const float alpha = kShadowStartAlpha * (1.0f - t);
+					const float offset = kShadowSpread * s * (1.0f - t);
+					Renderer2D::DrawRoundedQuad(m_RectX, m_RectY, m_RectWidth + offset, m_RectHeight + offset, kPanelCornerRadius, 0, 0, 0, alpha);
+				}
+			};
+
+		auto resolvePanelColor = [&]()
+			{
+				if (ThemeManager::IsContrastTheme())
+				{
+					m_Color[0] = 0.0f;
+					m_Color[1] = 0.0f;
+					m_Color[2] = 0.0f;
+					m_Color[3] = 1.0f;
+					return;
+				}
+
+				auto [bgR, bgG, bgB] = ThemeManager::GetBGColor();
+				m_Color[0] = std::min(bgR + kPanelSurfaceLift, 1.0f);
+				m_Color[1] = std::min(bgG + kPanelSurfaceLift, 1.0f);
+				m_Color[2] = std::min(bgB + kPanelSurfaceLift, 1.0f);
+				m_Color[3] = kPanelSurfaceAlpha;
+			};
+
+		auto drawContrastOutline = [&]()
+			{
+				const float thickness = std::max(1.0f, s);
+				const float left = m_RectX;
+				const float top = m_RectY;
+				const float right = m_RectX + m_RectWidth;
+				const float bottom = m_RectY + m_RectHeight;
+
+				Renderer2D::DrawLine(left, top, right, top, thickness, 1.0f, 1.0f, 1.0f, kContrastOutlineAlpha);
+				Renderer2D::DrawLine(left, bottom, right, bottom, thickness, 1.0f, 1.0f, 1.0f, kContrastOutlineAlpha);
+				Renderer2D::DrawLine(left, top, left, bottom, thickness, 1.0f, 1.0f, 1.0f, kContrastOutlineAlpha);
+				Renderer2D::DrawLine(right, top, right, bottom, thickness, 1.0f, 1.0f, 1.0f, kContrastOutlineAlpha);
+			};
+
+		auto drawCloseGlyph = [&]()
+			{
+				const float closeX = m_RectX + m_RectWidth - closeSize - kCloseButtonMargin * s;
+				const float closeY = m_RectY + (kCloseButtonRowHeight * s - closeSize) * 0.5f;
+
+				auto* glfwWin = static_cast<GLFWwindow*>(app.GetWindow().GetNativeWindow());
+				if (glfwWin)
+				{
+					double mxd = 0.0, myd = 0.0;
+					glfwGetCursorPos(glfwWin, &mxd, &myd);
+
+					const float mxl = static_cast<float>(mxd);
+					const float myl = static_cast<float>(myd);
+					const float mxp = mxl * s;
+					const float myp = myl * s;
+
+					auto hit = [&](float mx, float my)
+						{
+							return mx >= closeX && mx <= closeX + closeSize && my >= closeY && my <= closeY + closeSize;
+						};
+
+					m_CloseButtonHovered = hit(mxl, myl) || hit(mxp, myp);
+				}
+
+				if (m_CloseButtonHovered)
+					Renderer2D::DrawQuad(closeX, closeY, closeSize, closeSize, 1.0f, 0.2f, 0.2f, 0.9f);
+
+				const float ink = ThemeManager::Foreground();
+				const float pad = kCloseGlyphPad * s;
+
+				Renderer2D::DrawLine(closeX + pad, closeY + pad, closeX + closeSize - pad, closeY + closeSize - pad, kCloseGlyphThickness * s, ink, ink, ink, 1.0f);
+				Renderer2D::DrawLine(closeX + closeSize - pad, closeY + pad, closeX + pad, closeY + closeSize - pad, kCloseGlyphThickness * s, ink, ink, ink, 1.0f);
+			};
+
+		drawShadow();
 
 		DrawHighlightedRectBorder(m_RectX, m_RectY, m_RectWidth, m_RectHeight, std::max(100, (int)(std::max(m_RectWidth, m_RectHeight) / (5.0f * s))));
 
-		auto [r, g, b] = ThemeManager::GetBGColor();
-		m_Color[0] = std::min(r + 0.05f, 1.0f);
-		m_Color[1] = std::min(g + 0.05f, 1.0f);
-		m_Color[2] = std::min(b + 0.05f, 1.0f);
-		m_Color[3] = 0.9f;
+		resolvePanelColor();
+		Renderer2D::DrawRoundedQuad(m_RectX, m_RectY, m_RectWidth, m_RectHeight, kPanelCornerRadius, m_Color[0], m_Color[1], m_Color[2], m_Color[3]);
 
-		Renderer2D::DrawRoundedQuad(m_RectX, m_RectY, m_RectWidth, m_RectHeight, 12.0f, m_Color[0], m_Color[1], m_Color[2], m_Color[3]);
+		if (ThemeManager::IsContrastTheme())
+			drawContrastOutline();
 
 		if (m_ShowTitleBar)
 		{
-			Renderer2D::DrawRoundedQuad(m_RectX, m_RectY, m_RectWidth, titleH, 12.0f, std::min(m_Color[0] + 0.001f, 1.0f), std::min(m_Color[1] + 0.001f, 1.0f), std::min(m_Color[2] + 0.001f, 1.0f), 1.0f);
+			const float lift = ThemeManager::IsContrastTheme() ? kContrastTitleLift : kTitleStripLift;
+			Renderer2D::DrawRoundedQuad(m_RectX, m_RectY, m_RectWidth, titleHeight, kPanelCornerRadius,
+				std::min(m_Color[0] + lift, 1.0f), std::min(m_Color[1] + lift, 1.0f), std::min(m_Color[2] + lift, 1.0f), 1.0f);
 
 			DrawTitle();
-
-			const float closeX = m_RectX + m_RectWidth - closeBtnSize - 5.0f * s;
-			const float closeY = m_RectY + (30.0f * s - closeBtnSize) * 0.5f;
-
-			auto* glfwWin = static_cast<GLFWwindow*>(app.GetWindow().GetNativeWindow());
-			if (glfwWin)
-			{
-				double mxd = 0.0, myd = 0.0;
-				glfwGetCursorPos(glfwWin, &mxd, &myd);
-
-				const float mxl = static_cast<float>(mxd);
-				const float myl = static_cast<float>(myd);
-				const float mxp = mxl * s;
-				const float myp = myl * s;
-
-				auto hit = [&](float mx, float my) {
-					return mx >= closeX && mx <= closeX + closeBtnSize &&
-						my >= closeY && my <= closeY + closeBtnSize;
-					};
-
-				m_CloseButtonHovered = hit(mxl, myl) || hit(mxp, myp);
-			}
-
-			if (m_CloseButtonHovered)
-				Renderer2D::DrawQuad(closeX, closeY, closeBtnSize, closeBtnSize, 1.0f, 0.2f, 0.2f, 0.9f);
-
-			const float c = ThemeManager::IsDarkTheme() ? 1.0f : 0.0f;
-			const float pad = 5.0f * s;
-
-			Renderer2D::DrawLine(closeX + pad, closeY + pad, closeX + closeBtnSize - pad, closeY + closeBtnSize - pad, 2.0f * s, c, c, c, 1.0f);
-			Renderer2D::DrawLine(closeX + closeBtnSize - pad, closeY + pad, closeX + pad, closeY + closeBtnSize - pad, 2.0f * s, c, c, c, 1.0f);
+			drawCloseGlyph();
 		}
 
 		DrawResizeGrip();
@@ -157,16 +215,16 @@ namespace Frostnux {
 	void uiWindow::DrawTitle() const
 	{
 		float s = DockSystem::Get().GetDpiScale();
-		float c = ThemeManager::IsDarkTheme() ? 1.0f : 0.0f;
-		TextRenderer::Get().DrawTextUTF8(m_name, m_RectX + 12.0f * s, m_RectY + 8.0f * s, c, c, c, 1.0f);
+		const float ink = ThemeManager::Foreground();
+		TextRenderer::Get().DrawTextUTF8(m_name, m_RectX + kTitleInkOffsetX * s, m_RectY + kTitleInkOffsetY * s, ink, ink, ink, 1.0f);
 	}
 
 	void uiWindow::DrawResizeGrip() const
 	{
 		if (!m_IsVisible) return;
 		float s = DockSystem::Get().GetDpiScale();
-		const float gs = 12.0f * s;
-		Renderer2D::DrawTriangle(m_RectX + m_RectWidth - gs, m_RectY + m_RectHeight, m_RectX + m_RectWidth, m_RectY + m_RectHeight - gs, m_RectX + m_RectWidth, m_RectY + m_RectHeight, 0.5f, 0.5f, 0.5f, 0.5f);
+		const float gs = kResizeGripSide * s;
+		Renderer2D::DrawTriangle(m_RectX + m_RectWidth - gs, m_RectY + m_RectHeight, m_RectX + m_RectWidth, m_RectY + m_RectHeight - gs, m_RectX + m_RectWidth, m_RectY + m_RectHeight, kResizeGripInk, kResizeGripInk, kResizeGripInk, kResizeGripInk);
 	}
 
 	void uiWindow::SetSize(float x, float y, float w, float h)

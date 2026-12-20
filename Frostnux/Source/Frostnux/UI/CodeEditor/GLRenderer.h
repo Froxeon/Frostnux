@@ -14,7 +14,7 @@ namespace Frostnux
 	class GLRenderer : public Renderer
 	{
 	public:
-		GLRenderer() { RefreshFonts(); }
+		explicit GLRenderer(std::string fontName = "code") : m_FontName(std::move(fontName)) { RefreshFonts(); }
 
 		void SetFontName(const std::string& name)
 		{

@@ -23,6 +23,17 @@ namespace Frostnux {
 		float r = 1, g = 1, b = 1, a = 1;
 	};
 
+	inline constexpr std::size_t kUtf8BomLength = 3;
+
+	[[nodiscard]] inline bool has_utf8_bom(std::string_view s)
+	{
+		if (s.size() < kUtf8BomLength) return false;
+
+		const auto byteAt = [s](std::size_t i) { return static_cast<unsigned char>(s[i]); };
+
+		return byteAt(0) == 0xEF && byteAt(1) == 0xBB && byteAt(2) == 0xBF;
+	}
+
 	struct Rect
 	{
 		float x = 0, y = 0, w = 0, h = 0;

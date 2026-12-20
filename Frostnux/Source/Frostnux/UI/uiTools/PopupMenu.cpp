@@ -20,6 +20,45 @@ namespace Frostnux {
 	}
 
 	static constexpr float kPadX = 12.0f;
+
+	namespace
+	{
+		Color PopupSurface()
+		{
+			if (ThemeManager::IsContrastTheme()) return Color{ 0.020f, 0.020f, 0.020f, 0.98f };
+			return ThemeManager::IsDarkTheme() ? Color{ 0.16f, 0.16f, 0.18f, 0.98f } : Color{ 0.95f, 0.95f, 0.97f, 0.98f };
+		}
+
+		Color PopupBorder()
+		{
+			if (ThemeManager::IsContrastTheme()) return Color{ 0.550f, 0.550f, 0.600f, 1.0f };
+			return ThemeManager::IsDarkTheme() ? Color{ 0.35f, 0.35f, 0.40f, 1.0f } : Color{ 0.70f, 0.70f, 0.75f, 1.0f };
+		}
+
+		Color PopupHover()
+		{
+			if (ThemeManager::IsContrastTheme()) return Color{ 0.106f, 0.310f, 0.780f, 1.0f };
+			return ThemeManager::IsDarkTheme() ? Color{ 0.22f, 0.36f, 0.55f, 1.0f } : Color{ 0.65f, 0.80f, 0.95f, 1.0f };
+		}
+
+		Color PopupInk()
+		{
+			if (ThemeManager::IsContrastTheme()) return Color{ 1.000f, 1.000f, 1.000f, 1.0f };
+			return ThemeManager::IsDarkTheme() ? Color{ 0.90f, 0.90f, 0.90f, 1.0f } : Color{ 0.10f, 0.10f, 0.10f, 1.0f };
+		}
+
+		Color PopupInkDim()
+		{
+			if (ThemeManager::IsContrastTheme()) return Color{ 0.800f, 0.800f, 0.820f, 1.0f };
+			return ThemeManager::IsDarkTheme() ? Color{ 0.55f, 0.55f, 0.60f, 1.0f } : Color{ 0.45f, 0.45f, 0.45f, 1.0f };
+		}
+
+		Color PopupInkDisabled()
+		{
+			if (ThemeManager::IsContrastTheme()) return Color{ 0.550f, 0.550f, 0.550f, 1.0f };
+			return ThemeManager::IsDarkTheme() ? Color{ 0.45f, 0.45f, 0.45f, 1.0f } : Color{ 0.65f, 0.65f, 0.65f, 1.0f };
+		}
+	}
 	static constexpr float kMinW = 160.0f;
 	static constexpr float kSepH = 6.0f;
 
@@ -240,25 +279,13 @@ namespace Frostnux {
 	{
 		if (!m_Open) return;
 
-		bool isDark = ThemeManager::IsDarkTheme();
+		const Color bgColor = PopupSurface();
+		const Color borderColor = PopupBorder();
+		const Color hoverColor = PopupHover();
 
-		Color bgColor = isDark ? Color{ 0.16f, 0.16f, 0.18f, 0.98f } : Color{ 0.95f, 0.95f, 0.97f, 0.98f };
-		Color borderColor = isDark ? Color{ 0.35f, 0.35f, 0.40f, 1.0f } : Color{ 0.70f, 0.70f, 0.75f, 1.0f };
-		Color hoverColor = isDark ? Color{ 0.22f, 0.36f, 0.55f, 1.0f } : Color{ 0.65f, 0.80f, 0.95f, 1.0f };
-
-		Color textNormal = isDark ? Color{ 0.90f, 0.90f, 0.90f, 1.0f } : Color{ 0.10f, 0.10f, 0.10f, 1.0f };
-		Color textDim = isDark ? Color{ 0.55f, 0.55f, 0.60f, 1.0f } : Color{ 0.45f, 0.45f, 0.45f, 1.0f };
-		Color textDisabled = isDark ? Color{ 0.45f, 0.45f, 0.45f, 1.0f } : Color{ 0.65f, 0.65f, 0.65f, 1.0f };
-
-		if (ThemeManager::IsContrastTheme())
-		{
-			bgColor = Color{ 0.020f, 0.020f, 0.020f, 0.98f };
-			borderColor = Color{ 0.550f, 0.550f, 0.600f, 1.0f };
-			hoverColor = Color{ 0.106f, 0.310f, 0.780f, 1.0f };
-			textNormal = Color{ 1.000f, 1.000f, 1.000f, 1.0f };
-			textDim = Color{ 0.800f, 0.800f, 0.820f, 1.0f };
-			textDisabled = Color{ 0.550f, 0.550f, 0.550f, 1.0f };
-		}
+		const Color textNormal = PopupInk();
+		const Color textDim = PopupInkDim();
+		const Color textDisabled = PopupInkDisabled();
 
 		Renderer2D::DrawRoundedQuad(m_X - 1, m_Y - 1, m_W + 2, m_H + 2, 12.0f, borderColor.r, borderColor.g, borderColor.b, borderColor.a);
 		Renderer2D::DrawRoundedQuad(m_X, m_Y, m_W, m_H, 12.0f, bgColor.r, bgColor.g, bgColor.b, bgColor.a);

@@ -580,7 +580,7 @@ namespace Frostnux {
 
 		int s = std::clamp(cur.col, 0, static_cast<int>(line.size()));
 		int e = s;
-		while (s > 0 && CompletionEngine::isIdentifierChar(line[static_cast<std::basic_string_view<char32_t, std::char_traits<char32_t>>::size_type>(s) - 1])) --s;
+		while (s > 0 && CompletionEngine::isIdentifierChar(line[static_cast<std::size_t>(s - 1)])) --s;
 		while (e < static_cast<int>(line.size()) && CompletionEngine::isIdentifierChar(line[e])) ++e;
 
 		const bool hasWord = (s != e && e - s >= 2);
@@ -614,7 +614,7 @@ namespace Frostnux {
 				if (!CompletionEngine::isIdentifierChar(l[j])) { ++j; continue; }
 				const int a = j;
 				while (j < len && CompletionEngine::isIdentifierChar(l[j])) ++j;
-				if (static_cast<int>(name.size()) == j - a && std::u32string_view(l).substr(a, static_cast<std::basic_string_view<char32_t, std::char_traits<char32_t>>::size_type>(j) - a) == name)
+				if (static_cast<int>(name.size()) == j - a && std::u32string_view(l).substr(a, static_cast<std::size_t>(j - a)) == name)
 				{
 					if (m_RefHighlight.occurrences.size() < kMaxOccurrences)
 						m_RefHighlight.occurrences.push_back({ i, { a, j } });

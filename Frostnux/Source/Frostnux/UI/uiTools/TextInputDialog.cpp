@@ -14,6 +14,39 @@
 
 namespace Frostnux {
 
+	namespace
+	{
+		Color DialogSurface()
+		{
+			if (ThemeManager::IsContrastTheme()) return Color{ 0.020f, 0.020f, 0.020f, 1.0f };
+			return ThemeManager::IsDarkTheme() ? Color{ 0.16f, 0.16f, 0.18f, 1.0f } : Color{ 0.95f, 0.95f, 0.97f, 1.0f };
+		}
+
+		Color DialogBorder()
+		{
+			if (ThemeManager::IsContrastTheme()) return Color{ 0.550f, 0.550f, 0.600f, 1.0f };
+			return ThemeManager::IsDarkTheme() ? Color{ 0.35f, 0.35f, 0.40f, 1.0f } : Color{ 0.70f, 0.70f, 0.75f, 1.0f };
+		}
+
+		Color DialogInputSurface()
+		{
+			if (ThemeManager::IsContrastTheme()) return Color{ 0.080f, 0.080f, 0.090f, 1.0f };
+			return ThemeManager::IsDarkTheme() ? Color{ 0.10f, 0.10f, 0.10f, 1.0f } : Color{ 1.00f, 1.00f, 1.00f, 1.0f };
+		}
+
+		Color DialogInk()
+		{
+			if (ThemeManager::IsContrastTheme()) return Color{ 1.000f, 1.000f, 1.000f, 1.0f };
+			return ThemeManager::IsDarkTheme() ? Color{ 0.90f, 0.90f, 0.90f, 1.0f } : Color{ 0.10f, 0.10f, 0.10f, 1.0f };
+		}
+
+		Color DialogInkDim()
+		{
+			if (ThemeManager::IsContrastTheme()) return Color{ 0.800f, 0.800f, 0.820f, 1.0f };
+			return ThemeManager::IsDarkTheme() ? Color{ 0.50f, 0.50f, 0.50f, 1.0f } : Color{ 0.40f, 0.40f, 0.40f, 1.0f };
+		}
+	}
+
 	void TextInputDialog::ComputeLayout()
 	{
 		auto& tr = TextRenderer::Get();
@@ -134,21 +167,11 @@ namespace Frostnux {
 		m_Tip = j.value("Input Tip", "Press Enter to confirm, Esc to cancel.");
 		ComputeLayout();
 
-		bool isDark = ThemeManager::IsDarkTheme();
-		Color bg = isDark ? Color{ 0.16f, 0.16f, 0.18f, 1.0f } : Color{ 0.95f, 0.95f, 0.97f, 1.0f };
-		Color border = isDark ? Color{ 0.35f, 0.35f, 0.40f, 1.0f } : Color{ 0.70f, 0.70f, 0.75f, 1.0f };
-		Color inputBg = isDark ? Color{ 0.10f, 0.10f, 0.10f, 1.0f } : Color{ 1.00f, 1.00f, 1.00f, 1.0f };
-		Color textCol = isDark ? Color{ 0.90f, 0.90f, 0.90f, 1.0f } : Color{ 0.10f, 0.10f, 0.10f, 1.0f };
-		Color textDim = isDark ? Color{ 0.50f, 0.50f, 0.50f, 1.0f } : Color{ 0.40f, 0.40f, 0.40f, 1.0f };
-
-		if (ThemeManager::IsContrastTheme())
-		{
-			bg = Color{ 0.020f, 0.020f, 0.020f, 1.0f };
-			border = Color{ 0.550f, 0.550f, 0.600f, 1.0f };
-			inputBg = Color{ 0.080f, 0.080f, 0.090f, 1.0f };
-			textCol = Color{ 1.000f, 1.000f, 1.000f, 1.0f };
-			textDim = Color{ 0.800f, 0.800f, 0.820f, 1.0f };
-		}
+		const Color bg = DialogSurface();
+		const Color border = DialogBorder();
+		const Color inputBg = DialogInputSurface();
+		const Color textCol = DialogInk();
+		const Color textDim = DialogInkDim();
 
 		Renderer2D::DrawRoundedQuad(m_X - 2, m_Y - 2, m_W + 4, m_H + 4, 12.0f, border.r, border.g, border.b, border.a);
 		Renderer2D::DrawRoundedQuad(m_X, m_Y, m_W, m_H, 12.0f, bg.r, bg.g, bg.b, bg.a);

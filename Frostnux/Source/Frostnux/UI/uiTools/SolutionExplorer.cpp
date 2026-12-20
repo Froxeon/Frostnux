@@ -46,6 +46,54 @@ constexpr float kExpandDuration = 0.13f;
 			return 1.0f - u * u * u;
 		}
 
+		constexpr float kRowRadius = 12.0f;
+		constexpr float kIndentStep = 16.0f;
+		constexpr float kIconSide = 16.0f;
+		constexpr float kIconGap = 4.0f;
+		constexpr float kIconPadX = 20.0f;
+		constexpr float kIconPadY = 5.0f;
+		constexpr float kIconScale = 0.7f;
+		constexpr float kRowTextOffsetY = 2.0f;
+		constexpr float kTwistyOffsetX = 4.0f;
+
+		struct RowTint
+		{
+			float r;
+			float g;
+			float b;
+			float a;
+		};
+
+		RowTint HoverTint()
+		{
+			if (ThemeManager::IsContrastTheme()) return { 0.250f, 0.250f, 0.280f, 0.60f };
+			if (ThemeManager::IsDarkTheme())     return { 0.2f, 0.2f, 0.2f, 0.5f };
+			return { 0.8f, 0.8f, 0.8f, 0.5f };
+		}
+
+		RowTint SelectionTint()
+		{
+			if (ThemeManager::IsContrastTheme()) return { 0.106f, 0.310f, 0.780f, 0.85f };
+			return { 0.5f, 0.5f, 0.5f, 0.5f };
+		}
+
+		float SelectionBorderInk()
+		{
+			return ThemeManager::IsContrastTheme() ? 1.0f : 0.7f;
+		}
+
+		float GlyphInk()
+		{
+			if (ThemeManager::IsContrastTheme()) return 1.0f;
+			return ThemeManager::IsDarkTheme() ? 0.8f : 0.2f;
+		}
+
+		float LabelInk()
+		{
+			if (ThemeManager::IsContrastTheme()) return 1.0f;
+			return ThemeManager::ForegroundSoft();
+		}
+
 	}
 
 	SolutionExplorer::SolutionExplorer(const std::string& name, Solution* solution, PropertiesWindow* properties)
@@ -476,9 +524,7 @@ constexpr float kExpandDuration = 0.13f;
 						PopupMenu::Item deleteItem; deleteItem.label = j.value("Delete", "Delete");
 						deleteItem.onClick = [this, path = clickedNode->fullPath]()
 							{
-								std::error_code ec;
-								std::filesystem::remove(path, ec);
-								if (!ec) { Refresh(); }
+								DeleteFileAt(path);
 							};
 						menuItems.push_back(deleteItem);
 					}
@@ -490,55 +536,17 @@ constexpr float kExpandDuration = 0.13f;
 
 						PopupMenu::Item newFileItem;
 						newFileItem.label = j.value("New File...", "New File...");
-						newFileItem.onClick = [this, dirPath, isProject, projIdx, j]()
+						newFileItem.onClick = [this, dirPath, isProject, projIdx]()
 							{
-								TextInputDialog::Get().Open(j.value("Create New File", "Create New File"), "main.cpp",
-									[this, dirPath, isProject, projIdx](const std::string& name)
-									{
-										if (name.empty()) return;
-
-										std::filesystem::path target = std::filesystem::path(dirPath) / name;
-										std::error_code ec;
-										if (std::filesystem::exists(target, ec)) return;
-
-										std::ofstream out(target, std::ios::binary);
-										if (!out) return;
-										out.close();
-
-										if (isProject && m_Solution && projIdx >= 0)
-										{
-											auto* proj = m_Solution->projects[projIdx].get();
-											proj->ScanSources();
-											m_Solution->Save();
-										}
-										Refresh();
-									});
+								CreateFileIn(dirPath, isProject, projIdx);
 							};
 						menuItems.push_back(newFileItem);
 
 						PopupMenu::Item newFolderItem;
 						newFolderItem.label = j.value("New Folder...", "New Folder...");
-						newFolderItem.onClick = [this, dirPath, isProject, projIdx, j]()
+						newFolderItem.onClick = [this, dirPath, isProject, projIdx]()
 							{
-								TextInputDialog::Get().Open(j.value("Create New Folder", "Create New Folder"), j.value("NewFolder", "NewFolder"),
-									[this, dirPath, isProject, projIdx](const std::string& name)
-									{
-										if (name.empty()) return;
-
-										std::filesystem::path target = std::filesystem::path(dirPath) / name;
-										std::error_code ec;
-										if (std::filesystem::exists(target, ec)) return;
-
-										if (!std::filesystem::create_directories(target, ec) || ec) return;
-
-										if (isProject && m_Solution && projIdx >= 0)
-										{
-											auto* proj = m_Solution->projects[projIdx].get();
-											proj->ScanSources();
-											m_Solution->Save();
-										}
-										Refresh();
-									});
+								CreateFolderIn(dirPath, isProject, projIdx);
 							};
 						menuItems.push_back(newFolderItem);
 
@@ -894,68 +902,62 @@ constexpr float kExpandDuration = 0.13f;
 			return;
 		}
 
-		float indent = depth * 16.0f;
-		float iconSize = 16.0f;
-		float textX = x + indent + iconSize + 4;
+		const float indent = depth * kIndentStep;
+		const float iconSize = kIconSide;
+		const float textX = x + indent + iconSize + kIconGap;
 
 		if (&node == m_HoveredNode)
 		{
-			if (ThemeManager::IsContrastTheme())
-				Renderer2D::DrawRoundedQuad(x, rowY, width, m_LineHeight, 12.0f, 0.250f, 0.250f, 0.280f, 0.60f);
-			else if (ThemeManager::IsDarkTheme())
-				Renderer2D::DrawRoundedQuad(x, rowY, width, m_LineHeight, 12.0f, 0.2f, 0.2f, 0.2f, 0.5f);
-			else
-				Renderer2D::DrawRoundedQuad(x, rowY, width, m_LineHeight, 12.0f, 0.8f, 0.8f, 0.8f, 0.5f);
+			const RowTint hover = HoverTint();
+			Renderer2D::DrawRoundedQuad(x, rowY, width, m_LineHeight, kRowRadius, hover.r, hover.g, hover.b, hover.a);
 		}
 
 		if (&node == m_SelectNode)
 		{
-			const bool contrast = ThemeManager::IsContrastTheme();
-			Renderer2D::DrawRoundedQuad(x, rowY, width, m_LineHeight, 12.0f,
-				contrast ? 0.106f : 0.5f, contrast ? 0.310f : 0.5f, contrast ? 0.780f : 0.5f, contrast ? 0.85f : 0.5f);
+			const RowTint selection = SelectionTint();
+			Renderer2D::DrawRoundedQuad(x, rowY, width, m_LineHeight, kRowRadius, selection.r, selection.g, selection.b, selection.a);
 
-			float r = contrast ? 1.0f : 0.7f, g = contrast ? 1.0f : 0.7f, b = contrast ? 1.0f : 0.7f, a = 1.0f;
-			float thickness = 1.0f;
+			const float borderInk = SelectionBorderInk();
+			const float thickness = 1.0f;
 
-			Renderer2D::DrawLine(x, rowY, x + width, rowY, thickness, r, g, b, a);
-			Renderer2D::DrawLine(x + width, rowY, x + width, rowY + m_LineHeight, thickness, r, g, b, a);
-			Renderer2D::DrawLine(x + width, rowY + m_LineHeight, x, rowY + m_LineHeight, thickness, r, g, b, a);
-			Renderer2D::DrawLine(x, rowY + m_LineHeight, x, rowY, thickness, r, g, b, a);
+			Renderer2D::DrawLine(x, rowY, x + width, rowY, thickness, borderInk, borderInk, borderInk, 1.0f);
+			Renderer2D::DrawLine(x + width, rowY, x + width, rowY + m_LineHeight, thickness, borderInk, borderInk, borderInk, 1.0f);
+			Renderer2D::DrawLine(x + width, rowY + m_LineHeight, x, rowY + m_LineHeight, thickness, borderInk, borderInk, borderInk, 1.0f);
+			Renderer2D::DrawLine(x, rowY + m_LineHeight, x, rowY, thickness, borderInk, borderInk, borderInk, 1.0f);
 		}
 
-		float iconX = x + indent;
-		float iconY = rowY + (m_LineHeight - iconSize) / 2;
+		const float iconX = x + indent;
+		const float iconY = rowY + (m_LineHeight - iconSize) / 2;
+		const float glyphInk = GlyphInk();
 
 		if (IsFolderLike(node))
 		{
-			if (ThemeManager::IsContrastTheme()) glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-			else if (ThemeManager::IsDarkTheme()) glColor4f(0.8f, 0.8f, 0.8f, 1.0f);
-			else glColor4f(0.2f, 0.2f, 0.2f, 1.0f);
+			glColor4f(glyphInk, glyphInk, glyphInk, 1.0f);
 
-			DrawTwisty(iconX + 4.0f, rowY + m_LineHeight * 0.5f, node.expandT);
+			DrawTwisty(iconX + kTwistyOffsetX, rowY + m_LineHeight * 0.5f, node.expandT);
 
 			if (node.kind == NodeKind::SolutionRoot)
 			{
-				if (m_Solution_Icon) m_Solution_Icon->Draw(iconX + 20, iconY - 5, m_LineHeight * 0.7f, m_LineHeight * 0.7f);
+				if (m_Solution_Icon) m_Solution_Icon->Draw(iconX + kIconPadX, iconY - kIconPadY, m_LineHeight * kIconScale, m_LineHeight * kIconScale);
 			}
 			else if (node.kind == NodeKind::Project)
 			{
 				auto it = m_ProjectIcons.find(node.language);
 				if (it != m_ProjectIcons.end() && it->second)
 				{
-					it->second->Draw(iconX + 20, iconY - 5, m_LineHeight * 0.7f, m_LineHeight * 0.7f);
+					it->second->Draw(iconX + kIconPadX, iconY - kIconPadY, m_LineHeight * kIconScale, m_LineHeight * kIconScale);
 				}
 				else
 				{
-					if (m_File_Icon) m_File_Icon->Draw(iconX + 20, iconY - 5, m_LineHeight * 0.7f, m_LineHeight * 0.7f);
+					if (m_File_Icon) m_File_Icon->Draw(iconX + kIconPadX, iconY - kIconPadY, m_LineHeight * kIconScale, m_LineHeight * kIconScale);
 				}
 			}
 			else
 			{
 				if (node.expandT >= 0.5f)
-					m_Folder_Open_Icon->Draw(iconX + 20, iconY - 5, m_LineHeight * 0.7f, m_LineHeight * 0.7f);
+					m_Folder_Open_Icon->Draw(iconX + kIconPadX, iconY - kIconPadY, m_LineHeight * kIconScale, m_LineHeight * kIconScale);
 				else
-					m_Folder_Close_Icon->Draw(iconX + 20, iconY - 5, m_LineHeight * 0.7f, m_LineHeight * 0.7f);
+					m_Folder_Close_Icon->Draw(iconX + kIconPadX, iconY - kIconPadY, m_LineHeight * kIconScale, m_LineHeight * kIconScale);
 			}
 		}
 		else
@@ -965,12 +967,8 @@ constexpr float kExpandDuration = 0.13f;
 
 		if (TextRenderer::Get().IsInitialized())
 		{
-			if (ThemeManager::IsContrastTheme())
-				TextRenderer::Get().DrawTextUTF8(node.name, textX + m_LineHeight, rowY + 2, 1.0f, 1.0f, 1.0f, 1.0f);
-			else if (ThemeManager::IsDarkTheme())
-				TextRenderer::Get().DrawTextUTF8(node.name, textX + m_LineHeight, rowY + 2, 0.9f, 0.9f, 0.9f, 1.0f);
-			else
-				TextRenderer::Get().DrawTextUTF8(node.name, textX + m_LineHeight, rowY + 2, 0.1f, 0.1f, 0.1f, 1.0f);
+			const float labelInk = LabelInk();
+			TextRenderer::Get().DrawTextUTF8(node.name, textX + m_LineHeight, rowY + kRowTextOffsetY, labelInk, labelInk, labelInk, 1.0f);
 		}
 
 		y = rowY + m_LineHeight;
@@ -1002,10 +1000,8 @@ constexpr float kExpandDuration = 0.13f;
 
 	void SolutionExplorer::DrawFolderIcon(float x, float y, bool expanded) const
 	{
-		if (ThemeManager::IsDarkTheme())
-			glColor4f(0.8f, 0.8f, 0.8f, 1.0f);
-		else
-			glColor4f(0.2f, 0.2f, 0.2f, 1.0f);
+		const float ink = GlyphInk();
+		glColor4f(ink, ink, ink, 1.0f);
 
 		if (expanded)
 		{
@@ -1128,6 +1124,71 @@ constexpr float kExpandDuration = 0.13f;
 			m_Header_File_Icon->Unload();
 			m_Header_File_Icon->LoadFromFile(ThemeManager::IsDarkTheme() ? "Resources/Images/Header_File_White.png" : "Resources/Images/Header_File_Black.png");
 		}
+	}
+
+	bool SolutionExplorer::IsNameAvailable(const std::filesystem::path& target) const
+	{
+		std::error_code ec;
+		return !std::filesystem::exists(target, ec);
+	}
+
+	void SolutionExplorer::RescanProjectSources(bool isProject, int projIdx)
+	{
+		if (isProject && m_Solution && projIdx >= 0)
+		{
+			auto* proj = m_Solution->projects[projIdx].get();
+			proj->ScanSources();
+			m_Solution->Save();
+		}
+		Refresh();
+	}
+
+	void SolutionExplorer::CreateFileIn(const std::string& dirPath, bool isProject, int projIdx)
+	{
+		const nlohmann::json& j = LanguageManager::GetText();
+
+		TextInputDialog::Get().Open(j.value("Create New File", "Create New File"), "main.cpp",
+			[this, dirPath, isProject, projIdx](const std::string& name)
+			{
+				if (name.empty()) return;
+
+				const std::filesystem::path target = std::filesystem::path(dirPath) / name;
+				if (!IsNameAvailable(target)) return;
+
+				std::ofstream out(target, std::ios::binary);
+				if (!out) return;
+				out.close();
+
+				RescanProjectSources(isProject, projIdx);
+			});
+	}
+
+	void SolutionExplorer::CreateFolderIn(const std::string& dirPath, bool isProject, int projIdx)
+	{
+		const nlohmann::json& j = LanguageManager::GetText();
+
+		TextInputDialog::Get().Open(j.value("Create New Folder", "Create New Folder"), j.value("NewFolder", "NewFolder"),
+			[this, dirPath, isProject, projIdx](const std::string& name)
+			{
+				if (name.empty()) return;
+
+				const std::filesystem::path target = std::filesystem::path(dirPath) / name;
+				if (!IsNameAvailable(target)) return;
+
+				std::error_code ec;
+				if (!std::filesystem::create_directories(target, ec) || ec) return;
+
+				RescanProjectSources(isProject, projIdx);
+			});
+	}
+
+	void SolutionExplorer::DeleteFileAt(const std::string& path)
+	{
+		std::error_code ec;
+		std::filesystem::remove(path, ec);
+		if (ec) return;
+
+		Refresh();
 	}
 
 	void SolutionExplorer::DeleteSelectedNode()

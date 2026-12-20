@@ -31,6 +31,9 @@ namespace Frostnux
 
 		static void DrawQuad(float x, float y, float w, float h, float r, float g, float b, float a);
 		static void DrawRoundedQuad(float x, float y, float w, float h, float radius, float r, float g, float b, float a);
+		static void DrawParallelogram(float x, float y, float w, float h, float skew, float r, float g, float b, float a);
+		static void DrawParallelogramGradient(float x, float y, float w, float h, float skew, float r, float g, float b,
+			float aLeftTop, float aRightTop, float aRightBottom, float aLeftBottom);
 
 		static void DrawLine(float x1, float y1, float x2, float y2, float thickness, float r, float g, float b, float a);
 		static void DrawTextQuad(float x, float y, float w, float h, float u0, float v0, float u1, float v1, GLuint textureId, float r, float g, float b, float a);

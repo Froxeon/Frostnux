@@ -263,7 +263,7 @@ namespace Frostnux {
 
 			float x1;
 			if (addTrailingSpace)
-				x1 = textX + colToX(t, line, lineLen) + m_Renderer->measureText(U" ", m_CharScale) - static_cast<float>(t.scrollX);
+				x1 = textX + colToX(t, line, lineLen) + codeRenderer()->measureText(U" ", m_CharScale) - static_cast<float>(t.scrollX);
 			else
 				x1 = textX + colToX(t, line, colEnd) - static_cast<float>(t.scrollX);
 
@@ -300,16 +300,16 @@ namespace Frostnux {
 				if (s > cursor)
 				{
 					const auto chunk = text.substr(cursor, static_cast<std::basic_string_view<char32_t, std::char_traits<char32_t>>::size_type>(s) - cursor);
-					x += m_Renderer->drawText(chunk, x, y, m_CharScale, m_Theme.text);
+					x += codeRenderer()->drawText(chunk, x, y, m_CharScale, m_Theme.text);
 				}
 				const auto chunk = text.substr(s, static_cast<std::basic_string_view<char32_t, std::char_traits<char32_t>>::size_type>(e) - s);
-				x += m_Renderer->drawText(chunk, x, y, m_CharScale, m_Theme.of(tok.role), m_Theme.fontOf(tok.role));
+				x += codeRenderer()->drawText(chunk, x, y, m_CharScale, m_Theme.of(tok.role), m_Theme.fontOf(tok.role));
 				cursor = e;
 			}
 
 			if (cursor < textLen)
 			{
-				m_Renderer->drawText(text.substr(cursor), x, y, m_CharScale, m_Theme.text);
+				codeRenderer()->drawText(text.substr(cursor), x, y, m_CharScale, m_Theme.text);
 			}
 		}
 
@@ -327,6 +327,7 @@ namespace Frostnux {
 		const int visRows = static_cast<int>(textH / m_LineHeight) + 2;
 		const int totalRows = visualRowCount(t);
 		const int lastRow = std::min(totalRows, firstRow + visRows);
+		const float numberPadY = std::max(0.0f, (m_LineHeight - m_Renderer->lineHeight(m_CharScale)) * 0.5f);
 
 		std::string tabNorm;
 		tabNorm.reserve(t.path.size());
@@ -415,11 +416,11 @@ namespace Frostnux {
 			if (isCurrentLine)
 			{
 				const Color neonCyan{ 0.0f, 0.9f, 1.0f, 1.0f };
-				m_Renderer->drawText(numView, m_vpX + m_GutterWidth - w - 8.0f, y, m_CharScale, neonCyan);
+				m_Renderer->drawText(numView, m_vpX + m_GutterWidth - w - 8.0f, y + numberPadY, m_CharScale, neonCyan);
 			}
 			else
 			{
-				m_Renderer->drawText(numView, m_vpX + m_GutterWidth - w - 8.0f, y, m_CharScale, m_Theme.gutterText);
+				m_Renderer->drawText(numView, m_vpX + m_GutterWidth - w - 8.0f, y + numberPadY, m_CharScale, m_Theme.gutterText);
 			}
 		}
 	}
@@ -436,10 +437,10 @@ namespace Frostnux {
 		const std::u32string composition = ImeInput::Composition();
 		if (!composition.empty())
 		{
-			const float w = m_Renderer->measureText(composition, m_CharScale);
+			const float w = codeRenderer()->measureText(composition, m_CharScale);
 			m_Renderer->drawRect(x, y, w, m_LineHeight, m_Theme.bg);
 			m_Renderer->drawRect(x, y + m_LineHeight - 1.5f * m_DpiScale, w, 1.5f * m_DpiScale, m_Theme.cursor);
-			m_Renderer->drawText(composition, x, y, m_CharScale, m_Theme.text);
+			codeRenderer()->drawText(composition, x, y, m_CharScale, m_Theme.text);
 			return;
 		}
 
@@ -800,7 +801,7 @@ namespace Frostnux {
 		if (m_InputPopup.mode != InputPopupMode::None)
 		{
 			const float textW = m_Renderer->measureText(m_InputPopup.text, m_CharScale);
-			m_Renderer->drawRect(px + 10 + textW, py + 6, 2.0f, m_LineHeight, { 0.9f, 0.9f, 0.9f, 1.0f });
+			m_Renderer->drawRect(px + 10 + textW, py + 6, 2.0f, m_Renderer->lineHeight(m_CharScale), { 0.9f, 0.9f, 0.9f, 1.0f });
 		}
 
 		int first = 0;

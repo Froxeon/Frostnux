@@ -621,35 +621,35 @@ namespace Frostnux {
 
 		auto onFrames = [this](const MI::Record& r)
 			{
-			if (r.m_class == "error")
-			{
-				FX_CORE_WARN("[GDB] -stack-list-frames failed: {}", r.GetStr("msg"));
-				return;
-			}
-
-			std::vector<MI::Frame> frames;
-
-			if (auto* stack = r.Find("stack"))
-			{
-				for (const auto& fVal : stack->list)
+				if (r.m_class == "error")
 				{
-					const MI::Value* f = fVal.Find("frame");
-					if (!f) continue;
-
-					MI::Frame frame;
-					frame.level = static_cast<int>(f->GetInt("level", 0));
-					frame.func = f->GetStr("func");
-					frame.file = f->GetStr("file");
-					frame.fullname = f->GetStr("fullname");
-					frame.line = static_cast<int>(f->GetInt("line", 0));
-					frame.addr = f->GetStr("addr");
-
-					frames.push_back(std::move(frame));
+					FX_CORE_WARN("[GDB] -stack-list-frames failed: {}", r.GetStr("msg"));
+					return;
 				}
-			}
 
-			std::lock_guard<std::mutex> g(m_Mutex);
-			m_Stack = std::move(frames);
+				std::vector<MI::Frame> frames;
+
+				if (auto* stack = r.Find("stack"))
+				{
+					for (const auto& fVal : stack->list)
+					{
+						const MI::Value* f = fVal.Find("frame");
+						if (!f) continue;
+
+						MI::Frame frame;
+						frame.level = static_cast<int>(f->GetInt("level", 0));
+						frame.func = f->GetStr("func");
+						frame.file = f->GetStr("file");
+						frame.fullname = f->GetStr("fullname");
+						frame.line = static_cast<int>(f->GetInt("line", 0));
+						frame.addr = f->GetStr("addr");
+
+						frames.push_back(std::move(frame));
+					}
+				}
+
+				std::lock_guard<std::mutex> g(m_Mutex);
+				m_Stack = std::move(frames);
 			};
 
 		{
@@ -661,31 +661,31 @@ namespace Frostnux {
 
 		auto onVariables = [this](const MI::Record& r)
 			{
-			if (r.m_class == "error")
-			{
-				FX_CORE_WARN("[GDB] -stack-list-variables failed: {}", r.GetStr("msg"));
-				return;
-			}
-
-			std::vector<MI::Variable> vars;
-
-			if (auto* list = r.Find("variables"))
-			{
-				for (const auto& vVal : list->list)
+				if (r.m_class == "error")
 				{
-					MI::Variable var;
-					var.name = vVal.GetStr("name");
-					var.value = vVal.GetStr("value");
-					var.type = vVal.GetStr("type");
-
-					if (var.name.empty()) continue;
-
-					vars.push_back(std::move(var));
+					FX_CORE_WARN("[GDB] -stack-list-variables failed: {}", r.GetStr("msg"));
+					return;
 				}
-			}
 
-			std::lock_guard<std::mutex> g(m_Mutex);
-			m_Variables = std::move(vars);
+				std::vector<MI::Variable> vars;
+
+				if (auto* list = r.Find("variables"))
+				{
+					for (const auto& vVal : list->list)
+					{
+						MI::Variable var;
+						var.name = vVal.GetStr("name");
+						var.value = vVal.GetStr("value");
+						var.type = vVal.GetStr("type");
+
+						if (var.name.empty()) continue;
+
+						vars.push_back(std::move(var));
+					}
+				}
+
+				std::lock_guard<std::mutex> g(m_Mutex);
+				m_Variables = std::move(vars);
 			};
 
 		{

@@ -118,6 +118,12 @@ namespace Frostnux {
 		bool IsFolderLike(const Node& n) const { return n.kind != NodeKind::File; }
 
 		void DeleteSelectedNode();
+
+		void DeleteFileAt(const std::string& path);
+		void CreateFileIn(const std::string& dirPath, bool isProject, int projIdx);
+		void CreateFolderIn(const std::string& dirPath, bool isProject, int projIdx);
+		void RescanProjectSources(bool isProject, int projIdx);
+		bool IsNameAvailable(const std::filesystem::path& target) const;
 	};
 
 }

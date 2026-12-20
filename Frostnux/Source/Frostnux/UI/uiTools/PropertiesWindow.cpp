@@ -7,8 +7,30 @@
 #include "TextRenderer.h"
 #include "Frostnux/Core/Application.h"
 #include "Frostnux/Renderer/Renderer2D.h"
+#include "Frostnux/ProjectService/TextBuffer.h"
 
 namespace Frostnux {
+
+	namespace
+	{
+		Color KeyInk()
+		{
+			if (ThemeManager::IsContrastTheme()) return Color{ 0.850f, 0.850f, 0.880f, 1.0f };
+			return ThemeManager::IsDarkTheme() ? Color{ 0.7f, 0.7f, 0.8f, 1.0f } : Color{ 0.3f, 0.3f, 0.35f, 1.0f };
+		}
+
+		Color ValueInk()
+		{
+			if (ThemeManager::IsContrastTheme()) return Color{ 1.000f, 1.000f, 1.000f, 1.0f };
+			return ThemeManager::IsDarkTheme() ? Color{ 0.9f, 0.9f, 0.9f, 1.0f } : Color{ 0.1f, 0.1f, 0.1f, 1.0f };
+		}
+
+		Color SeparatorInk()
+		{
+			if (ThemeManager::IsContrastTheme()) return Color{ 0.500f, 0.500f, 0.550f, 1.0f };
+			return ThemeManager::IsDarkTheme() ? Color{ 0.3f, 0.3f, 0.35f, 1.0f } : Color{ 0.7f, 0.7f, 0.75f, 1.0f };
+		}
+	}
 
 	PropertiesWindow::PropertiesWindow(const std::string& name)
 		: uiWindow(name)
@@ -114,22 +136,14 @@ namespace Frostnux {
 		float keyWidth = width * 0.35f;
 		float valueX = x + keyWidth + 10;
 
-		if (ThemeManager::IsDarkTheme())
-		{
-			const bool contrast = ThemeManager::IsContrastTheme();
+		const Color keyInk = KeyInk();
+		const Color valueInk = ValueInk();
+		const Color separatorInk = SeparatorInk();
 
-			TextRenderer::Get().DrawTextUTF8(item.key, x, y + 4, contrast ? 0.850f : 0.7f, contrast ? 0.850f : 0.7f, contrast ? 0.880f : 0.8f, 1.0f);
-			TextRenderer::Get().DrawTextUTF8(item.value, valueX, y + 4, contrast ? 1.000f : 0.9f, contrast ? 1.000f : 0.9f, contrast ? 1.000f : 0.9f, 1.0f);
+		TextRenderer::Get().DrawTextUTF8(item.key, x, y + 4, keyInk.r, keyInk.g, keyInk.b, keyInk.a);
+		TextRenderer::Get().DrawTextUTF8(item.value, valueX, y + 4, valueInk.r, valueInk.g, valueInk.b, valueInk.a);
 
-			Renderer2D::DrawLine(x, y + m_ItemHeight - 1, x + width, y + m_ItemHeight - 1, 1.0f, contrast ? 0.500f : 0.3f, contrast ? 0.500f : 0.3f, contrast ? 0.550f : 0.35f, 1.0f);
-		}
-		else
-		{
-			TextRenderer::Get().DrawTextUTF8(item.key, x, y + 4, 0.3f, 0.3f, 0.35f, 1.0f);
-			TextRenderer::Get().DrawTextUTF8(item.value, valueX, y + 4, 0.1f, 0.1f, 0.1f, 1.0f);
-
-			Renderer2D::DrawLine(x, y + m_ItemHeight - 1, x + width, y + m_ItemHeight - 1, 1.0f, 0.7f, 0.7f, 0.75f, 1.0f);
-		}
+		Renderer2D::DrawLine(x, y + m_ItemHeight - 1, x + width, y + m_ItemHeight - 1, 1.0f, separatorInk.r, separatorInk.g, separatorInk.b, separatorInk.a);
 	}
 
 	void PropertiesWindow::RefreshText()

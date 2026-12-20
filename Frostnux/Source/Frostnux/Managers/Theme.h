@@ -24,6 +24,24 @@ namespace Frostnux
 		static void SetTheme(Theme theme) { s_CurrentTheme = theme; }
 		static bool IsDarkTheme() { return (s_CurrentTheme == Theme::Dark || s_CurrentTheme == Theme::Iron || s_CurrentTheme == Theme::Contrast); }
 		static bool IsContrastTheme() { return s_CurrentTheme == Theme::Contrast; }
+		static bool IsLightTheme() { return !IsDarkTheme(); }
+
+		static float Foreground() { return IsDarkTheme() ? 1.0f : 0.0f; }
+		static float ForegroundSoft() { return IsDarkTheme() ? 0.9f : 0.1f; }
+		static float TextOnSurface() { return IsDarkTheme() ? 0.95f : 0.05f; }
+		static float SurfaceBase() { return IsDarkTheme() ? 0.10f : 0.90f; }
+
+		static float HoverDelta()
+		{
+			if (IsContrastTheme()) return 0.20f;
+			return IsDarkTheme() ? 0.05f : -0.05f;
+		}
+
+		static float Tone(float contrastValue, float darkValue, float lightValue)
+		{
+			if (IsContrastTheme()) return contrastValue;
+			return IsDarkTheme() ? darkValue : lightValue;
+		}
 		static std::tuple<float, float, float> GetBGColor()
 		{
 			switch (s_CurrentTheme)

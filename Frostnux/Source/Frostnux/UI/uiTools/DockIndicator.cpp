@@ -20,22 +20,17 @@ namespace Frostnux {
 				return b;
 			};
 
-		if (ThemeManager::IsDarkTheme())
-		{
-			m_Center = make("dock_center_White.png");
-			m_Up = make("dock_up_White.png");
-			m_Down = make("dock_down_White.png");
-			m_Left = make("dock_left_White.png");
-			m_Right = make("dock_right_White.png");
-		}
-		else
-		{
-			m_Center = make("dock_center_Black.png");
-			m_Up = make("dock_up_Black.png");
-			m_Down = make("dock_down_Black.png");
-			m_Left = make("dock_left_Black.png");
-			m_Right = make("dock_right_Black.png");
-		}
+		auto makeFor = [&](const char* zone)
+			{
+				const std::string tone = ThemeManager::IsDarkTheme() ? "_White.png" : "_Black.png";
+				return make((std::string(zone) + tone).c_str());
+			};
+
+		m_Center = makeFor("dock_center");
+		m_Up = makeFor("dock_up");
+		m_Down = makeFor("dock_down");
+		m_Left = makeFor("dock_left");
+		m_Right = makeFor("dock_right");
 	}
 
 	void DockIndicator::Draw(float leafCx, float leafCy, DropZone hovered, float btnSize, float gap)

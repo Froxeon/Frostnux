@@ -81,10 +81,13 @@ namespace Frostnux {
 				if (!n) return;
 				if (n->IsLeaf() && n->autoHidden)
 				{
+					const bool insideY = m_LastMouseY >= n->y && m_LastMouseY <= n->y + n->h;
+
 					if (!n->autoHideExpanded)
 					{
-						if (m_LastMouseX >= n->x && m_LastMouseX <= n->x + narrowW &&
-							m_LastMouseY >= n->y && m_LastMouseY <= n->y + n->h)
+						const bool onNarrowStrip = m_LastMouseX >= n->x && m_LastMouseX <= n->x + narrowW;
+
+						if (onNarrowStrip && insideY)
 						{
 							n->autoHideExpanded = true;
 							needRebuild = true;
@@ -92,8 +95,9 @@ namespace Frostnux {
 					}
 					else
 					{
-						if (!(m_LastMouseX >= n->x && m_LastMouseX <= n->x + expandedW &&
-							m_LastMouseY >= n->y && m_LastMouseY <= n->y + n->h))
+						const bool onExpandedStrip = m_LastMouseX >= n->x && m_LastMouseX <= n->x + expandedW;
+
+						if (!onExpandedStrip || !insideY)
 						{
 							n->autoHideExpanded = false;
 							needRebuild = true;

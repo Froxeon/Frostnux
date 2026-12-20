@@ -90,6 +90,15 @@ namespace Frostnux {
 			m_SaveAsDialog = std::move(fn);
 		}
 
+		void SetZoomRequest(std::function<void(float)> fn)
+		{
+			m_OnZoomRequest = std::move(fn);
+		}
+
+		[[nodiscard]] float GetZoom() const { return m_EditorZoom; }
+		void SetZoom(float zoom);
+		void SetCodeRenderer(Renderer* r) { m_CodeRenderer = r; }
+
 		void SetCtrlStateGetter(std::function<bool()> fn)
 		{
 			m_IsCtrlDown = std::move(fn);
@@ -105,6 +114,13 @@ namespace Frostnux {
 		{
 			for (auto& t : m_Tabs)
 				if (t->dirty)
+					saveTab(*t, false);
+		}
+
+		void SaveAllTabsSilently()
+		{
+			for (auto& t : m_Tabs)
+				if (t->dirty && !t->path.empty())
 					saveTab(*t, false);
 		}
 
@@ -151,6 +167,8 @@ namespace Frostnux {
 		std::function<void(const std::string&)>	m_SetClipboard;
 
 		Renderer*	m_Renderer = nullptr;
+		Renderer*	m_CodeRenderer = nullptr;
+		[[nodiscard]] Renderer* codeRenderer() const { return m_CodeRenderer ? m_CodeRenderer : m_Renderer; }
 		EditorTheme	m_Theme;
 
 		void UpdateTheme();
@@ -183,6 +201,8 @@ namespace Frostnux {
 		float m_TabBarH = 32.0f;
 		float m_LineHeight = 20.0f;
 		float m_GutterWidth = 60.0f;
+		int   m_GutterDigits = -1;
+		void  updateGutterWidth(int lines);
 		float m_ScrollBarSize = 14.0f;
 		float m_CharScale = 1.0f;
 		double m_CurrentTime = 0.0;
@@ -234,6 +254,9 @@ namespace Frostnux {
 		std::function<std::string()> m_SaveAsDialog;
 
 		std::function<bool()> m_IsCtrlDown;
+		std::function<void(float)> m_OnZoomRequest;
+		float m_EditorZoom = 1.0f;
+		void applyMetrics();
 
 		ProjectIndex* m_ProjectIndex = nullptr;
 		Tab* FindTabByPath(const std::string& path);

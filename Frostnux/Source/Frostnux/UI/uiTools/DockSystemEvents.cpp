@@ -18,6 +18,19 @@ namespace Frostnux {
 
 	using namespace dockdetail;
 
+	namespace
+	{
+		bool PointInTabBar(const DockNode* leaf, float x, float y, float tabBarH)
+		{
+			if (!leaf) return false;
+
+			const bool insideX = x >= leaf->x && x <= leaf->x + leaf->w;
+			const bool insideY = y >= leaf->y && y <= leaf->y + tabBarH;
+
+			return insideX && insideY;
+		}
+	}
+
 	void DockSystem::ShowTabContextMenu(DockNode* leaf, int tabIndex, float mx, float my)
 	{
 		if (!leaf || tabIndex < 0 || tabIndex >= (int)leaf->tabs.size()) return;
@@ -331,7 +344,7 @@ namespace Frostnux {
 				bool stillInTabBar = false;
 				if (m_TabDragSourceLeaf)
 				{
-					stillInTabBar = (checkY >= m_TabDragSourceLeaf->y && checkY <= m_TabDragSourceLeaf->y + tabBarH && checkX >= m_TabDragSourceLeaf->x && checkX <= m_TabDragSourceLeaf->x + m_TabDragSourceLeaf->w);
+					stillInTabBar = PointInTabBar(m_TabDragSourceLeaf, checkX, checkY, tabBarH);
 				}
 
 				m_TabDragCandidate = nullptr;
@@ -609,7 +622,8 @@ namespace Frostnux {
 
 				if (dx * dx + dy * dy > kTabDragThresholdSq * s * s)
 				{
-					const bool stillInTabBar = (std::abs(dy) < kTabReorderMaxDist * s && m_TabDragSourceLeaf && e.GetY() >= m_TabDragSourceLeaf->y && e.GetY() <= m_TabDragSourceLeaf->y + tabBarH && e.GetX() >= m_TabDragSourceLeaf->x && e.GetX() <= m_TabDragSourceLeaf->x + m_TabDragSourceLeaf->w);
+					const bool nearVertical = std::abs(dy) < kTabReorderMaxDist * s;
+					const bool stillInTabBar = nearVertical && PointInTabBar(m_TabDragSourceLeaf, e.GetX(), e.GetY(), tabBarH);
 
 					if (stillInTabBar)
 					{
@@ -639,8 +653,8 @@ namespace Frostnux {
 
 				if (m_TabDragSourceLeaf)
 				{
-					const bool inTabBar = (e.GetY() >= m_TabDragSourceLeaf->y && e.GetY() <= m_TabDragSourceLeaf->y + tabBarH && e.GetX() >= m_TabDragSourceLeaf->x && e.GetX() <= m_TabDragSourceLeaf->x + m_TabDragSourceLeaf->w);
-					if (inTabBar) return true;
+					if (PointInTabBar(m_TabDragSourceLeaf, e.GetX(), e.GetY(), tabBarH))
+						return true;
 				}
 				return false;
 			}

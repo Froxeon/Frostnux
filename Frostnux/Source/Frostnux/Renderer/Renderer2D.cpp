@@ -188,7 +188,9 @@ namespace Frostnux
 		return s_BatchTextureCount++;
 	}
 
-	static Vertex2D MakeVertex(float x, float y, float u, float v, float r, float g, float b, float a, float texId, float lx = 0.0f, float ly = 0.0f, float radius = 0.0f, float bw = 0.0f, float bh = 0.0f)
+	static Vertex2D MakeVertex(float x, float y, float u, float v,
+		float r, float g, float b, float a, float texId,
+		float lx = 0.0f, float ly = 0.0f, float radius = 0.0f, float bw = 0.0f, float bh = 0.0f)
 	{
 		return Vertex2D{ x, y, u, v, PackColor(r, g, b, a), static_cast<uint8_t>(texId),{ 0, 0, 0 }, lx, ly, radius, bw, bh };
 	}
@@ -393,7 +395,9 @@ namespace Frostnux
 			MakeVertex(x, y + h, 0, 0, r, g, b, a, 0.0f, 0, h, rad, w, h));
 	}
 
-	void Renderer2D::DrawTextQuad(float x, float y, float w, float h, float u0, float v0, float u1, float v1, GLuint textureId, float r, float g, float b, float a)
+	void Renderer2D::DrawTextQuad(float x, float y, float w, float h,
+		float u0, float v0, float u1, float v1, GLuint textureId,
+		float r, float g, float b, float a)
 	{
 		int unit = ReserveTextureUnit(textureId);
 		if (unit < 0)
@@ -411,6 +415,25 @@ namespace Frostnux
 			MakeVertex(x + w, y, u1, v0, r, g, b, a, texId),
 			MakeVertex(x + w, y + h, u1, v1, r, g, b, a, texId),
 			MakeVertex(x, y + h, u0, v1, r, g, b, a, texId));
+	}
+
+	void Renderer2D::DrawParallelogram(float x, float y, float w, float h, float skew, float r, float g, float b, float a)
+	{
+		AddQuad(
+			MakeVertex(x + skew, y, 0, 0, r, g, b, a, 0.0f),
+			MakeVertex(x + skew + w, y, 0, 0, r, g, b, a, 0.0f),
+			MakeVertex(x + w, y + h, 0, 0, r, g, b, a, 0.0f),
+			MakeVertex(x, y + h, 0, 0, r, g, b, a, 0.0f));
+	}
+
+	void Renderer2D::DrawParallelogramGradient(float x, float y, float w, float h, float skew, float r, float g, float b,
+		float aLeftTop, float aRightTop, float aRightBottom, float aLeftBottom)
+	{
+		AddQuad(
+			MakeVertex(x + skew, y, 0, 0, r, g, b, aLeftTop, 0.0f),
+			MakeVertex(x + skew + w, y, 0, 0, r, g, b, aRightTop, 0.0f),
+			MakeVertex(x + w, y + h, 0, 0, r, g, b, aRightBottom, 0.0f),
+			MakeVertex(x, y + h, 0, 0, r, g, b, aLeftBottom, 0.0f));
 	}
 
 	void Renderer2D::DrawLine(float x1, float y1, float x2, float y2, float thickness, float r, float g, float b, float a)
@@ -485,7 +508,9 @@ namespace Frostnux
 			MakeVertex(x3, y3, 0, 0, r, g, b, a, 0.0f));
 	}
 
-	void Renderer2D::DrawImageQuad(float x, float y, float w, float h, float u0, float v0, float u1, float v1, GLuint textureId, float r, float g, float b, float a)
+	void Renderer2D::DrawImageQuad(float x, float y, float w, float h,
+		float u0, float v0, float u1, float v1, GLuint textureId,
+		float r, float g, float b, float a)
 	{
 		int unit = ReserveTextureUnit(textureId);
 		if (unit < 0)

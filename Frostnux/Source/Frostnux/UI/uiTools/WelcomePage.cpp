@@ -12,6 +12,47 @@
 
 namespace Frostnux {
 
+	namespace
+	{
+		struct CardTint
+		{
+			Color surface;
+			Color border;
+			Color label;
+			Color description;
+		};
+
+		CardTint ResolveCardTint(bool hovered)
+		{
+			if (ThemeManager::IsContrastTheme())
+			{
+				return {
+					hovered ? Color{ 0.106f, 0.310f, 0.780f, 1.0f } : Color{ 0.040f, 0.040f, 0.045f, 1.0f },
+					Color{ 0.55f, 0.55f, 0.60f, 1.0f },
+					Color{ 1.00f, 1.00f, 1.00f, 1.0f },
+					Color{ 0.80f, 0.80f, 0.82f, 1.0f }
+				};
+			}
+
+			if (ThemeManager::IsDarkTheme())
+			{
+				return {
+					hovered ? Color{ 0.22f, 0.36f, 0.55f, 1.0f } : Color{ 0.15f, 0.15f, 0.17f, 1.0f },
+					Color{ 0.35f, 0.35f, 0.40f, 1.0f },
+					Color{ 0.95f, 0.95f, 0.95f, 1.0f },
+					Color{ 0.55f, 0.55f, 0.60f, 1.0f }
+				};
+			}
+
+			return {
+				hovered ? Color{ 0.65f, 0.80f, 0.95f, 1.0f } : Color{ 0.95f, 0.95f, 0.97f, 1.0f },
+				Color{ 0.70f, 0.70f, 0.75f, 1.0f },
+				Color{ 0.10f, 0.10f, 0.10f, 1.0f },
+				Color{ 0.40f, 0.40f, 0.45f, 1.0f }
+			};
+		}
+	}
+
 	WelcomePage::WelcomePage() {}
 	WelcomePage::~WelcomePage() {}
 
@@ -80,35 +121,16 @@ namespace Frostnux {
 		float titleW = TextRenderer::Get().GetTextWidth(title);
 		float tx = x + (w - titleW) / 2.0f;
 		float ty = y + h / 2.0f - 120.0f;
-		if (ThemeManager::IsDarkTheme())
-			TextRenderer::Get().DrawTextUTF8(title, tx, ty, 1.0f, 1.0f, 1.0f, 1.0f);
-		else
-			TextRenderer::Get().DrawTextUTF8(title, tx, ty, 0.0f, 0.0f, 0.0f, 1.0f);
-
-		bool isDark = ThemeManager::IsDarkTheme();
+		const float titleInk = ThemeManager::Tone(1.0f, 1.0f, 0.0f);
+		TextRenderer::Get().DrawTextUTF8(title, tx, ty, titleInk, titleInk, titleInk, 1.0f);
 
 		for (const auto& btn : m_Buttons)
 		{
-			Color bgColor;
-			Color borderColor;
-			Color labelColor;
-			Color descColor;
-
-			if (isDark)
-			{
-				const bool contrast = ThemeManager::IsContrastTheme();
-				bgColor = contrast ? (btn.hovered ? Color{ 0.106f, 0.310f, 0.780f, 1.0f } : Color{ 0.040f, 0.040f, 0.045f, 1.0f }) : (btn.hovered ? Color{ 0.22f, 0.36f, 0.55f, 1.0f } : Color{ 0.15f, 0.15f, 0.17f, 1.0f });
-				borderColor = contrast ? Color{ 0.55f, 0.55f, 0.60f, 1.0f } : Color{ 0.35f, 0.35f, 0.40f, 1.0f };
-				labelColor = contrast ? Color{ 1.00f, 1.00f, 1.00f, 1.0f } : Color{ 0.95f, 0.95f, 0.95f, 1.0f };
-				descColor = contrast ? Color{ 0.80f, 0.80f, 0.82f, 1.0f } : Color{ 0.55f, 0.55f, 0.60f, 1.0f };
-			}
-			else
-			{
-				bgColor = btn.hovered ? Color{ 0.65f, 0.80f, 0.95f, 1.0f } : Color{ 0.95f, 0.95f, 0.97f, 1.0f };
-				borderColor = { 0.70f, 0.70f, 0.75f, 1.0f };
-				labelColor = { 0.10f, 0.10f, 0.10f, 1.0f };
-				descColor = { 0.40f, 0.40f, 0.45f, 1.0f };
-			}
+			const CardTint tint = ResolveCardTint(btn.hovered);
+			const Color bgColor = tint.surface;
+			const Color borderColor = tint.border;
+			const Color labelColor = tint.label;
+			const Color descColor = tint.description;
 
 			DrawRect(btn.rect.x - 1, btn.rect.y - 1, btn.rect.w + 2, btn.rect.h + 2, borderColor);
 			DrawRect(btn.rect.x, btn.rect.y, btn.rect.w, btn.rect.h, bgColor);

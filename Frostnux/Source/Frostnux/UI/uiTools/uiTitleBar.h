@@ -34,6 +34,7 @@ namespace Frostnux
 		std::vector<std::unique_ptr<uiButton>> m_Buttons;
 
 		void UpdateWindowButtonsPosition(int windowWidth);
+		void DrawBuildStrips(float width, float deltaTime);
 
 		struct ButtonRect
 		{
@@ -46,6 +47,7 @@ namespace Frostnux
 		float m_SeparateLineX = 0.0f, m_SeparateLineY = 10.0f;
 
 		float m_CompileStripOffset = 0.0f;
+		float m_CompileStripPulse = 0.0f;
 
 		bool m_MinimizeHovered = false;
 		bool m_MaximizeHovered = false;

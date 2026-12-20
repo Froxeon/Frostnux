@@ -16,6 +16,7 @@ namespace Frostnux {
 		int themeIndex = 0;
 		int fontSize = 24;
 		unsigned int WindowWidth = 1400, WindowHeight = 900;
+		float editorZoom = 1.0f;
 		bool IsMaximize = false;
 	};
 

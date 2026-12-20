@@ -106,6 +106,7 @@ namespace Frostnux {
 						m_Settings.WindowWidth = j.value("WindowWidth", 1400);
 				m_Settings.WindowHeight = j.value("WindowHeight", 900);
 				m_Settings.IsMaximize = j.value("IsMaximize", false);
+				m_Settings.editorZoom = j.value("editorZoom", 1.0f);
 			}
 			catch (const std::exception& e)
 			{
@@ -160,6 +161,7 @@ namespace Frostnux {
 		j["WindowWidth"] = m_Settings.WindowWidth;
 		j["WindowHeight"] = m_Settings.WindowHeight;
 		j["IsMaximize"] = m_Settings.IsMaximize;
+		j["editorZoom"] = m_Settings.editorZoom;
 
 		std::ofstream file(m_Path);
 		if (!file)

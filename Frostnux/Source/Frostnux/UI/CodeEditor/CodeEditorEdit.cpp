@@ -26,7 +26,7 @@ namespace Frostnux {
 		{
 			const int oldLast = std::min(to.line, t.buffer.lineCount() - 1);
 			for (int i = from.line; i <= oldLast; ++i)
-				oldMax = std::max(oldMax, m_Renderer->measureText(t.buffer.line(i), m_CharScale));
+				oldMax = std::max(oldMax, codeRenderer()->measureText(t.buffer.line(i), m_CharScale));
 		}
 
 		t.buffer.erase(from, to);
@@ -44,7 +44,7 @@ namespace Frostnux {
 			float newMax = 0.0f;
 			const int newLast = std::min(after.line, t.buffer.lineCount() - 1);
 			for (int i = from.line; i <= newLast; ++i)
-				newMax = std::max(newMax, m_Renderer->measureText(t.buffer.line(i), m_CharScale));
+				newMax = std::max(newMax, codeRenderer()->measureText(t.buffer.line(i), m_CharScale));
 
 			if (static_cast<double>(oldMax) >= t.longestWidth - 0.5)
 				t.longestDirty = true;

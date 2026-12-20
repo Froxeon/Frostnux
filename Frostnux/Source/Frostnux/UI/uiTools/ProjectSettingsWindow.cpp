@@ -13,6 +13,21 @@
 
 namespace Frostnux {
 
+	namespace
+	{
+		Color NavSurface()
+		{
+			if (ThemeManager::IsContrastTheme()) return Color{ 0.020f, 0.020f, 0.024f, 1.0f };
+			return ThemeManager::IsDarkTheme() ? Color{ 0.12f, 0.12f, 0.14f, 1.0f } : Color{ 0.90f, 0.90f, 0.92f, 1.0f };
+		}
+
+		Color RowSurface()
+		{
+			if (ThemeManager::IsContrastTheme()) return Color{ 0.040f, 0.040f, 0.045f, 1.0f };
+			return ThemeManager::IsDarkTheme() ? Color{ 0.15f, 0.15f, 0.17f, 1.0f } : Color{ 0.92f, 0.92f, 0.94f, 1.0f };
+		}
+	}
+
 	ProjectSettingsWindow::ProjectSettingsWindow(const std::string& name)
 		: uiWindow(name)
 	{
@@ -57,9 +72,7 @@ namespace Frostnux {
 		float totalH = (float)GetHeight() - 30.0f;
 
 		float navW = 150.0f;
-		bool isDark = ThemeManager::IsDarkTheme();
-		Color navBg = isDark ? Color{ 0.12f, 0.12f, 0.14f, 1.0f } : Color{ 0.90f, 0.90f, 0.92f, 1.0f };
-		if (ThemeManager::IsContrastTheme()) navBg = Color{ 0.020f, 0.020f, 0.024f, 1.0f };
+		const Color navBg = NavSurface();
 		Renderer2D::DrawRoundedQuad(startX, startY, navW, totalH, 12.0f, navBg.r, navBg.g, navBg.b, navBg.a);
 
 		std::string tabs[] = { j.value("General", "General"), j.value("Compiler", "Compiler"), j.value("Linker", "Linker")};
@@ -227,14 +240,12 @@ namespace Frostnux {
 
 	void ProjectSettingsWindow::DrawStringList(const std::vector<std::string>& list, float x, float y, float w, std::function<void(int)> onDelete, std::function<void()> onAdd)
 	{
-		bool isDark = ThemeManager::IsDarkTheme();
 		float rowY = y;
 
+		const Color rowSurface = RowSurface();
 		for (size_t i = 0; i < list.size(); ++i)
 		{
-			Color bg = isDark ? Color{ 0.15f, 0.15f, 0.17f, 1.0f } : Color{ 0.92f, 0.92f, 0.94f, 1.0f };
-			if (ThemeManager::IsContrastTheme()) bg = Color{ 0.040f, 0.040f, 0.045f, 1.0f };
-			Renderer2D::DrawRoundedQuad(x, rowY, w - 40, 28, 12.0f, bg.r, bg.g, bg.b, bg.a);
+			Renderer2D::DrawRoundedQuad(x, rowY, w - 40, 28, 12.0f, rowSurface.r, rowSurface.g, rowSurface.b, rowSurface.a);
 
 			TextRenderer::Get().DrawTextUTF8(list[i], x + 10, rowY + 5, 0.9f, 0.9f, 0.9f, 1);
 

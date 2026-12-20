@@ -78,18 +78,8 @@ namespace Frostnux
 
 		float textY = y + (m_Height - TextRenderer::Get().GetTextHeight()) / 2;
 
-		if (ThemeManager::IsContrastTheme())
-		{
-			r = g = b = 1.0f;
-		}
-		else if (ThemeManager::IsDarkTheme())
-		{
-			r = g = b = 0.85f;
-		}
-		else
-		{
-			r = g = b = 0.15f;
-		}
+		const float statusInk = ThemeManager::Tone(1.0f, 0.85f, 0.15f);
+		r = g = b = statusInk;
 
 		float leftX = 10.0f;
 		TextRenderer::Get().DrawTextUTF8(m_StatusText, leftX, textY, r, g, b, 1.0f);

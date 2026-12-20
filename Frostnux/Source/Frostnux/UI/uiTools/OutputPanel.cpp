@@ -13,6 +13,38 @@
 
 namespace Frostnux {
 
+	namespace
+	{
+		constexpr float kBodyInsetTop = 30.0f;
+		constexpr float kBodyInsetTotal = 31.0f;
+		constexpr float kBodyTintContrast = 0.020f;
+		constexpr float kBodyTintDark = 0.1f;
+		constexpr float kBodyTintLight = 0.95f;
+
+		float BodyTint()
+		{
+			if (ThemeManager::IsContrastTheme()) return kBodyTintContrast;
+			return ThemeManager::IsDarkTheme() ? kBodyTintDark : kBodyTintLight;
+		}
+
+		Color TextColor()
+		{
+			if (ThemeManager::IsContrastTheme()) return Color{ 1.0f, 1.0f, 1.0f, 1.0f };
+			return ThemeManager::IsDarkTheme() ? Color{ 0.8f, 0.8f, 0.8f, 1.0f } : Color{ 0.2f, 0.2f, 0.2f, 1.0f };
+		}
+
+		Color SelectionColor()
+		{
+			if (ThemeManager::IsContrastTheme()) return Color{ 0.106f, 0.310f, 0.780f, 0.85f };
+			return ThemeManager::IsDarkTheme() ? Color{ 0.2f, 0.4f, 0.6f, 0.5f } : Color{ 0.6f, 0.8f, 1.0f, 0.5f };
+		}
+
+		Color ScrollTrackColor()
+		{
+			return ThemeManager::IsDarkTheme() ? Color{ 0.15f, 0.15f, 0.15f, 0.5f } : Color{ 0.85f, 0.85f, 0.85f, 0.5f };
+		}
+	}
+
 	OutputPanel::OutputPanel(const std::string& name)
 		: uiWindow(name)
 	{}
@@ -254,15 +286,16 @@ namespace Frostnux {
 	{
 		uiWindow::DrawContent();
 
-		bool isDark = ThemeManager::IsDarkTheme();
-		const bool hc = ThemeManager::IsContrastTheme();
+		const float bodyTint = BodyTint();
+		const float bodyTop = m_RectY + kBodyInsetTop;
+		const float bodyHeight = m_RectHeight - kBodyInsetTotal;
 
-		Renderer2D::DrawRoundedQuad(m_RectX + 1, m_RectY + 30, m_RectWidth - 2, m_RectHeight - 31, 12.0f, hc ? 0.020f : (isDark ? 0.1f : 0.95f), hc ? 0.020f : (isDark ? 0.1f : 0.95f), hc ? 0.020f : (isDark ? 0.1f : 0.95f), 1.0f);
+		Renderer2D::DrawRoundedQuad(m_RectX + 1.0f, bodyTop, m_RectWidth - 2.0f, bodyHeight, 12.0f, bodyTint, bodyTint, bodyTint, 1.0f);
 
-		float contentX = m_RectX + 5;
-		float contentY = m_RectY + 30;
-		float contentW = m_RectWidth - 20.0f;
-		float contentH = m_RectHeight - 35.0f - 12.0f;
+		const float contentX = m_RectX + 5.0f;
+		const float contentY = bodyTop;
+		const float contentW = m_RectWidth - 20.0f;
+		const float contentH = m_RectHeight - 35.0f - 12.0f;
 
 		Application& app = Application::Get();
 
@@ -292,8 +325,8 @@ namespace Frostnux {
 		float startY = contentY - m_ScrollY;
 		float startX = contentX - m_ScrollX;
 
-		Color textColor = hc ? Color{ 1.0f, 1.0f, 1.0f, 1.0f } : (isDark ? Color{ 0.8f, 0.8f, 0.8f, 1.0f } : Color{ 0.2f, 0.2f, 0.2f, 1.0f });
-		Color selColor = hc ? Color{ 0.106f, 0.310f, 0.780f, 0.85f } : (isDark ? Color{ 0.2f, 0.4f, 0.6f, 0.5f } : Color{ 0.6f, 0.8f, 1.0f, 0.5f });
+		const Color textColor = TextColor();
+		const Color selColor = SelectionColor();
 
 		OutPos selStart = std::min(m_SelAnchor, m_SelActive);
 		OutPos selEnd = std::max(m_SelAnchor, m_SelActive);
@@ -341,7 +374,7 @@ namespace Frostnux {
 			float thumbMaxY = trackH - m_VThumbH;
 			m_VThumbY = trackY + (m_ScrollY / maxScrollY) * thumbMaxY;
 
-			Color trackColor = isDark ? Color{ 0.15f, 0.15f, 0.15f, 0.5f } : Color{ 0.85f, 0.85f, 0.85f, 0.5f };
+		const Color trackColor = ScrollTrackColor();
 			Renderer2D::DrawRoundedQuad(trackX, trackY, trackW, trackH, trackW * 0.5f, trackColor.r, trackColor.g, trackColor.b, trackColor.a);
 
 			double mx, my;
@@ -368,7 +401,7 @@ namespace Frostnux {
 			float thumbMaxX = trackW - m_HThumbW;
 			m_HThumbX = trackX + (m_ScrollX / maxScrollX) * thumbMaxX;
 
-			Color trackColor = isDark ? Color{ 0.15f, 0.15f, 0.15f, 0.5f } : Color{ 0.85f, 0.85f, 0.85f, 0.5f };
+		const Color trackColor = ScrollTrackColor();
 			Renderer2D::DrawRoundedQuad(trackX, trackY, trackW, trackH, trackH * 0.5f, trackColor.r, trackColor.g, trackColor.b, trackColor.a);
 
 			double mx, my;

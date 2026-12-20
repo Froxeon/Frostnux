@@ -264,13 +264,42 @@ namespace Frostnux {
 		}
 		else
 		{
+			constexpr float kSplitRatio = 0.5f;
+			const float halfW = leaf->targetW * kSplitRatio;
+			const float halfH = leaf->targetH * kSplitRatio;
+
 			switch (side)
 			{
-			case DockSplitSide::Left:	m_DragPreview.x = leaf->targetX; m_DragPreview.y = leaf->targetY; m_DragPreview.w = leaf->targetW * 0.5f; m_DragPreview.h = leaf->targetH; break;
-			case DockSplitSide::Right:	m_DragPreview.x = leaf->targetX + leaf->targetW * 0.5f; m_DragPreview.y = leaf->targetY; m_DragPreview.w = leaf->targetW * 0.5f; m_DragPreview.h = leaf->targetH; break;
-			case DockSplitSide::Top:	m_DragPreview.x = leaf->targetX; m_DragPreview.y = leaf->targetY; m_DragPreview.w = leaf->targetW; m_DragPreview.h = leaf->targetH * 0.5f; break;
-			case DockSplitSide::Bottom:	m_DragPreview.x = leaf->targetX; m_DragPreview.y = leaf->targetY + leaf->targetH * 0.5f; m_DragPreview.w = leaf->targetW; m_DragPreview.h = leaf->targetH * 0.5f; break;
-			default: break;
+			case DockSplitSide::Left:
+				m_DragPreview.x = leaf->targetX;
+				m_DragPreview.y = leaf->targetY;
+				m_DragPreview.w = halfW;
+				m_DragPreview.h = leaf->targetH;
+				break;
+
+			case DockSplitSide::Right:
+				m_DragPreview.x = leaf->targetX + halfW;
+				m_DragPreview.y = leaf->targetY;
+				m_DragPreview.w = halfW;
+				m_DragPreview.h = leaf->targetH;
+				break;
+
+			case DockSplitSide::Top:
+				m_DragPreview.x = leaf->targetX;
+				m_DragPreview.y = leaf->targetY;
+				m_DragPreview.w = leaf->targetW;
+				m_DragPreview.h = halfH;
+				break;
+
+			case DockSplitSide::Bottom:
+				m_DragPreview.x = leaf->targetX;
+				m_DragPreview.y = leaf->targetY + halfH;
+				m_DragPreview.w = leaf->targetW;
+				m_DragPreview.h = halfH;
+				break;
+
+			default:
+				break;
 			}
 		}
 	}

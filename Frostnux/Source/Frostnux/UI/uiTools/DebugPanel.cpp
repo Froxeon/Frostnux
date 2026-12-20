@@ -16,6 +16,24 @@ namespace Frostnux {
 	static constexpr float kBtnPad = 6.0f;
 	static float RowH() { return std::max(20.0f, TextRenderer::Get().GetTextHeight() + 6.0f); }
 
+	namespace
+	{
+		constexpr float kToolbarRadius = 3.0f;
+		constexpr float kStateBarRadius = 12.0f;
+
+		Color ToolbarSurface()
+		{
+			if (ThemeManager::IsContrastTheme()) return Color{ 0.030f, 0.030f, 0.034f, 1.0f };
+			return ThemeManager::IsDarkTheme() ? Color{ 0.13f, 0.13f, 0.15f, 1.0f } : Color{ 0.92f, 0.92f, 0.94f, 1.0f };
+		}
+
+		Color StateBarSurface()
+		{
+			if (ThemeManager::IsContrastTheme()) return Color{ 0.024f, 0.024f, 0.028f, 1.0f };
+			return ThemeManager::IsDarkTheme() ? Color{ 0.10f, 0.10f, 0.12f, 1.0f } : Color{ 0.85f, 0.85f, 0.87f, 1.0f };
+		}
+	}
+
 	DebugPanel::DebugPanel(const std::string& name, IDebugger* dbg)
 		: uiWindow(name), m_Debugger(dbg)
 	{
@@ -54,10 +72,8 @@ namespace Frostnux {
 	{
 		const nlohmann::json& j = LanguageManager::GetText();
 
-		bool isDark = ThemeManager::IsDarkTheme();
-		Color bg = isDark ? Color{ 0.13f,0.13f,0.15f,1 } : Color{ 0.92f,0.92f,0.94f,1 };
-		if (ThemeManager::IsContrastTheme()) bg = Color{ 0.030f,0.030f,0.034f,1 };
-		Renderer2D::DrawRoundedQuad(x, y, w, BtnH() + 8, 3.0f, bg.r, bg.g, bg.b, bg.a);
+		const Color bg = ToolbarSurface();
+		Renderer2D::DrawRoundedQuad(x, y, w, BtnH() + 8, kToolbarRadius, bg.r, bg.g, bg.b, bg.a);
 
 		std::string Continue = j.value("Continue", "Continue");
 		std::string StepOver = j.value("Step Over", "Step Over");
@@ -196,10 +212,8 @@ namespace Frostnux {
 		float stateH = 24.0f;
 		if (m_Debugger)
 		{
-			bool isDark = ThemeManager::IsDarkTheme();
-			Color bg = isDark ? Color{ 0.10f, 0.10f, 0.12f, 1.0f } : Color{ 0.85f, 0.85f, 0.87f, 1.0f };
-			if (ThemeManager::IsContrastTheme()) bg = Color{ 0.024f, 0.024f, 0.028f, 1.0f };
-			Renderer2D::DrawRoundedQuad(x, stateY, w, stateH, 12.0f, bg.r, bg.g, bg.b, bg.a);
+			const Color stateBg = StateBarSurface();
+			Renderer2D::DrawRoundedQuad(x, stateY, w, stateH, kStateBarRadius, stateBg.r, stateBg.g, stateBg.b, stateBg.a);
 
 			DebugState s = m_Debugger->State();
 			std::string text = "";

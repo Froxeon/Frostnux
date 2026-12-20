@@ -11,6 +11,26 @@ namespace Frostnux {
 
 	using namespace detail;
 
+	namespace
+	{
+		std::u32string_view SliceAt(std::u32string_view line, int begin, int end)
+		{
+			const auto from = static_cast<std::u32string_view::size_type>(begin);
+			const auto count = static_cast<std::u32string_view::size_type>(end - begin);
+
+			return line.substr(from, count);
+		}
+
+		int WalkToIdentifierStart(std::u32string_view line, int from)
+		{
+			int s = from;
+			while (s > 0 && CompletionEngine::isIdentifierChar(line[static_cast<std::size_t>(s) - 1]))
+				--s;
+
+			return s;
+		}
+	}
+
 	void CodeEditor::selectWordAt(Tab& t, Position p)
 	{
 		auto line = t.buffer.line(p.line);
@@ -18,7 +38,7 @@ namespace Frostnux {
 
 		int s = std::clamp(p.col, 0, static_cast<int>(line.size()));
 		int e = s;
-		while (s > 0 && CompletionEngine::isIdentifierChar(line[static_cast<std::basic_string_view<char32_t, std::char_traits<char32_t>>::size_type>(s) - 1])) --s;
+		s = WalkToIdentifierStart(line, s);
 		while (e < static_cast<int>(line.size()) && CompletionEngine::isIdentifierChar(line[e])) ++e;
 
 		if (s == e)
@@ -56,7 +76,8 @@ namespace Frostnux {
 				const int s = pos;
 				while (pos < len && CompletionEngine::isIdentifierChar(line[pos])) ++pos;
 
-				if (s >= startCol && static_cast<int>(word.size()) == pos - s && std::u32string_view(line).substr(s, static_cast<std::basic_string_view<char32_t, std::char_traits<char32_t>>::size_type>(pos) - s) == word)
+				const bool sameLength = static_cast<int>(word.size()) == pos - s;
+				if (s >= startCol && sameLength && SliceAt(line, s, pos) == word)
 				{
 					return Position { i, s };
 				}
@@ -227,11 +248,11 @@ namespace Frostnux {
 
 		int s = std::clamp(pos.col, 0, static_cast<int>(line.size()));
 		int e = s;
-		while (s > 0 && CompletionEngine::isIdentifierChar(line[static_cast<std::basic_string_view<char32_t, std::char_traits<char32_t>>::size_type>(s) - 1])) --s;
+		s = WalkToIdentifierStart(line, s);
 		while (e < static_cast<int>(line.size()) && CompletionEngine::isIdentifierChar(line[e])) ++e;
 		if (s == e || e - s < 2) return;
 
-		m_RefPanel.word.assign(line.substr(s, static_cast<std::basic_string_view<char32_t, std::char_traits<char32_t>>::size_type>(e) - s));
+		m_RefPanel.word.assign(SliceAt(line, s, e));
 		m_RefPanel.items.clear();
 		m_RefPanel.selected = 0;
 		m_RefPanel.active = true;
@@ -322,7 +343,8 @@ namespace Frostnux {
 				const int a = j;
 				while (j < len && CompletionEngine::isIdentifierChar(l[j])) ++j;
 
-				if (static_cast<int>(m_RefPanel.word.size()) == j - a && std::u32string_view(l).substr(a, static_cast<std::basic_string_view<char32_t, std::char_traits<char32_t>>::size_type>(j) - a) == m_RefPanel.word)
+				const bool sameLength = static_cast<int>(m_RefPanel.word.size()) == j - a;
+				if (sameLength && SliceAt(l, a, j) == m_RefPanel.word)
 				{
 					RefPanelItem it;
 					it.line = i;

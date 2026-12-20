@@ -96,11 +96,21 @@ namespace Frostnux {
 				if (hasLine)
 				{
 					const char* fileName = lineInfo.FileName ? lineInfo.FileName : "?";
-					Append("  #%02d 0x%016llX %s!%s+0x%llX  [%s:%lu]\n", i, static_cast<unsigned long long>(frame.AddrPC.Offset), hasSymbol ? "Frostnux" : "?", hasSymbol ? symbol->Name : "?", static_cast<unsigned long long>(displacement), fileName, static_cast<unsigned long>(lineInfo.LineNumber));
+					const unsigned long long pc = static_cast<unsigned long long>(frame.AddrPC.Offset);
+					const unsigned long long offset = static_cast<unsigned long long>(displacement);
+					const char* moduleName = hasSymbol ? "Frostnux" : "?";
+					const char* symbolName = hasSymbol ? symbol->Name : "?";
+					const unsigned long line = static_cast<unsigned long>(lineInfo.LineNumber);
+
+					Append("  #%02d 0x%016llX %s!%s+0x%llX  [%s:%lu]\n", i, pc, moduleName, symbolName, offset, fileName, line);
 				}
 				else
 				{
-					Append("  #%02d 0x%016llX %s+0x%llX\n", i, static_cast<unsigned long long>(frame.AddrPC.Offset), hasSymbol ? symbol->Name : "?", static_cast<unsigned long long>(displacement));
+					const unsigned long long pc = static_cast<unsigned long long>(frame.AddrPC.Offset);
+					const unsigned long long offset = static_cast<unsigned long long>(displacement);
+					const char* symbolName = hasSymbol ? symbol->Name : "?";
+
+					Append("  #%02d 0x%016llX %s+0x%llX\n", i, pc, symbolName, offset);
 				}
 			}
 
@@ -118,9 +128,13 @@ namespace Frostnux {
 			mei.ExceptionPointers = info;
 			mei.ClientPointers = FALSE;
 
-			const MINIDUMP_TYPE type = static_cast<MINIDUMP_TYPE>(MiniDumpNormal | MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules | MiniDumpWithIndirectlyReferencedMemory);
+			constexpr MINIDUMP_TYPE kDumpFlags = static_cast<MINIDUMP_TYPE>(
+				MiniDumpNormal
+				| MiniDumpWithThreadInfo
+				| MiniDumpWithUnloadedModules
+				| MiniDumpWithIndirectlyReferencedMemory);
 
-			::MiniDumpWriteDump(::GetCurrentProcess(), ::GetCurrentProcessId(), hFile, type, info ? &mei : nullptr, nullptr, nullptr);
+			::MiniDumpWriteDump(::GetCurrentProcess(), ::GetCurrentProcessId(), hFile, kDumpFlags, info ? &mei : nullptr, nullptr, nullptr);
 			::CloseHandle(hFile);
 		}
 
@@ -167,11 +181,19 @@ namespace Frostnux {
 				wchar_t moduleName[MAX_PATH]{};
 
 				HMODULE module = nullptr;
-				if (::GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(rec->ExceptionAddress), &module) && module)
+				constexpr DWORD kModuleFlags = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
+				const LPCWSTR address = reinterpret_cast<LPCWSTR>(rec->ExceptionAddress);
+
+				if (::GetModuleHandleExW(kModuleFlags, address, &module) && module)
 				{
 					::GetModuleFileNameW(module, moduleName, MAX_PATH);
+
 					const DWORD64 moduleBase = reinterpret_cast<DWORD64>(module);
-					Append("Exception module: %s + 0x%llX\n", std::filesystem::path(moduleName).filename().string().c_str(), static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(rec->ExceptionAddress) - moduleBase));
+					const std::string moduleFile = std::filesystem::path(moduleName).filename().string();
+					const uintptr_t rawAddress = reinterpret_cast<uintptr_t>(rec->ExceptionAddress);
+					const unsigned long long offset = static_cast<unsigned long long>(rawAddress - moduleBase);
+
+					Append("Exception module: %s + 0x%llX\n", moduleFile.c_str(), offset);
 				}
 
 				if (rec->NumberParameters > 0)

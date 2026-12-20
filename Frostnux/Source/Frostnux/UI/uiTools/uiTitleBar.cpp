@@ -18,6 +18,48 @@
 namespace Frostnux
 {
 
+	namespace
+	{
+		constexpr float kTitleBarHeight = 40.0f;
+		constexpr float kMenuRowTop = 40.0f;
+		constexpr float kMenuRowHeight = 40.0f;
+		constexpr float kMenuStartX = 90.0f;
+		constexpr float kLogoSide = 80.0f;
+		constexpr float kHairlineAlpha = 0.65f;
+		constexpr float kSeparatorAlpha = 0.7f;
+		constexpr float kSeparatorAlphaNormal = 0.8f;
+		constexpr float kSeparatorInset = 5.0f;
+		constexpr float kSeparatorBottom = 30.0f;
+		constexpr float kWindowButtonRadius = 3.0f;
+		constexpr float kWindowHoverPlateDark = 0.3f;
+		constexpr float kWindowHoverPlateLight = 0.7f;
+		constexpr float kWindowGlyphThickness = 2.0f;
+
+		constexpr float kBuildStripWidth = 12.0f;
+		constexpr float kBuildStripHeight = 3.0f;
+		constexpr float kBuildStripSkew = 6.0f;
+		constexpr float kBuildStripPitch = 30.0f;
+		constexpr float kBuildStripSpeed = 24.0f;
+		constexpr float kBuildStripCoreAlpha = 0.92f;
+		constexpr float kBuildStripGlowAlpha = 0.34f;
+		constexpr float kBuildStripGlowWidth = 2.00f;
+		constexpr float kBuildStripGlowSpan = 3.40f;
+		constexpr float kBuildStripPulsePeriod = 1.90f;
+		constexpr float kBuildStripPulseDepth = 0.38f;
+		constexpr float kBuildStripTwoPi = 6.2831853f;
+
+		std::tuple<float, float, float> BuildStripTint()
+		{
+			if (ThemeManager::IsContrastTheme())
+				return { 1.0f, 1.0f, 1.0f };
+
+			if (ThemeManager::IsLightTheme())
+				return { 0.09f, 0.38f, 0.74f };
+
+			return { 0.34f, 0.79f, 1.0f };
+		}
+	}
+
 	uiTitleBar::uiTitleBar()
 	{}
 	uiTitleBar::~uiTitleBar()
@@ -38,8 +80,9 @@ namespace Frostnux
 	{
 		m_Buttons.clear();
 
-		float x = 90, y = 40;
-		float buttonHeight = 40.0f;
+		float x = kMenuStartX;
+		float y = kMenuRowTop;
+		float buttonHeight = kMenuRowHeight;
 
 		std::string Names[] = { "File", "Edit", "View", "Project", "Build", "Debug", "Tools", "Help", "Search" };
 		const nlohmann::json& j = LanguageManager::GetText();
@@ -390,6 +433,52 @@ namespace Frostnux
 		m_Logo->Unload();
 	}
 
+	void uiTitleBar::DrawBuildStrips(float width, float deltaTime)
+	{
+		const float dpi = uiLayer::GetDpiScale();
+		const float pitch = kBuildStripPitch * dpi;
+
+		const bool building = uiLayer::Get().IsBuilding();
+
+		if (building)
+		{
+			m_CompileStripOffset = std::fmod(m_CompileStripOffset + kBuildStripSpeed * dpi * deltaTime, pitch);
+			m_CompileStripPulse = std::fmod(m_CompileStripPulse + kBuildStripTwoPi * deltaTime / kBuildStripPulsePeriod, kBuildStripTwoPi);
+		}
+		else
+			m_CompileStripPulse = 0.0f;
+
+		const float breathe = 1.0f - kBuildStripPulseDepth * (0.5f - 0.5f * std::cos(m_CompileStripPulse));
+
+		const auto [tr, tg, tb] = BuildStripTint();
+
+		const float stripW = kBuildStripWidth * dpi;
+		const float stripH = kBuildStripHeight * dpi;
+		const float skew = kBuildStripSkew * dpi;
+		const float glowHalf = stripW * kBuildStripGlowWidth * 0.5f;
+		const float glowH = stripH * kBuildStripGlowSpan;
+		const float glowLean = skew * 0.5f;
+		const float coreAlpha = kBuildStripCoreAlpha * breathe;
+		const float glowAlpha = kBuildStripGlowAlpha * breathe;
+		const float startX = std::fmod(m_CompileStripOffset, pitch) - pitch;
+
+		Renderer2D::PushClip(0.0f, 0.0f, width, kTitleBarHeight);
+
+		for (float x = startX; x < width + pitch; x += pitch)
+		{
+			const float centerX = x + stripW * 0.5f;
+
+			Renderer2D::DrawParallelogramGradient(centerX - glowHalf, 0.0f, glowHalf, glowH, glowLean, tr, tg, tb,
+				0.0f, glowAlpha, 0.0f, 0.0f);
+			Renderer2D::DrawParallelogramGradient(centerX, 0.0f, glowHalf, glowH, glowLean, tr, tg, tb,
+				glowAlpha, 0.0f, 0.0f, 0.0f);
+
+			Renderer2D::DrawParallelogram(x, 0.0f, stripW, stripH, skew, tr, tg, tb, coreAlpha);
+		}
+
+		Renderer2D::PopClip();
+	}
+
 	void uiTitleBar::OnUpdate(float deltaTime)
 	{
 		std::string langCode = LanguageManager::GetLanguageCode();
@@ -406,50 +495,46 @@ namespace Frostnux
 		const nlohmann::json& j = LanguageManager::GetText();
 
 		const int	kSteps = 8;
-		const float	kH = 40.0f;
-		for (int i = 0; i < kSteps; ++i)
-		{
-			const float t = static_cast<float>(i) / kSteps;
-			const float y = t * kH;
-			const float h = (kH / kSteps + 1.0f) * uiLayer::GetDpiScale();
-			const float dim = 1.0f - t * 0.25f;
-			Renderer2D::DrawRoundedQuad(0.0f, y, width, h, 12.0f, std::min((r + 0.015f) * dim, 1.0f), std::min((g + 0.020f) * dim, 1.0f), std::min((b + 0.045f) * dim, 1.0f), 1.0f);
-		}
+		const float	kH = kTitleBarHeight;
 
-		if (m_Logo && m_Logo->IsLoaded())
+		if (ThemeManager::IsContrastTheme())
 		{
-			m_Logo->Draw(5, 5, 80, 80);
-		}
-
-		float VersionX, VersionY;
-		VersionX = width / 2.0f - TextRenderer::Get().GetTextWidth(s_DetailedVersion) / 2.0f;
-		VersionY = (40.0f - TextRenderer::Get().GetTextHeight()) / 2.0f;
-		float color = 0.0f;
-		if (ThemeManager::IsDarkTheme())
-		{
-			color = 1.0f;
+			Renderer2D::DrawQuad(0.0f, 0.0f, width, kH, 0.0f, 0.0f, 0.0f, 1.0f);
+			Renderer2D::DrawLine(0.0f, kH, width, kH, 1.0f, 1.0f, 1.0f, 1.0f, kHairlineAlpha);
 		}
 		else
 		{
-			color = 0.0f;
+			for (int i = 0; i < kSteps; ++i)
+			{
+				const float t = static_cast<float>(i) / kSteps;
+				const float y = t * kH;
+				const float h = (kH / kSteps + 1.0f) * uiLayer::GetDpiScale();
+				const float dim = 1.0f - t * 0.25f;
+				Renderer2D::DrawRoundedQuad(0.0f, y, width, h, 12.0f, std::min((r + 0.015f) * dim, 1.0f), std::min((g + 0.020f) * dim, 1.0f), std::min((b + 0.045f) * dim, 1.0f), 1.0f);
+			}
 		}
-		TextRenderer::Get().DrawTextUTF8(s_DetailedVersion, VersionX, VersionY, color, color, color, 1.0f);
+
+		DrawBuildStrips(width, deltaTime);
+
+		if (m_Logo && m_Logo->IsLoaded())
+		{
+			m_Logo->Draw(5, 5, kLogoSide, kLogoSide);
+		}
+
+		const float versionInk = ThemeManager::Foreground();
+		const float versionX = width / 2.0f - TextRenderer::Get().GetTextWidth(s_DetailedVersion) / 2.0f;
+		const float versionY = (kTitleBarHeight - TextRenderer::Get().GetTextHeight()) / 2.0f;
+		TextRenderer::Get().DrawTextUTF8(s_DetailedVersion, versionX, versionY, versionInk, versionInk, versionInk, 1.0f);
 
 		for (auto& btn : m_Buttons)
 		{
 			btn->OnUpdate(0, 0, true);
 		}
 
-		color = 0.0f;
-		if (ThemeManager::IsDarkTheme())
-		{
-			color = 0.9f;
-		}
-		else
-		{
-			color = 0.1f;
-		}
-		Renderer2D::DrawLine(m_SeparateLineX, m_SeparateLineY + 5.0f, m_SeparateLineX, m_SeparateLineY + 30.0f, 1.0f, color, color, color, 0.8f);
+		const float sepColor = ThemeManager::IsContrastTheme() ? 1.0f : ThemeManager::ForegroundSoft();
+		const float sepAlpha = ThemeManager::IsContrastTheme() ? kSeparatorAlpha : kSeparatorAlphaNormal;
+
+		Renderer2D::DrawLine(m_SeparateLineX, m_SeparateLineY + kSeparatorInset, m_SeparateLineX, m_SeparateLineY + kSeparatorBottom, 1.0f, sepColor, sepColor, sepColor, sepAlpha);
 
 		UpdateWindowButtonsPosition((int)width);
 
@@ -601,37 +686,31 @@ namespace Frostnux
 	{
 		if (hovered)
 		{
-			if (ThemeManager::IsDarkTheme())
-				Renderer2D::DrawRoundedQuad(x, y, w, h, 3.0f, 0.3f, 0.3f, 0.3f, 1.0f);
-			else
-				Renderer2D::DrawRoundedQuad(x, y, w, h, 3.0f, 0.7f, 0.7f, 0.7f, 1.0f);
+			const float hoverPlate = ThemeManager::IsDarkTheme() ? kWindowHoverPlateDark : kWindowHoverPlateLight;
+			Renderer2D::DrawRoundedQuad(x, y, w, h, kWindowButtonRadius, hoverPlate, hoverPlate, hoverPlate, 1.0f);
 		}
 		else
 		{
-			Renderer2D::DrawRoundedQuad(x, y, w, h, 3.0f, 0.0f, 0.0f, 0.0f, 0.0f);
+			Renderer2D::DrawRoundedQuad(x, y, w, h, kWindowButtonRadius, 0.0f, 0.0f, 0.0f, 0.0f);
 		}
 
-		float lineY = y + h / 2;
-		float left = x + w * 0.25f;
-		float right = x + w * 0.75f;
+		const float lineY = y + h / 2;
+		const float left = x + w * 0.25f;
+		const float right = x + w * 0.75f;
+		const float ink = ThemeManager::Foreground();
 
-		if (ThemeManager::IsDarkTheme())
-			Renderer2D::DrawLine(left, lineY, right, lineY, 2.0f, 1.0f, 1.0f, 1.0f, 1.0f);
-		else
-			Renderer2D::DrawLine(left, lineY, right, lineY, 2.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+		Renderer2D::DrawLine(left, lineY, right, lineY, kWindowGlyphThickness, ink, ink, ink, 1.0f);
 	}
 
 	void uiTitleBar::DrawMaximizeButton(float x, float y, float w, float h, bool hovered, bool isMaximized)
 	{
 		if (hovered)
 		{
-			if (ThemeManager::IsDarkTheme())
-				Renderer2D::DrawRoundedQuad(x, y, w, h, 3.0f, 0.3f, 0.3f, 0.3f, 1.0f);
-			else
-				Renderer2D::DrawRoundedQuad(x, y, w, h, 3.0f, 0.7f, 0.7f, 0.7f, 1.0f);
+			const float hoverPlate = ThemeManager::IsDarkTheme() ? kWindowHoverPlateDark : kWindowHoverPlateLight;
+			Renderer2D::DrawRoundedQuad(x, y, w, h, kWindowButtonRadius, hoverPlate, hoverPlate, hoverPlate, 1.0f);
 		}
 
-		float c = ThemeManager::IsDarkTheme() ? 1.0f : 0.0f;
+		const float c = ThemeManager::Foreground();
 
 		float margin;
 		if (isMaximized)	margin = w * 0.27f;
@@ -651,25 +730,25 @@ namespace Frostnux
 			float outerW = right - left;
 			float outerH = bottom - top;
 
-			Renderer2D::DrawLine(outerX, outerY, outerX + outerW, outerY, 2.0f, c, c, c, 1.0f);
-			Renderer2D::DrawLine(outerX + outerW, outerY, outerX + outerW, outerY + outerH, 2.0f, c, c, c, 1.0f);
+			Renderer2D::DrawLine(outerX, outerY, outerX + outerW, outerY, kWindowGlyphThickness, c, c, c, 1.0f);
+			Renderer2D::DrawLine(outerX + outerW, outerY, outerX + outerW, outerY + outerH, kWindowGlyphThickness, c, c, c, 1.0f);
 
 			float offsetInnerX = -3.4f;
 			float offsetInnerY = 3.4f;
 			float innerX = outerX + offsetInnerX;
 			float innerY = outerY + offsetInnerY;
 
-			Renderer2D::DrawLine(innerX, innerY, innerX + outerW, innerY, 2.0f, c, c, c, 1.0f);
-			Renderer2D::DrawLine(innerX + outerW, innerY, innerX + outerW, innerY + outerH, 2.0f, c, c, c, 1.0f);
-			Renderer2D::DrawLine(innerX + outerW, innerY + outerH, innerX, innerY + outerH, 2.0f, c, c, c, 1.0f);
-			Renderer2D::DrawLine(innerX, innerY + outerH, innerX, innerY, 2.0f, c, c, c, 1.0f);
+			Renderer2D::DrawLine(innerX, innerY, innerX + outerW, innerY, kWindowGlyphThickness, c, c, c, 1.0f);
+			Renderer2D::DrawLine(innerX + outerW, innerY, innerX + outerW, innerY + outerH, kWindowGlyphThickness, c, c, c, 1.0f);
+			Renderer2D::DrawLine(innerX + outerW, innerY + outerH, innerX, innerY + outerH, kWindowGlyphThickness, c, c, c, 1.0f);
+			Renderer2D::DrawLine(innerX, innerY + outerH, innerX, innerY, kWindowGlyphThickness, c, c, c, 1.0f);
 		}
 		else
 		{
-			Renderer2D::DrawLine(left, top, right, top, 2.0f, c, c, c, 1.0f);
-			Renderer2D::DrawLine(right, top, right, bottom, 2.0f, c, c, c, 1.0f);
-			Renderer2D::DrawLine(right, bottom, left, bottom, 2.0f, c, c, c, 1.0f);
-			Renderer2D::DrawLine(left, bottom, left, top, 2.0f, c, c, c, 1.0f);
+			Renderer2D::DrawLine(left, top, right, top, kWindowGlyphThickness, c, c, c, 1.0f);
+			Renderer2D::DrawLine(right, top, right, bottom, kWindowGlyphThickness, c, c, c, 1.0f);
+			Renderer2D::DrawLine(right, bottom, left, bottom, kWindowGlyphThickness, c, c, c, 1.0f);
+			Renderer2D::DrawLine(left, bottom, left, top, kWindowGlyphThickness, c, c, c, 1.0f);
 		}
 	}
 
@@ -677,7 +756,7 @@ namespace Frostnux
 	{
 		if (hovered)
 		{
-			Renderer2D::DrawRoundedQuad(x, y, w, h, 3.0f, 1.0f, 0.0f, 0.0f, 1.0f);
+			Renderer2D::DrawRoundedQuad(x, y, w, h, kWindowButtonRadius, 1.0f, 0.0f, 0.0f, 1.0f);
 		}
 
 		float margin = w * 0.25f;
@@ -686,10 +765,10 @@ namespace Frostnux
 		float top = y + margin;
 		float bottom = y + h - margin;
 
-		float c = ThemeManager::IsDarkTheme() ? 1.0f : 0.0f;
+		float c = ThemeManager::Foreground();
 
-		Renderer2D::DrawLine(left, top, right, bottom, 2.0f, c, c, c, 1.0f);
-		Renderer2D::DrawLine(right, top, left, bottom, 2.0f, c, c, c, 1.0f);
+		Renderer2D::DrawLine(left, top, right, bottom, kWindowGlyphThickness, c, c, c, 1.0f);
+		Renderer2D::DrawLine(right, top, left, bottom, kWindowGlyphThickness, c, c, c, 1.0f);
 	}
 
 	void uiTitleBar::RefreshText()

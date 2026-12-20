@@ -19,11 +19,17 @@
 namespace Frostnux
 {
 	float uiLayer::s_DpiScale = 1.0f;
+	float uiLayer::s_EditorZoom = 1.0f;
 	static bool s_RestoringEditorState = false;
 	static bool s_StateSavePending = false;
 	static double s_StateSaveAt = 0.0;
+	static bool s_EditorZoomDirty = false;
 
 	namespace {
+
+		constexpr float kDockAreaTop = 130.0f;
+		constexpr float kDockAreaBottomGap = 165.0f;
+		constexpr float kDockAreaBottomGapResize = 160.0f;
 
 		std::vector<std::string> CollectIncludeDirs(const Solution& sol)
 		{
@@ -284,6 +290,7 @@ namespace Frostnux
 	}
 
 	GLRenderer uiLayer::m_EditorRenderer;
+	GLRenderer uiLayer::m_EditorCodeRenderer{ "code_zoom" };
 	CodeEditor uiLayer::m_Editor{ &m_EditorRenderer };
 
 	uiLayer& uiLayer::Get()
@@ -417,7 +424,7 @@ namespace Frostnux
 
 		m_Editor.SetDpiScale(s_DpiScale);
 		DockSystem::Get().SetDpiScale(uiLayer::GetDpiScale());
-		DockSystem::Get().Initialize(0.0f, 130.0f, (float)width, (float)height - 165.0f);
+		DockSystem::Get().Initialize(0.0f, kDockAreaTop, (float)width, (float)height - kDockAreaBottomGap);
 
 		m_Properties = new PropertiesWindow(j.value("Properties", "Properties"));
 		m_SolutionExplorer = new SolutionExplorer(j.value("SolutionExplorer", "Solution Explorer"), &m_Solution, m_Properties);
@@ -515,16 +522,15 @@ namespace Frostnux
 			win->OnAttach();
 		}
 
-		auto& fm = FontManager::Get();
-		const float codeSize = 16.0f * s_DpiScale;
-		fm.LoadFont("code", "Resources/Fonts/CascadiaCode-Regular.ttf", codeSize, FontStyle::Regular);
-		fm.LoadFont("code", "Resources/Fonts/CascadiaCode-Bold.ttf", codeSize, FontStyle::Bold);
-		fm.LoadFont("code", "Resources/Fonts/CascadiaCode-Italic.ttf", codeSize, FontStyle::Italic);
-		fm.LoadFont("code", "Resources/Fonts/CascadiaCode-BoldItalic.ttf", codeSize, FontStyle::BoldItalic);
-		fm.AddFallback("code", "Resources/Fonts/SourceHanSansSC-Normal.otf", FontStyle::Regular);
-		fm.AddFallback("code", "Resources/Fonts/SourceHanSansSC-Bold.otf", FontStyle::Bold);
-		fm.AddFallback("code", "Resources/Fonts/SourceHanSansSC-Regular.otf", FontStyle::Italic);
-		fm.AddFallback("code", "Resources/Fonts/SourceHanSansSC-Heavy.otf", FontStyle::BoldItalic);
+		s_EditorZoom = std::clamp(SettingsManager::Get().GetSettings().editorZoom, 0.5f, 3.0f);
+		ReloadEditorFonts();
+		RefreshStatusRight();
+
+		m_Editor.SetZoomRequest([this](float delta)
+			{
+				if (delta == 0.0f) return;
+				AdjustEditorZoom(delta > 0.0f ? 1.1f : 1.0f / 1.1f);
+			});
 
 		m_Editor.SetClipboardFunctions([]() -> std::string
 			{
@@ -754,6 +760,8 @@ namespace Frostnux
 	bool uiLayer::WantsRedraw() const
 	{
 		if (m_IsBuilding.load(std::memory_order_relaxed)) return true;
+		if (m_Pending != PendingAction::None) return true;
+		if (s_EditorZoomDirty) return true;
 		if (m_BuildPhase.load(std::memory_order_relaxed) != BuildPhase::Idle) return true;
 		if (m_OutputPending.load(std::memory_order_relaxed)) return true;
 		if (m_DiagnosticPending.load(std::memory_order_relaxed)) return true;
@@ -782,6 +790,37 @@ namespace Frostnux
 		FlushDiagnosticQueue();
 		PollLint();
 		FlushDebugQueue();
+
+		if (s_EditorZoomDirty)
+		{
+			s_EditorZoomDirty = false;
+			ReloadEditorFonts();
+
+			auto& settings = SettingsManager::Get().GetSettings();
+			if (std::abs(settings.editorZoom - s_EditorZoom) >= 0.0001f)
+			{
+				settings.editorZoom = s_EditorZoom;
+				SettingsManager::Get().Save();
+			}
+		}
+
+		if (m_Pending != PendingAction::None && !m_IsBuilding)
+		{
+			const PendingAction pending = m_Pending;
+			m_Pending = PendingAction::None;
+
+			if (m_BuildOk.load() && !m_LastBuiltExe.empty() && std::filesystem::exists(m_LastBuiltExe))
+			{
+				if (pending == PendingAction::Run) LaunchBuiltExe();
+				else LaunchDebugSession();
+			}
+			else
+			{
+				QueueOutput(pending == PendingAction::Run
+					? "[Run] Build failed, executable not started."
+					: "[Debug] Build failed, debugger not started.");
+			}
+		}
 
 		if (s_StateSavePending && (glfwGetTime() - s_StateSaveAt) >= 0.4)
 			SaveEditorState();
@@ -815,7 +854,7 @@ namespace Frostnux
 		const float expectH = (float)(height - 165.0f);
 		if (!dock.IsInitialized() || std::abs(dock.GetMainW() - expectW) > 1.0f || std::abs(dock.GetMainH() - expectH) > 1.0f)
 		{
-			dock.Initialize(0.0f, 130.0f, expectW, expectH);
+			dock.Initialize(0.0f, kDockAreaTop, expectW, expectH);
 		}
 
 		dock.Update(deltaTime);
@@ -892,7 +931,7 @@ namespace Frostnux
 			dispatcher.Dispatch<WindowResizeEvent>([this](WindowResizeEvent& e)
 				{
 					m_MouseCacheValid = false;
-					DockSystem::Get().Initialize(0.0f, 130.0f, (float)e.GetWidth(), (float)e.GetHeight() - 160.0f);
+					DockSystem::Get().Initialize(0.0f, kDockAreaTop, (float)e.GetWidth(), (float)e.GetHeight() - kDockAreaBottomGapResize);
 					return false;
 				});
 		}
@@ -1008,6 +1047,9 @@ namespace Frostnux
 				else m_Editor.SaveActiveTab(false);
 				return true;
 			}
+			if (ctrl && (key == FX_KEY_EQUAL || key == FX_KEY_KP_ADD)) { AdjustEditorZoom(1.1f); return true; }
+			if (ctrl && (key == FX_KEY_MINUS || key == FX_KEY_KP_SUBTRACT)) { AdjustEditorZoom(1.0f / 1.1f); return true; }
+			if (ctrl && (key == FX_KEY_0 || key == FX_KEY_KP_0)) { ResetEditorZoom(); return true; }
 		}
 
 		if (isMouse)
@@ -1288,7 +1330,8 @@ namespace Frostnux
 		{
 			const int ec = m_ErrorListPanel->GetErrorCount();
 			const int wc = m_ErrorListPanel->GetWarningCount();
-			m_StatusBar->SetRightText(ec == 0 && wc == 0 ? std::string{} : std::to_string(ec) + " error(s), " + std::to_string(wc) + " warning(s)");
+			m_DiagStatusText = (ec == 0 && wc == 0) ? std::string{} : std::to_string(ec) + " error(s), " + std::to_string(wc) + " warning(s)";
+			RefreshStatusRight();
 		}
 	}
 
@@ -1386,15 +1429,83 @@ namespace Frostnux
 
 		RefreshDiagnostics();
 	}
-	void uiLayer::BuildSolution()
+	void uiLayer::ReloadEditorFonts()
 	{
-		if (m_IsBuilding) return;
+		auto& fm = FontManager::Get();
+		const float baseSize = 16.0f * s_DpiScale;
+		const float codeSize = baseSize * s_EditorZoom;
+
+		fm.LoadFont("code", "Resources/Fonts/CascadiaCode-Regular.ttf", baseSize, FontStyle::Regular);
+		fm.LoadFont("code", "Resources/Fonts/CascadiaCode-Bold.ttf", baseSize, FontStyle::Bold);
+		fm.LoadFont("code", "Resources/Fonts/CascadiaCode-Italic.ttf", baseSize, FontStyle::Italic);
+		fm.LoadFont("code", "Resources/Fonts/CascadiaCode-BoldItalic.ttf", baseSize, FontStyle::BoldItalic);
+		fm.AddFallback("code", "Resources/Fonts/SourceHanSansSC-Normal.otf", FontStyle::Regular);
+		fm.AddFallback("code", "Resources/Fonts/SourceHanSansSC-Bold.otf", FontStyle::Bold);
+		fm.AddFallback("code", "Resources/Fonts/SourceHanSansSC-Regular.otf", FontStyle::Italic);
+		fm.AddFallback("code", "Resources/Fonts/SourceHanSansSC-Heavy.otf", FontStyle::BoldItalic);
+
+		const bool zoomed = std::abs(s_EditorZoom - 1.0f) >= 0.0001f;
+
+		if (zoomed)
+		{
+			fm.LoadFont("code_zoom", "Resources/Fonts/CascadiaCode-Regular.ttf", codeSize, FontStyle::Regular);
+			fm.LoadFont("code_zoom", "Resources/Fonts/CascadiaCode-Bold.ttf", codeSize, FontStyle::Bold);
+			fm.LoadFont("code_zoom", "Resources/Fonts/CascadiaCode-Italic.ttf", codeSize, FontStyle::Italic);
+			fm.LoadFont("code_zoom", "Resources/Fonts/CascadiaCode-BoldItalic.ttf", codeSize, FontStyle::BoldItalic);
+			fm.AddFallback("code_zoom", "Resources/Fonts/SourceHanSansSC-Normal.otf", FontStyle::Regular);
+			fm.AddFallback("code_zoom", "Resources/Fonts/SourceHanSansSC-Bold.otf", FontStyle::Bold);
+			fm.AddFallback("code_zoom", "Resources/Fonts/SourceHanSansSC-Regular.otf", FontStyle::Italic);
+			fm.AddFallback("code_zoom", "Resources/Fonts/SourceHanSansSC-Heavy.otf", FontStyle::BoldItalic);
+		}
+
+		m_Editor.SetCodeRenderer(zoomed ? &m_EditorCodeRenderer : nullptr);
+		m_Editor.SetZoom(s_EditorZoom);
+	}
+
+	void uiLayer::AdjustEditorZoom(float factor)
+	{
+		const float next = std::clamp(s_EditorZoom * factor, 0.5f, 3.0f);
+		if (std::abs(next - s_EditorZoom) < 0.0001f) return;
+
+		s_EditorZoom = next;
+		s_EditorZoomDirty = true;
+		RefreshStatusRight();
+	}
+
+	void uiLayer::ResetEditorZoom()
+	{
+		if (std::abs(s_EditorZoom - 1.0f) < 0.0001f) return;
+
+		s_EditorZoom = 1.0f;
+		s_EditorZoomDirty = true;
+		RefreshStatusRight();
+	}
+
+	void uiLayer::RefreshStatusRight()
+	{
+		if (!m_StatusBar) return;
+
+		std::string text = m_DiagStatusText;
+		if (std::abs(s_EditorZoom - 1.0f) >= 0.0001f)
+		{
+			const std::string zoom = std::to_string(static_cast<int>(std::lround(s_EditorZoom * 100.0f))) + "%";
+			text = text.empty() ? zoom : (zoom + "    " + text);
+		}
+
+		m_StatusBar->SetRightText(text);
+	}
+
+	bool uiLayer::BuildSolution()
+	{
+		if (m_IsBuilding) return false;
+
+		m_Editor.SaveAllTabsSilently();
 
 		Project* startupProj = m_Solution.GetStartupProject();
 		if (!startupProj)
 		{
 			if (m_OutputPanel) m_OutputPanel->AppendLine("[Build] Error: No startup project found.");
-			return;
+			return false;
 		}
 
 		if (m_OutputPanel) m_OutputPanel->Clear();
@@ -1410,6 +1521,7 @@ namespace Frostnux
 			m_BuildThread.join();
 
 		m_BuildThread = std::thread(&uiLayer::BuildThreadFunc, this);
+		return true;
 	}
 
 	void uiLayer::BuildThreadFunc()
@@ -1421,6 +1533,8 @@ namespace Frostnux
 			std::atomic<BuildPhase>& phase;
 			~FlagGuard() { f.store(false); prog.store(-1.0f); phase.store(BuildPhase::Idle); }
 		} guard{ m_IsBuilding, m_BuildProgress, m_BuildPhase };
+
+		m_BuildOk.store(false);
 
 		Project* startupProj = m_Solution.GetStartupProject();
 		if (!startupProj)
@@ -1701,6 +1815,7 @@ namespace Frostnux
 		if (allOk)
 		{
 			m_BuildProgress.store(1.0f);
+			m_BuildOk.store(true);
 			m_BuildPhase.store(BuildPhase::Success);
 			QueueOutput("[Build] Build completed successfully.");
 		}
@@ -1711,13 +1826,40 @@ namespace Frostnux
 		}
 	}
 
-	void uiLayer::RunLastBuild()
+	bool uiLayer::BuildArtifactsStale()
 	{
 		if (m_LastBuiltExe.empty() || !std::filesystem::exists(m_LastBuiltExe))
+			return true;
+
+		if (m_Editor.HasUnsavedChanges())
+			return true;
+
+		Project* startupProj = m_Solution.GetStartupProject();
+		if (!startupProj) return false;
+
+		std::error_code ec;
+		const auto exeTime = std::filesystem::last_write_time(m_LastBuiltExe, ec);
+		if (ec) return false;
+
+		for (Project* proj : m_Solution.GetBuildOrder(startupProj))
 		{
-			if (m_OutputPanel) m_OutputPanel->AppendLine("[Run] Error: No executable found. Build first (F7).");
-			return;
+			if (!proj) continue;
+
+			proj->ScanSources();
+
+			for (const auto& srcRel : proj->sources)
+			{
+				const auto srcTime = std::filesystem::last_write_time(proj->Directory() / srcRel, ec);
+				if (!ec && srcTime > exeTime) return true;
+			}
 		}
+
+		return false;
+	}
+
+	void uiLayer::LaunchBuiltExe()
+	{
+		if (m_LastBuiltExe.empty() || !std::filesystem::exists(m_LastBuiltExe)) return;
 
 		if (m_OutputPanel) m_OutputPanel->AppendLine("[Run] Starting " + m_LastBuiltExe + "...\n");
 
@@ -1733,6 +1875,28 @@ namespace Frostnux
 				QueueOutput("\n[Run] Program exited with code: " + std::to_string(exitCode));
 			}
 		);
+	}
+
+	void uiLayer::RunLastBuild()
+	{
+		if (m_IsBuilding)
+		{
+			if (m_OutputPanel) m_OutputPanel->AppendLine("[Run] Build in progress, please wait.");
+			return;
+		}
+
+		if (BuildArtifactsStale())
+		{
+			const bool missing = m_LastBuiltExe.empty() || !std::filesystem::exists(m_LastBuiltExe);
+			if (m_OutputPanel)
+				m_OutputPanel->AppendLine(missing ? "[Run] No executable found, building first..." : "[Run] Sources changed, rebuilding first...");
+
+			m_Pending = PendingAction::Run;
+			if (!BuildSolution()) m_Pending = PendingAction::None;
+			return;
+		}
+
+		LaunchBuiltExe();
 	}
 
 	void uiLayer::InitShortcutBar()
@@ -1886,7 +2050,7 @@ namespace Frostnux
 		m_Debugger->SyncBreakpoints(wanted);
 	}
 
-	void uiLayer::StartOrContinueDebug()
+	void uiLayer::LaunchDebugSession()
 	{
 		if (!m_Debugger) return;
 
@@ -1894,7 +2058,7 @@ namespace Frostnux
 		{
 			if (m_LastBuiltExe.empty() || !std::filesystem::exists(m_LastBuiltExe))
 			{
-				if (m_OutputPanel) m_OutputPanel->AppendLine("[Debug] Please build first (F7).");
+				if (m_OutputPanel) m_OutputPanel->AppendLine("[Debug] No executable found.");
 				return;
 			}
 			if (!m_Debugger->Launch(m_LastBuiltExe, ""))
@@ -1905,6 +2069,33 @@ namespace Frostnux
 			SyncBreakpointsToGdb();
 		}
 		m_Debugger->Continue();
+	}
+
+	void uiLayer::StartOrContinueDebug()
+	{
+		if (!m_Debugger) return;
+
+		if (m_Debugger->State() == DebugState::NotRunning)
+		{
+			if (BuildArtifactsStale())
+			{
+				if (m_IsBuilding)
+				{
+					if (m_OutputPanel) m_OutputPanel->AppendLine("[Debug] Build in progress, please wait.");
+					return;
+				}
+
+				const bool missing = m_LastBuiltExe.empty() || !std::filesystem::exists(m_LastBuiltExe);
+				if (m_OutputPanel)
+					m_OutputPanel->AppendLine(missing ? "[Debug] No executable found, building first..." : "[Debug] Sources changed, rebuilding first...");
+
+				m_Pending = PendingAction::Debug;
+				if (!BuildSolution()) m_Pending = PendingAction::None;
+				return;
+			}
+		}
+
+		LaunchDebugSession();
 	}
 
 }

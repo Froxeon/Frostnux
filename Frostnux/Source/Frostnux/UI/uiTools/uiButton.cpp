@@ -9,24 +9,29 @@
 
 namespace Frostnux {
 
+	namespace
+	{
+		constexpr float kCornerRadius = 12.0f;
+		constexpr float kHoverFillContrast = 0.30f;
+		constexpr float kHoverAlphaDrop = 0.1f;
+		constexpr float kOutlineThickness = 1.0f;
+		constexpr float kTooltipPadding = 8.0f;
+		constexpr float kTooltipGap = 5.0f;
+		constexpr float kTooltipDelay = 0.5f;
+		constexpr float kTooltipAlphaDark = 0.85f;
+		constexpr float kTooltipAlphaLight = 0.95f;
+		constexpr float kTooltipInkAlpha = 0.9f;
+	}
+
 	// uiButton
 	uiButton::uiButton(const std::string& text, float x, float y, float width, float height, ButtonStyles style)
 		: m_Text(text), m_X(x), m_Y(y), m_Width(width), m_Height(height), m_ButtonStyle(style)
 	{
-		if (ThemeManager::IsDarkTheme())
-		{
-			m_Color[0] = 0.1f;
-			m_Color[1] = 0.1f;
-			m_Color[2] = 0.1f;
-			m_Color[3] = 1.0f;
-		}
-		else
-		{
-			m_Color[0] = 0.9f;
-			m_Color[1] = 0.9f;
-			m_Color[2] = 0.9f;
-			m_Color[3] = 1.0f;
-		}
+		const float surface = ThemeManager::SurfaceBase();
+		m_Color[0] = surface;
+		m_Color[1] = surface;
+		m_Color[2] = surface;
+		m_Color[3] = 1.0f;
 	}
 
 	uiButton::~uiButton() {}
@@ -53,15 +58,12 @@ namespace Frostnux {
 
 		if (m_UseThemeColor)
 		{
-			if (ThemeManager::IsDarkTheme())
-				r = g = b = 0.10f;
-			else
-				r = g = b = 0.90f;
+			r = g = b = ThemeManager::SurfaceBase();
 		}
 
 		if (m_Hovered)
 		{
-			float delta = ThemeManager::IsContrastTheme() ? 0.12f : (ThemeManager::IsDarkTheme() ? 0.05f : -0.05f);
+			const float delta = ThemeManager::HoverDelta();
 			r = std::clamp(r + delta, 0.0f, 1.0f);
 			g = std::clamp(g + delta, 0.0f, 1.0f);
 			b = std::clamp(b + delta, 0.0f, 1.0f);
@@ -71,13 +73,16 @@ namespace Frostnux {
 		{
 			if (m_ButtonStyle != ButtonStyles::NoBackground)
 			{
-				Renderer2D::DrawRoundedQuad(absX, absY, m_Width, m_Height, 12.0f, r, g, b, m_Color[3]);
+				Renderer2D::DrawRoundedQuad(absX, absY, m_Width, m_Height, kCornerRadius, r, g, b, m_Color[3]);
 			}
 			else
 			{
 				if (m_Hovered)
 				{
-					Renderer2D::DrawRoundedQuad(absX, absY, m_Width, m_Height, 12.0f, r, g, b, m_Color[3] - 0.1f);
+					if (ThemeManager::IsContrastTheme())
+						Renderer2D::DrawRoundedQuad(absX, absY, m_Width, m_Height, kCornerRadius, kHoverFillContrast, kHoverFillContrast, kHoverFillContrast, 1.0f);
+					else
+						Renderer2D::DrawRoundedQuad(absX, absY, m_Width, m_Height, kCornerRadius, r, g, b, m_Color[3] - kHoverAlphaDrop);
 				}
 			}
 
@@ -87,9 +92,9 @@ namespace Frostnux {
 				float cx = circle.GetX(), cy = circle.GetY();
 				float radius = circle.GetRadius();
 
-				const float highlightColor[3] = { 0.3f, 0.3f, 0.3f };
-				const float minAlpha = 0.01f;
-				const float maxAlpha = 0.3f;
+				const float outlineInk[3] = { 0.3f, 0.3f, 0.3f };
+				const float idleAlpha = 0.01f;
+				const float hoverAlpha = 0.3f;
 
 				int segments = std::max(4, (int)(std::max(m_Width, m_Height) / 8.0f));
 
@@ -97,28 +102,27 @@ namespace Frostnux {
 					{
 						float dx = x2 - x1;
 						float dy = y2 - y1;
-						float lenSq = dx * dx + dy * dy;
+						const float lenSq = dx * dx + dy * dy;
+
 						float t = 0.0f;
 						if (lenSq > 0.0f)
 						{
 							t = ((cx - x1) * dx + (cy - y1) * dy) / lenSq;
 							t = std::max(0.0f, std::min(1.0f, t));
 						}
-						float closestX = x1 + t * dx;
-						float closestY = y1 + t * dy;
-						float dist = std::sqrt((closestX - cx) * (closestX - cx) + (closestY - cy) * (closestY - cy));
 
-						float alpha;
-						if (dist >= radius)
+						const float closestX = x1 + t * dx;
+						const float closestY = y1 + t * dy;
+						const float dist = std::sqrt((closestX - cx) * (closestX - cx) + (closestY - cy) * (closestY - cy));
+
+						float alpha = idleAlpha;
+						if (dist < radius)
 						{
-							alpha = minAlpha;
+							const float closeness = 1.0f - (dist / radius);
+							alpha = idleAlpha + closeness * (hoverAlpha - idleAlpha);
 						}
-						else
-						{
-							float factor = 1.0f - (dist / radius);
-							alpha = minAlpha + factor * (maxAlpha - minAlpha);
-						}
-						Renderer2D::DrawLine(x1, y1, x2, y2, 1.0f, highlightColor[0], highlightColor[1], highlightColor[2], alpha);
+
+						Renderer2D::DrawLine(x1, y1, x2, y2, kOutlineThickness, outlineInk[0], outlineInk[1], outlineInk[2], alpha);
 					};
 				for (int i = 0; i < segments; ++i)
 				{
@@ -134,47 +138,44 @@ namespace Frostnux {
 			else
 			{
 				auto& circle = MouseCircle::Get();
-				bool highlighted = circle.IsIntersectingRect(absX, absY, m_Width, m_Height);
+				const bool spotlightOn = circle.IsIntersectingRect(absX, absY, m_Width, m_Height);
 
-				float cr, cg, cb, ca;
-				if (highlighted)
-				{
-					cr = 0.5f; cg = 0.5f; cb = 0.5f; ca = 0.3f;
-				}
-				else
-				{
-					cr = 0.3f; cg = 0.3f; cb = 0.3f; ca = 0.05f;
-				}
+				const float inkLevel = spotlightOn ? 0.5f : 0.3f;
+				const float lineAlpha = spotlightOn ? 0.3f : 0.05f;
 
-				Renderer2D::DrawLine(absX, absY, absX + m_Width, absY, 1.0f, cr, cg, cb, ca);
-				Renderer2D::DrawLine(absX, absY + m_Height, absX + m_Width, absY + m_Height, 1.0f, cr, cg, cb, ca);
-				Renderer2D::DrawLine(absX, absY, absX, absY + m_Height, 1.0f, cr, cg, cb, ca);
-				Renderer2D::DrawLine(absX + m_Width, absY, absX + m_Width, absY + m_Height, 1.0f, cr, cg, cb, ca);
+				Renderer2D::DrawLine(absX, absY, absX + m_Width, absY, kOutlineThickness, inkLevel, inkLevel, inkLevel, lineAlpha);
+				Renderer2D::DrawLine(absX, absY + m_Height, absX + m_Width, absY + m_Height, kOutlineThickness, inkLevel, inkLevel, inkLevel, lineAlpha);
+				Renderer2D::DrawLine(absX, absY, absX, absY + m_Height, kOutlineThickness, inkLevel, inkLevel, inkLevel, lineAlpha);
+				Renderer2D::DrawLine(absX + m_Width, absY, absX + m_Width, absY + m_Height, kOutlineThickness, inkLevel, inkLevel, inkLevel, lineAlpha);
 			}
 		}
 		else
 		{
 			if (m_Hovered)
 			{
-				Renderer2D::DrawRoundedQuad(absX, absY, m_Width, m_Height, 12.0f, r, g, b, m_Color[3] - 0.1f);
+				if (ThemeManager::IsContrastTheme())
+					Renderer2D::DrawRoundedQuad(absX, absY, m_Width, m_Height, kCornerRadius, kHoverFillContrast, kHoverFillContrast, kHoverFillContrast, 1.0f);
+				else
+					Renderer2D::DrawRoundedQuad(absX, absY, m_Width, m_Height, kCornerRadius, r, g, b, m_Color[3] - kHoverAlphaDrop);
 			}
 
 			auto& circle = MouseCircle::Get();
 			float cx = circle.GetX(), cy = circle.GetY(), radius = circle.GetRadius();
 
-			const float defaultColor[3] = { 0.3f, 0.3f, 0.3f };
-			const float highlightColor[3] = { 0.5f, 0.5f, 0.5f };
+			const float outlineInk[3] = { 0.3f, 0.3f, 0.3f };
+			const float spotlightInk[3] = { 0.5f, 0.5f, 0.5f };
+			const float spotlightAlpha = 0.5f;
+			const float idleAlpha = 0.05f;
 
 			int segments = std::max(30, (int)(std::max(m_Width, m_Height) / 5.0f));
 
 			auto drawSegment = [&](float x1, float y1, float x2, float y2)
 				{
-					bool intersect = IsSegmentIntersectCircle(x1, y1, x2, y2, cx, cy, radius);
-
-					if (intersect)
-						Renderer2D::DrawLine(x1, y1, x2, y2, 1.0f, highlightColor[0], highlightColor[1], highlightColor[2], 0.5f);
+					const bool spotlighted = IsSegmentIntersectCircle(x1, y1, x2, y2, cx, cy, radius);
+					if (spotlighted)
+						Renderer2D::DrawLine(x1, y1, x2, y2, kOutlineThickness, spotlightInk[0], spotlightInk[1], spotlightInk[2], spotlightAlpha);
 					else
-						Renderer2D::DrawLine(x1, y1, x2, y2, 1.0f, defaultColor[0], defaultColor[1], defaultColor[2], 0.05f);
+						Renderer2D::DrawLine(x1, y1, x2, y2, kOutlineThickness, outlineInk[0], outlineInk[1], outlineInk[2], idleAlpha);
 				};
 
 			for (int i = 0; i < segments; ++i)
@@ -194,16 +195,8 @@ namespace Frostnux {
 		float textX = absX + (m_Width - textWidth) / 2;
 		float textY = absY + (m_Height - textHeight) / 2;
 
-		float tr, tg, tb;
-		if (ThemeManager::IsDarkTheme())
-		{
-			tr = tg = tb = 0.95f;
-		}
-		else 
-		{
-			tr = tg = tb = 0.05f;
-		}
-		TextRenderer::Get().DrawTextUTF8(m_Text, textX, textY, tr, tr, tr, 1.0f);
+		const float ink = ThemeManager::TextOnSurface();
+		TextRenderer::Get().DrawTextUTF8(m_Text, textX, textY, ink, ink, ink, 1.0f);
 	}
 
 	bool uiButton::IsPointInside(float px, float py, float parentX, float parentY) const
@@ -272,7 +265,7 @@ namespace Frostnux {
 		if (m_Hovered && !m_ShowTooltip)
 		{
 			m_HoverTimer += deltaTime;
-			if (m_HoverTimer >= 0.5f)
+			if (m_HoverTimer >= kTooltipDelay)
 			{
 				m_ShowTooltip = true;
 			}
@@ -287,24 +280,22 @@ namespace Frostnux {
 
 		float textWidth = TextRenderer::Get().GetTextWidth(m_Tooltip);
 		float textHeight = TextRenderer::Get().GetTextHeight();
-		float padding = 8.0f;
-		float tooltipW = textWidth + padding * 2;
-		float tooltipH = textHeight + padding * 2;
-		float tooltipX = absX + m_Width / 2 - tooltipW / 2;
-		float tooltipY = absY + tooltipH - 5;
+		const float tooltipW = textWidth + kTooltipPadding * 2;
+		const float tooltipH = textHeight + kTooltipPadding * 2;
+		const float tooltipX = absX + m_Width / 2 - tooltipW / 2;
 
-		if (tooltipY < 0) tooltipY = absY + m_Height + 5;
+		float tooltipY = absY + tooltipH - kTooltipGap;
+		if (tooltipY < 0) tooltipY = absY + m_Height + kTooltipGap;
 
 		const bool isDark = ThemeManager::IsDarkTheme();
-		if (isDark)
-			Renderer2D::DrawRoundedQuad(tooltipX, tooltipY, tooltipW, tooltipH, 12.0f, 0.10f, 0.10f, 0.10f, 0.85f);
-		else
-			Renderer2D::DrawRoundedQuad(tooltipX, tooltipY, tooltipW, tooltipH, 12.0f, 0.98f, 0.98f, 0.98f, 0.95f);
+		const float surface = isDark ? 0.10f : 0.98f;
+		const float surfaceAlpha = isDark ? kTooltipAlphaDark : kTooltipAlphaLight;
+		Renderer2D::DrawRoundedQuad(tooltipX, tooltipY, tooltipW, tooltipH, kCornerRadius, surface, surface, surface, surfaceAlpha);
 
-		float textCol = isDark ? 1.0f : 0.05f;
-		float textX = tooltipX + padding;
-		float textY = tooltipY + (tooltipH - textHeight) / 2;
-		TextRenderer::Get().DrawTextUTF8(m_Tooltip, textX, textY, textCol, textCol, textCol, 0.9f);
+		const float textCol = isDark ? 1.0f : 0.05f;
+		const float textX = tooltipX + kTooltipPadding;
+		const float textY = tooltipY + (tooltipH - textHeight) / 2;
+		TextRenderer::Get().DrawTextUTF8(m_Tooltip, textX, textY, textCol, textCol, textCol, kTooltipInkAlpha);
 	}
 
 }

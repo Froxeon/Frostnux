@@ -58,7 +58,7 @@ namespace Frostnux {
 		void LoadSolution(const std::string& path);
 		void CreateNewSolution(const std::string& path);
 
-		void BuildSolution();
+		bool BuildSolution();
 		void RunLastBuild();
 
 		void OpenFolder(const std::string& folderPath);
@@ -85,8 +85,10 @@ namespace Frostnux {
 		}
 	private:
 		static GLRenderer m_EditorRenderer;
+		static GLRenderer m_EditorCodeRenderer;
 		static CodeEditor m_Editor;
 		static float s_DpiScale;
+		static float s_EditorZoom;
 
 		std::vector<uiWindow*> m_Windows;
 
@@ -137,6 +139,10 @@ namespace Frostnux {
 		enum class BuildPhase : uint8_t { Idle, Success, Failed };
 		std::atomic<BuildPhase> m_BuildPhase{ BuildPhase::Idle };
 		std::atomic<float> m_BuildProgress{ -1.0f };
+		std::atomic<bool> m_BuildOk{ false };
+		enum class PendingAction : uint8_t { None, Run, Debug };
+		PendingAction m_Pending = PendingAction::None;
+		std::string m_DiagStatusText;
 
 		std::unique_ptr<IDebugger> m_Debugger;
 		DebugPanel* m_DebugPanel = nullptr;
@@ -157,6 +163,13 @@ namespace Frostnux {
 		void InitShortcutBar();
 		void BuildThreadFunc();
 		void QueueOutput(const std::string& line);
+		void ReloadEditorFonts();
+		void AdjustEditorZoom(float factor);
+		void ResetEditorZoom();
+		void RefreshStatusRight();
+		[[nodiscard]] bool BuildArtifactsStale();
+		void LaunchBuiltExe();
+		void LaunchDebugSession();
 		void QueueOutputBlock(const std::vector<std::string>& lines);
 		void FlushOutputQueue();
 		void FlushDiagnosticQueue();

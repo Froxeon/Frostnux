@@ -77,10 +77,10 @@ namespace Frostnux {
 			return nullptr;
 
 		bool hasBom = false;
-		if (content.size() >= 3 && static_cast<unsigned char>(content[0]) == 0xEF && static_cast<unsigned char>(content[1]) == 0xBB && static_cast<unsigned char>(content[2]) == 0xBF)
+		if (has_utf8_bom(content))
 		{
 			hasBom = true;
-			content.erase(0, 3);
+			content.erase(0, kUtf8BomLength);
 		}
 
 		bool hasCrlf = false;
@@ -212,7 +212,8 @@ namespace Frostnux {
 			case FX_KEY_BACKSPACE:
 				if (m_InputPopup.caret > 0)
 				{
-					m_InputPopup.text.erase(static_cast<std::basic_string<char32_t, std::char_traits<char32_t>, std::allocator<char32_t>>::size_type>(m_InputPopup.caret) - 1, 1);
+					const std::u32string::size_type eraseAt = static_cast<std::u32string::size_type>(m_InputPopup.caret) - 1;
+					m_InputPopup.text.erase(eraseAt, 1);
 					--m_InputPopup.caret;
 					refreshInputPopupMatches();
 				}
@@ -653,6 +654,13 @@ namespace Frostnux {
 
 		if (!Rect{ m_vpX, m_vpY, m_vpW, m_vpH }.contains(m_MouseX, m_MouseY)) return false;
 
+		if (m_IsCtrlDown && m_IsCtrlDown())
+		{
+			if (m_OnZoomRequest)
+				m_OnZoomRequest(e.GetYOffset());
+			return true;
+		}
+
 		t.scrollY -= static_cast<double>(e.GetYOffset()) * 3.0 * m_LineHeight;
 		t.scrollX -= static_cast<double>(e.GetXOffset()) * 3.0 * 40.0;
 		t.scrollY = std::max(0.0, t.scrollY);
@@ -661,12 +669,24 @@ namespace Frostnux {
 		return true;
 	}
 
+	void CodeEditor::updateGutterWidth(int lines)
+	{
+		const int digits = std::max(2, static_cast<int>(std::to_string(std::max(1, lines)).size()));
+		if (digits == m_GutterDigits) return;
+
+		m_GutterDigits = digits;
+
+		const std::u32string sample(static_cast<size_t>(digits), U'8');
+		m_GutterWidth = std::max(m_Renderer->measureText(sample, m_CharScale) + 26.0f * m_DpiScale, 34.0f * m_DpiScale);
+	}
+
 	void CodeEditor::layout(float x, float y, float w, float h)
 	{
 		m_vpX = x; m_vpY = y; m_vpW = w; m_vpH = h;
-		m_LineHeight = m_Renderer->lineHeight(m_CharScale);
+		m_LineHeight = codeRenderer()->lineHeight(m_CharScale);
 
 		Tab* t = activeTab();
+		updateGutterWidth(t ? t->buffer.lineCount() : 1);
 		if (!t) return;
 
 		const float editorY = y + m_TabBarH;
@@ -708,7 +728,7 @@ namespace Frostnux {
 		{
 			if (t.lineWidthDirty[(size_t)i])
 			{
-				t.lineWidths[(size_t)i] = m_Renderer->measureText(t.buffer.line(i), m_CharScale);
+				t.lineWidths[(size_t)i] = codeRenderer()->measureText(t.buffer.line(i), m_CharScale);
 				t.lineWidthDirty[(size_t)i] = 0;
 			}
 
@@ -788,7 +808,7 @@ namespace Frostnux {
 			for (size_t i = 0; i < text.size(); ++i)
 			{
 				e.prefix[i] = x;
-				x += m_Renderer->advanceOf(text[i], m_CharScale);
+				x += codeRenderer()->advanceOf(text[i], m_CharScale);
 			}
 			e.prefix[text.size()] = x;
 
@@ -806,7 +826,7 @@ namespace Frostnux {
 		float acc = 0.0f;
 		for (int i = 0; i < len; ++i)
 		{
-			const float w = m_Renderer->advanceOf(l[i], m_CharScale);
+			const float w = codeRenderer()->advanceOf(l[i], m_CharScale);
 			if (acc + w * 0.5f > x) return i;
 			acc += w;
 		}
@@ -981,13 +1001,41 @@ namespace Frostnux {
 	void CodeEditor::SetDpiScale(float scale)
 	{
 		m_DpiScale = std::max(1.0f, scale);
-
-		m_TabBarH = 30.0f * m_DpiScale;
-		m_GutterWidth = 60.0f * m_DpiScale;
-		m_ScrollBarSize = 14.0f * m_DpiScale;
-		m_CloseButtonXOffset = 20.0f * m_DpiScale;
+		applyMetrics();
 
 		FX_CORE_INFO("CodeEditor DPI scale applied: {}", m_DpiScale);
+	}
+
+	void CodeEditor::SetZoom(float zoom)
+	{
+		const float clamped = std::clamp(zoom, 0.5f, 3.0f);
+		if (std::abs(clamped - m_EditorZoom) < 0.0001f) return;
+
+		m_EditorZoom = clamped;
+		applyMetrics();
+	}
+
+	void CodeEditor::applyMetrics()
+	{
+		const float size = m_DpiScale;
+
+		m_CharScale = m_EditorZoom;
+		m_TabBarH = 30.0f * size;
+		m_GutterDigits = -1;
+		m_ScrollBarSize = 14.0f * size;
+		m_CloseButtonXOffset = 20.0f * size;
+
+		if (m_Renderer)
+			m_LineHeight = codeRenderer()->lineHeight(m_CharScale);
+
+		m_GutterLineScale = -1.0f;
+		m_WidthCache.clear();
+
+		for (auto& t : m_Tabs)
+		{
+			t->longestDirty = true;
+			std::fill(t->lineWidthDirty.begin(), t->lineWidthDirty.end(), static_cast<uint8_t>(1));
+		}
 	}
 
 	Tab* CodeEditor::GetTab(int idx)

@@ -11,6 +11,22 @@ namespace Frostnux::Language::Cpp
 	{
 		constexpr std::size_t kMaxWindow = 256;
 
+		bool IsCallLikeKeyword(std::u32string_view name)
+		{
+			static constexpr std::u32string_view kKeywords[] =
+			{
+				U"operator", U"sizeof", U"decltype", U"static_assert", U"alignof", U"alignas", U"assert",
+			};
+
+			for (std::u32string_view keyword : kKeywords)
+			{
+				if (name == keyword)
+					return true;
+			}
+
+			return false;
+		}
+
 		enum class ScopeKind : uint8_t
 		{
 			Root,
@@ -91,9 +107,32 @@ namespace Frostnux::Language::Cpp
 			[[nodiscard]] std::size_t SkipAttributes(std::size_t i) const;
 			[[nodiscard]] std::size_t StatementEnd(std::size_t i, std::size_t limit) const;
 
-			void Emit(std::size_t nameIdx, std::u32string_view parentUsr, std::u32string_view parentName, CppDeclKind kind, std::u32string_view sig, std::vector<Definition>& out);
-			void EmitNamed(std::size_t atIdx, std::u32string_view name, std::u32string_view parentUsr, std::u32string_view parentName, CppDeclKind kind, std::u32string_view sig, std::vector<Definition>& out, uint8_t flags);
-			void EmitNamed(std::size_t atIdx, std::u32string_view name, std::u32string_view parentUsr, std::u32string_view parentName, CppDeclKind kind, std::u32string_view sig, std::u32string_view typeText, std::vector<Definition>& out, uint8_t flags);
+			void Emit(
+				std::size_t nameIdx,
+				std::u32string_view parentUsr,
+				std::u32string_view parentName,
+				CppDeclKind kind,
+				std::u32string_view sig,
+				std::vector<Definition>& out);
+			void EmitNamed(
+				std::size_t atIdx,
+				std::u32string_view name,
+				std::u32string_view parentUsr,
+				std::u32string_view parentName,
+				CppDeclKind kind,
+				std::u32string_view sig,
+				std::vector<Definition>& out,
+				uint8_t flags);
+			void EmitNamed(
+				std::size_t atIdx,
+				std::u32string_view name,
+				std::u32string_view parentUsr,
+				std::u32string_view parentName,
+				CppDeclKind kind,
+				std::u32string_view sig,
+				std::u32string_view typeText,
+				std::vector<Definition>& out,
+				uint8_t flags);
 			void OpenScope(std::u32string usr, std::u32string name, ScopeKind kind);
 			void PopScopeAt(int depth);
 
@@ -257,17 +296,40 @@ namespace Frostnux::Language::Cpp
 			return Size();
 		}
 
-		void Parser::Emit(std::size_t nameIdx, std::u32string_view parentUsr, std::u32string_view parentName, CppDeclKind kind, std::u32string_view sig, std::vector<Definition>& out)
+		void Parser::Emit(
+			std::size_t nameIdx,
+			std::u32string_view parentUsr,
+			std::u32string_view parentName,
+			CppDeclKind kind,
+			std::u32string_view sig,
+			std::vector<Definition>& out)
 		{
 			EmitNamed(nameIdx, Text(nameIdx), parentUsr, parentName, kind, sig, {}, out, CppDefNone);
 		}
 
-		void Parser::EmitNamed(std::size_t atIdx, std::u32string_view name, std::u32string_view parentUsr, std::u32string_view parentName, CppDeclKind kind, std::u32string_view sig, std::vector<Definition>& out, uint8_t flags)
+		void Parser::EmitNamed(
+			std::size_t atIdx,
+			std::u32string_view name,
+			std::u32string_view parentUsr,
+			std::u32string_view parentName,
+			CppDeclKind kind,
+			std::u32string_view sig,
+			std::vector<Definition>& out,
+			uint8_t flags)
 		{
 			EmitNamed(atIdx, name, parentUsr, parentName, kind, sig, {}, out, flags);
 		}
 
-		void Parser::EmitNamed(std::size_t atIdx, std::u32string_view name, std::u32string_view parentUsr, std::u32string_view parentName, CppDeclKind kind, std::u32string_view sig, std::u32string_view typeText, std::vector<Definition>& out, uint8_t flags)
+		void Parser::EmitNamed(
+			std::size_t atIdx,
+			std::u32string_view name,
+			std::u32string_view parentUsr,
+			std::u32string_view parentName,
+			CppDeclKind kind,
+			std::u32string_view sig,
+			std::u32string_view typeText,
+			std::vector<Definition>& out,
+			uint8_t flags)
 		{
 			Definition d;
 			d.usr = UsrAppend(parentUsr, SigilOf(kind), name);
@@ -765,7 +827,7 @@ namespace Frostnux::Language::Cpp
 				else if (parts.front() > k && (IsPunct(parts.front() - 1, U".") || IsPunct(parts.front() - 1, U"->")))
 					blocked = true;
 
-				if (!blocked && name != U"operator" && name != U"sizeof" && name != U"decltype" && name != U"static_assert" && name != U"alignof" && name != U"alignas" && name != U"assert")
+				if (!blocked && !IsCallLikeKeyword(name))
 				{
 					const std::size_t close = MatchPair(paren, U'(', U')');
 					const std::size_t last = close >= Size() ? paren : close;

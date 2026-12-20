@@ -900,7 +900,9 @@ constexpr float kExpandDuration = 0.13f;
 
 		if (&node == m_HoveredNode)
 		{
-			if (ThemeManager::IsDarkTheme())
+			if (ThemeManager::IsContrastTheme())
+				Renderer2D::DrawRoundedQuad(x, rowY, width, m_LineHeight, 12.0f, 0.250f, 0.250f, 0.280f, 0.60f);
+			else if (ThemeManager::IsDarkTheme())
 				Renderer2D::DrawRoundedQuad(x, rowY, width, m_LineHeight, 12.0f, 0.2f, 0.2f, 0.2f, 0.5f);
 			else
 				Renderer2D::DrawRoundedQuad(x, rowY, width, m_LineHeight, 12.0f, 0.8f, 0.8f, 0.8f, 0.5f);
@@ -908,9 +910,11 @@ constexpr float kExpandDuration = 0.13f;
 
 		if (&node == m_SelectNode)
 		{
-			Renderer2D::DrawRoundedQuad(x, rowY, width, m_LineHeight, 12.0f, 0.5f, 0.5f, 0.5f, 0.5f);
+			const bool contrast = ThemeManager::IsContrastTheme();
+			Renderer2D::DrawRoundedQuad(x, rowY, width, m_LineHeight, 12.0f,
+				contrast ? 0.106f : 0.5f, contrast ? 0.310f : 0.5f, contrast ? 0.780f : 0.5f, contrast ? 0.85f : 0.5f);
 
-			float r = 0.7f, g = 0.7f, b = 0.7f, a = 1.0f;
+			float r = contrast ? 1.0f : 0.7f, g = contrast ? 1.0f : 0.7f, b = contrast ? 1.0f : 0.7f, a = 1.0f;
 			float thickness = 1.0f;
 
 			Renderer2D::DrawLine(x, rowY, x + width, rowY, thickness, r, g, b, a);
@@ -924,7 +928,8 @@ constexpr float kExpandDuration = 0.13f;
 
 		if (IsFolderLike(node))
 		{
-			if (ThemeManager::IsDarkTheme()) glColor4f(0.8f, 0.8f, 0.8f, 1.0f);
+			if (ThemeManager::IsContrastTheme()) glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+			else if (ThemeManager::IsDarkTheme()) glColor4f(0.8f, 0.8f, 0.8f, 1.0f);
 			else glColor4f(0.2f, 0.2f, 0.2f, 1.0f);
 
 			DrawTwisty(iconX + 4.0f, rowY + m_LineHeight * 0.5f, node.expandT);
@@ -960,7 +965,9 @@ constexpr float kExpandDuration = 0.13f;
 
 		if (TextRenderer::Get().IsInitialized())
 		{
-			if (ThemeManager::IsDarkTheme())
+			if (ThemeManager::IsContrastTheme())
+				TextRenderer::Get().DrawTextUTF8(node.name, textX + m_LineHeight, rowY + 2, 1.0f, 1.0f, 1.0f, 1.0f);
+			else if (ThemeManager::IsDarkTheme())
 				TextRenderer::Get().DrawTextUTF8(node.name, textX + m_LineHeight, rowY + 2, 0.9f, 0.9f, 0.9f, 1.0f);
 			else
 				TextRenderer::Get().DrawTextUTF8(node.name, textX + m_LineHeight, rowY + 2, 0.1f, 0.1f, 0.1f, 1.0f);
@@ -1080,7 +1087,7 @@ constexpr float kExpandDuration = 0.13f;
 		rot(cx + 2.0f, cy, x1, y1);
 		rot(cx - 3.0f, cy + 5.0f, x2, y2);
 
-		const float g = ThemeManager::IsDarkTheme() ? 0.8f : 0.2f;
+		const float g = ThemeManager::IsContrastTheme() ? 1.0f : (ThemeManager::IsDarkTheme() ? 0.8f : 0.2f);
 
 		Renderer2D::DrawLine(x0, y0, x1, y1, 1.5f, g, g, g, 1.0f);
 		Renderer2D::DrawLine(x1, y1, x2, y2, 1.5f, g, g, g, 1.0f);

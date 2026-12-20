@@ -129,6 +129,39 @@ namespace Frostnux {
 			}
 		}
 
+		[[nodiscard]] const std::vector<std::u32string>& pythonBuiltinFunctions()
+		{
+			static const std::vector<std::u32string> items =
+			{
+				U"abs", U"all", U"any", U"ascii", U"bin", U"breakpoint", U"bytearray",
+				U"callable", U"chr", U"classmethod", U"compile", U"complex", U"delattr",
+				U"dir", U"divmod", U"enumerate", U"eval", U"exec", U"filter", U"format",
+				U"frozenset", U"getattr", U"globals", U"hasattr", U"hash", U"help", U"hex",
+				U"id", U"input", U"isinstance", U"issubclass", U"iter", U"len", U"locals",
+				U"map", U"max", U"min", U"next", U"oct", U"open", U"ord", U"pow", U"print",
+				U"property", U"range", U"repr", U"reversed", U"round", U"setattr", U"slice",
+				U"sorted", U"staticmethod", U"sum", U"vars", U"zip",
+			};
+
+			return items;
+		}
+
+		[[nodiscard]] const std::vector<std::u32string>& pythonBuiltinTypes()
+		{
+			static const std::vector<std::u32string> items =
+			{
+				U"ArithmeticError", U"AssertionError", U"AttributeError", U"BaseException",
+				U"Exception", U"FileNotFoundError", U"ImportError", U"IndexError", U"KeyError",
+				U"KeyboardInterrupt", U"LookupError", U"MemoryError", U"NameError",
+				U"NotImplementedError", U"OSError", U"OverflowError", U"PermissionError",
+				U"RuntimeError", U"StopIteration", U"SyntaxError", U"TimeoutError",
+				U"TypeError", U"UnboundLocalError", U"UnicodeDecodeError",
+				U"UnicodeEncodeError", U"ValueError", U"ZeroDivisionError",
+			};
+
+			return items;
+		}
+
 		[[nodiscard]] int kindWeight(CompletionKind k)
 		{
 			switch (k)
@@ -256,7 +289,24 @@ namespace Frostnux {
 				result.items.push_back({ kw, kw,{}, classifyKeyword(kw, lang) });
 			}
 
-			auto all = symbols.allSymbols();
+			if (lang == Language::LangId::Python)
+		{
+			for (const auto& fn : pythonBuiltinFunctions())
+			{
+				if (!startsWith(fn, prefix)) continue;
+				if (alreadyContains(result.items, fn)) continue;
+				result.items.push_back({ fn, fn, {}, CompletionKind::Function });
+			}
+
+			for (const auto& tp : pythonBuiltinTypes())
+			{
+				if (!startsWith(tp, prefix)) continue;
+				if (alreadyContains(result.items, tp)) continue;
+				result.items.push_back({ tp, tp, {}, CompletionKind::Class });
+			}
+		}
+
+		auto all = symbols.allSymbols();
 			for (const auto* s : all)
 			{
 				if (!startsWith(s->name, prefix)) continue;

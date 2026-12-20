@@ -96,10 +96,11 @@ namespace Frostnux {
 
 			if (isDark)
 			{
-				bgColor = btn.hovered ? Color{ 0.22f, 0.36f, 0.55f, 1.0f } : Color{ 0.15f, 0.15f, 0.17f, 1.0f };
-				borderColor = { 0.35f, 0.35f, 0.40f, 1.0f };
-				labelColor = { 0.95f, 0.95f, 0.95f, 1.0f };
-				descColor = { 0.55f, 0.55f, 0.60f, 1.0f };
+				const bool contrast = ThemeManager::IsContrastTheme();
+				bgColor = contrast ? (btn.hovered ? Color{ 0.106f, 0.310f, 0.780f, 1.0f } : Color{ 0.040f, 0.040f, 0.045f, 1.0f }) : (btn.hovered ? Color{ 0.22f, 0.36f, 0.55f, 1.0f } : Color{ 0.15f, 0.15f, 0.17f, 1.0f });
+				borderColor = contrast ? Color{ 0.55f, 0.55f, 0.60f, 1.0f } : Color{ 0.35f, 0.35f, 0.40f, 1.0f };
+				labelColor = contrast ? Color{ 1.00f, 1.00f, 1.00f, 1.0f } : Color{ 0.95f, 0.95f, 0.95f, 1.0f };
+				descColor = contrast ? Color{ 0.80f, 0.80f, 0.82f, 1.0f } : Color{ 0.55f, 0.55f, 0.60f, 1.0f };
 			}
 			else
 			{

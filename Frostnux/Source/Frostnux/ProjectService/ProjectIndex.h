@@ -94,6 +94,7 @@ namespace Frostnux {
 		{
 			std::unordered_map<std::string, std::shared_ptr<SymbolIndex>>	m_Indices;
 			std::unordered_map<std::string, std::vector<std::string>>		m_Includes;
+			std::unordered_map<std::string, std::vector<std::string>>	m_Stars;
 			std::unordered_map<std::u32string, std::vector<std::string>>	m_NameToFiles;
 			Semantic::UsrIndex												m_Usr;
 		};
@@ -101,8 +102,9 @@ namespace Frostnux {
 		void ScanDir(const std::string& dir, Data& out) const;
 		void SeedStd(Data& out) const;
 		void IndexFileInto(const std::string& path, Data& out) const;
-		std::vector<Language::Definition> IndexDefs(const std::string& path, std::u32string_view text, std::vector<std::string>& includes, bool withBodies) const;
+		std::vector<Language::Definition> IndexDefs(const std::string& path, std::u32string_view text, std::vector<std::string>& includes, bool withBodies, std::vector<Language::ImportSpec>* importsOut = nullptr) const;
 		void IndexUsrFile(const std::string& path, std::u32string_view text, std::vector<std::string>& includes, Data& out, bool withBodies = false) const;
+		void ExpandStars(Data& out) const;
 		void RemoveFileFrom(const std::string& path, Data& out) const;
 		void BodyLoop();
 

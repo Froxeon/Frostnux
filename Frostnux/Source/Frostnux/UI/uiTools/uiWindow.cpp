@@ -86,12 +86,6 @@ namespace Frostnux {
 	void uiWindow::DrawContent()
 	{
 		auto& app = Application::Get();
-		const int width = app.GetWindow().GetWidth();
-		const int height = app.GetWindow().GetHeight();
-		if (width == 0 || height == 0) return;
-
-		glViewport(0, 0, width, height);
-
 		float s = DockSystem::Get().GetDpiScale();
 		float titleH = 35.0f * s;
 		float closeBtnSize = m_CloseButtonSize * s;
@@ -302,6 +296,7 @@ namespace Frostnux {
 
 					if (inClose)
 					{
+						e.m_Handled = true;
 						m_IsVisible = false;
 						if (m_IsDocked) DockSystem::Get().UndockWindow(this);
 						handled = true;

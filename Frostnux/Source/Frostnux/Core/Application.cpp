@@ -179,6 +179,13 @@ namespace Frostnux {
 			if (deltaTime > 0.1f) deltaTime = 0.1f;
 			lastTime = currentTime;
 
+			if (auto* native = static_cast<GLFWwindow*>(m_MainWindow->GetNativeWindow()))
+			{
+				int fbW = 0, fbH = 0;
+				glfwGetFramebufferSize(native, &fbW, &fbH);
+				if (fbW > 0 && fbH > 0) glViewport(0, 0, fbW, fbH);
+			}
+
 			auto [r, g, b] = ThemeManager::GetBGColor();
 			glClearColor(r, g, b, 1.0f);
 			glClear(GL_COLOR_BUFFER_BIT);

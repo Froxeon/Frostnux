@@ -12,7 +12,9 @@ namespace Frostnux
 		Iron,
 		// Light
 		Paper,
-		Frost
+		Frost,
+		// High contrast
+		Contrast
 	};
 
 	class ThemeManager
@@ -20,7 +22,8 @@ namespace Frostnux
 	public:
 		static Theme GetCurrentTheme() { return s_CurrentTheme; }
 		static void SetTheme(Theme theme) { s_CurrentTheme = theme; }
-		static bool IsDarkTheme() { return (s_CurrentTheme == Theme::Dark || s_CurrentTheme == Theme::Iron); }
+		static bool IsDarkTheme() { return (s_CurrentTheme == Theme::Dark || s_CurrentTheme == Theme::Iron || s_CurrentTheme == Theme::Contrast); }
+		static bool IsContrastTheme() { return s_CurrentTheme == Theme::Contrast; }
 		static std::tuple<float, float, float> GetBGColor()
 		{
 			switch (s_CurrentTheme)
@@ -33,6 +36,8 @@ namespace Frostnux
 				return { 0.87f, 0.87f, 0.9f };
 			case Theme::Iron:
 				return { 0.01f, 0.03f, 0.07f };
+			case Theme::Contrast:
+				return { 0.0f, 0.0f, 0.0f };
 			}
 			return { 0.0f, 0.0f, 0.0f };
 		}
@@ -44,10 +49,11 @@ namespace Frostnux
 			case Theme::Paper:  return "Paper";
 			case Theme::Frost:  return "Frost";
 			case Theme::Iron:   return "Iron";
+			case Theme::Contrast: return "Contrast";
 			}
 			return "Unknown";
 		}
-		static int GetThemeCount() { return 4; }
+		static int GetThemeCount() { return 5; }
 	private:
 		ThemeManager() = default;
 

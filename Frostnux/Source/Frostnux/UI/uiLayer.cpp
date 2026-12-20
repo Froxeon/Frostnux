@@ -391,7 +391,7 @@ namespace Frostnux
 	{
 		auto& app = Application::Get();
 
-		s_DpiScale = std::max(app.GetWindow().GetContentScaleX(), app.GetWindow().GetContentScaleY());
+		s_DpiScale = 1.0f;
 		FX_CORE_INFO("DPI Scale: {}", s_DpiScale);
 
 		int width = app.GetWindow().GetWidth();

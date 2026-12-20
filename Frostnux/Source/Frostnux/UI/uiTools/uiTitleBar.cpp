@@ -307,6 +307,7 @@ namespace Frostnux
 				addThemeItem(Theme::Paper, j.value("Paper", "Paper"), "");
 				addThemeItem(Theme::Iron, j.value("Iron", "Iron"), "");
 				addThemeItem(Theme::Frost, j.value("Frost", "Frost"), "");
+				addThemeItem(Theme::Contrast, j.value("Contrast", "Contrast"), "");
 
 				std::vector<PopupMenu::Item> mainMenu;
 

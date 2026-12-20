@@ -2,7 +2,7 @@
 #include "Frostnux/ProjectService/ProjectIndex.h"
 #include "Frostnux/Language/LanguageRegistry.h"
 #include "Frostnux/Language/FileTable.h"
-#include "Frostnux/Language/Cpp/DeclarationParser.h"
+#include "Frostnux/Language/Usr.h"
 #include "Frostnux/Semantic/MemberResolver.h"
 #include "Frostnux/Semantic/StdLibrary.h"
 #include <filesystem>
@@ -99,13 +99,16 @@ namespace Frostnux {
 			return ext == ".h" || ext == ".hpp" || ext == ".hxx" || ext == ".hh";
 		}
 
-		int RankOf(const Semantic::UsrEntry& e, const std::string& fromKey)
+		int RankOf(const Semantic::UsrEntry& e, const std::string& fromKey, const std::unordered_set<std::string>& imports)
 		{
 			if (e.kind == Language::SymbolKind::Alias)
 				return 8;
 
 			if (!fromKey.empty() && e.path == fromKey)
 				return 0;
+
+			if (imports.count(e.path))
+				return 1;
 
 			const bool body = e.hasBody;
 
@@ -259,6 +262,8 @@ namespace Frostnux {
 				IndexFileInto(path, m_Data);
 
 			m_PendingReindex.clear();
+
+			ExpandStars(m_Data);
 		}
 
 		WarmBodies();
@@ -291,6 +296,8 @@ namespace Frostnux {
 						IndexFileInto(path, m_Data);
 
 					m_PendingReindex.clear();
+
+				ExpandStars(m_Data);
 				}
 
 				m_Scanning.store(false, std::memory_order_release);
@@ -340,6 +347,7 @@ namespace Frostnux {
 		{
 			std::unique_lock<std::shared_mutex> lock(m_Mutex);
 			IndexFileInto(key, m_Data);
+			ExpandStars(m_Data);
 			m_BodyFiles.erase(key);
 		}
 
@@ -483,7 +491,8 @@ namespace Frostnux {
 		const std::u32string text = utf8_to_u32(content);
 
 		std::vector<std::string> includes;
-		std::vector<Language::Definition> defs = IndexDefs(key, text, includes, false);
+		std::vector<Language::ImportSpec> imports;
+		std::vector<Language::Definition> defs = IndexDefs(key, text, includes, false, &imports);
 
 		auto idx = std::make_shared<SymbolIndex>();
 		idx->rebuild(defs);
@@ -496,9 +505,15 @@ namespace Frostnux {
 		out.m_Usr.AddFile(key, std::move(defs));
 		out.m_Indices[key] = std::move(idx);
 		out.m_Includes[key] = std::move(includes);
+
+		for (const auto& spec : imports)
+		{
+			if (spec.star && !spec.module.empty())
+				out.m_Stars[key].push_back(spec.module);
+		}
 	}
 
-	std::vector<Language::Definition> ProjectIndex::IndexDefs(const std::string& path, std::u32string_view text, std::vector<std::string>& includes, bool withBodies) const
+	std::vector<Language::Definition> ProjectIndex::IndexDefs(const std::string& path, std::u32string_view text, std::vector<std::string>& includes, bool withBodies, std::vector<Language::ImportSpec>* importsOut) const
 	{
 		Language::IndexRequest request;
 		request.path = path;
@@ -506,6 +521,7 @@ namespace Frostnux {
 		request.text = text;
 		request.indexBodies = withBodies;
 		request.includesOut = &includes;
+		request.importsOut = importsOut;
 
 		if (!m_Root.empty())
 			request.includeDirs.emplace_back(m_Root);
@@ -529,6 +545,86 @@ namespace Frostnux {
 	{
 		std::vector<Language::Definition> defs = IndexDefs(path, text, includes, withBodies);
 		out.m_Usr.AddFile(path, std::move(defs));
+	}
+
+	void ProjectIndex::ExpandStars(Data& out) const
+	{
+		if (out.m_Stars.empty())
+			return;
+
+		for (const auto& entry : out.m_Stars)
+		{
+			const std::string& path = entry.first;
+
+			std::vector<const Semantic::UsrEntry*> own;
+			out.m_Usr.CollectFileEntries(path, own);
+
+			std::u32string fileModuleUsr;
+			std::u32string fileModuleQual;
+
+			for (const auto* e : own)
+			{
+				if (e->kind == Language::SymbolKind::Module)
+				{
+					fileModuleUsr = e->usr;
+					fileModuleQual = e->qualifiedName;
+				}
+			}
+
+			if (fileModuleUsr.empty())
+				continue;
+
+			std::unordered_set<std::u32string> present;
+
+			for (const auto* e : own)
+				present.insert(e->name);
+
+			std::vector<Language::Definition> added;
+
+			for (const auto& module : entry.second)
+			{
+				const std::u32string moduleWide(module.begin(), module.end());
+
+				const Semantic::UsrEntry* target = out.m_Usr.FindQualified(moduleWide);
+
+				if (!target)
+					continue;
+
+				const std::vector<Semantic::UsrEntry>* children = out.m_Usr.ChildrenOf(target->usr);
+
+				if (!children)
+					continue;
+
+				for (const auto& child : *children)
+				{
+					if (child.name.empty() || child.name[0] == U'_')
+						continue;
+
+					if (child.kind == Language::SymbolKind::Module)
+						continue;
+
+					if (!present.insert(child.name).second)
+						continue;
+
+					const std::u32string usr = Language::UsrAppend(fileModuleUsr, Language::UsrSigil::Alias, child.name);
+
+					if (out.m_Usr.BestDefinition(usr, path) != nullptr)
+						continue;
+
+					Language::Definition d;
+					d.usr = usr;
+					d.parentUsr = fileModuleUsr;
+					d.qualifiedName = fileModuleQual.empty() ? child.name : fileModuleQual + U"." + child.name;
+					d.typeText = moduleWide + U"." + child.name;
+					d.kind = Language::SymbolKind::Alias;
+
+					added.push_back(std::move(d));
+				}
+			}
+
+			if (!added.empty())
+				out.m_Usr.AppendFile(path, std::move(added));
+		}
 	}
 
 	void ProjectIndex::RemoveFile(const std::string& path)
@@ -558,6 +654,7 @@ namespace Frostnux {
 			out.m_Indices.erase(it);
 		}
 		out.m_Includes.erase(key);
+		out.m_Stars.erase(key);
 		out.m_Usr.RemoveFile(key);
 	}
 
@@ -634,6 +731,14 @@ namespace Frostnux {
 
 		std::shared_lock<std::shared_mutex> lock(m_Mutex);
 
+		std::unordered_set<std::string> imports;
+		{
+			auto it = m_Data.m_Includes.find(fromKey);
+
+			if (it != m_Data.m_Includes.end())
+				imports.insert(it->second.begin(), it->second.end());
+		}
+
 		const std::vector<Semantic::UsrHit> hits = m_Data.m_Usr.FindByName(name, fromKey, 64);
 
 		std::vector<std::pair<int, const Semantic::UsrEntry*>> ranked;
@@ -644,7 +749,7 @@ namespace Frostnux {
 			if (!h.entry)
 				continue;
 
-			ranked.emplace_back(RankOf(*h.entry, fromKey), h.entry);
+			ranked.emplace_back(RankOf(*h.entry, fromKey, imports), h.entry);
 		}
 
 		std::stable_sort(ranked.begin(), ranked.end(),
@@ -726,6 +831,28 @@ namespace Frostnux {
 			}
 		}
 
+		auto imports = m_Data.m_Includes.find(std::string(fromFile));
+
+		if (imports != m_Data.m_Includes.end())
+		{
+			for (const auto& path : imports->second)
+			{
+				auto ij = m_Data.m_Indices.find(path);
+
+				if (ij == m_Data.m_Indices.end() || !ij->second)
+					continue;
+
+				const int scope = ij->second->findScope(qualified);
+
+				if (scope >= 0)
+				{
+					ref.owner = ij->second;
+					ref.scope = scope;
+					return ref;
+				}
+			}
+		}
+
 		for (const auto& entry : m_Data.m_Indices)
 		{
 			if (!entry.second || entry.first == fromFile)
@@ -777,9 +904,33 @@ namespace Frostnux {
 				collect(it->second);
 		}
 
+		std::unordered_set<std::string> imports;
+
+		if (!fromFile.empty())
+		{
+			auto it = m_Data.m_Includes.find(std::string(fromFile));
+
+			if (it != m_Data.m_Includes.end())
+			{
+				for (const auto& path : it->second)
+				{
+					auto ij = m_Data.m_Indices.find(path);
+
+					if (ij == m_Data.m_Indices.end())
+						continue;
+
+					imports.insert(path);
+					collect(ij->second);
+				}
+			}
+		}
+
 		for (const auto& entry : m_Data.m_Indices)
 		{
 			if (entry.first == fromFile)
+				continue;
+
+			if (imports.count(entry.first))
 				continue;
 
 			collect(entry.second);

@@ -116,7 +116,7 @@ namespace Frostnux {
 		glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 5);
 		glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 		glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
-		glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
+		glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_FALSE);
 
 		m_CursorArrow = glfwCreateStandardCursor(GLFW_ARROW_CURSOR);
 		m_CursorHResize = glfwCreateStandardCursor(GLFW_HRESIZE_CURSOR);
@@ -131,7 +131,29 @@ namespace Frostnux {
 		{
 			sharedContext = static_cast<GLFWwindow*>(app->GetWindowPointer()->GetNativeWindow());
 		}
-		m_Window = glfwCreateWindow((int)props.Width, (int)props.Height, m_Data.Title.c_str(), nullptr, sharedContext);
+
+		unsigned int windowWidth = props.Width;
+		unsigned int windowHeight = props.Height;
+		int workX = 0, workY = 0, workW = 0, workH = 0;
+
+		if (GLFWmonitor* monitor = glfwGetPrimaryMonitor())
+		{
+			glfwGetMonitorWorkarea(monitor, &workX, &workY, &workW, &workH);
+
+			if (workW > 0 && workH > 0)
+			{
+				if (windowWidth > static_cast<unsigned int>(workW))
+					windowWidth = static_cast<unsigned int>(workW);
+
+				if (windowHeight > static_cast<unsigned int>(workH))
+					windowHeight = static_cast<unsigned int>(workH);
+
+				m_Data.Width = windowWidth;
+				m_Data.Height = windowHeight;
+			}
+		}
+
+		m_Window = glfwCreateWindow((int)windowWidth, (int)windowHeight, m_Data.Title.c_str(), nullptr, sharedContext);
 		if (!m_Window)
 		{
 			FX_CORE_FATAL("Failed to create GLFW window!");
@@ -142,6 +164,14 @@ namespace Frostnux {
 		FX_CORE_ASSERT(status, "Could not initialize Glad!");
 		glfwSetWindowUserPointer(m_Window, &m_Data);
 		SetVSync(true);
+
+		if (workW > 0 && workH > 0)
+		{
+			const int posX = workX + (workW - (int)windowWidth) / 2;
+			const int posY = workY + (workH - (int)windowHeight) / 2;
+
+			glfwSetWindowPos(m_Window, posX, posY);
+		}
 
 #ifdef FX_PLATFORM_WINDOWS
 		{
@@ -314,12 +344,18 @@ namespace Frostnux {
 
 	unsigned int WindowsWindow::GetWidth() const
 	{
-		return m_Data.Width;
+		int width = 0, height = 0;
+		glfwGetFramebufferSize(m_Window, &width, &height);
+
+		return width > 0 ? static_cast<unsigned int>(width) : m_Data.Width;
 	}
 
 	unsigned int WindowsWindow::GetHeight() const
 	{
-		return m_Data.Height;
+		int width = 0, height = 0;
+		glfwGetFramebufferSize(m_Window, &width, &height);
+
+		return height > 0 ? static_cast<unsigned int>(height) : m_Data.Height;
 	}
 
 	void WindowsWindow::SetEventCallback(const EventCallbackFn& callback)

@@ -103,8 +103,8 @@ namespace Frostnux {
 				m_Settings.fontSize = j.value("fontSize", 24);
 				s_FontSize = (float)m_Settings.fontSize;
 				m_Settings.recentFiles = j.value("recentFiles", std::vector<std::string>{});
-						m_Settings.WindowWidth = j.value("WindowWidth", 1920);
-				m_Settings.WindowHeight = j.value("WindowHeight", 1080);
+						m_Settings.WindowWidth = j.value("WindowWidth", 1400);
+				m_Settings.WindowHeight = j.value("WindowHeight", 900);
 				m_Settings.IsMaximize = j.value("IsMaximize", false);
 			}
 			catch (const std::exception& e)

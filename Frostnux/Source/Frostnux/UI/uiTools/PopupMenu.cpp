@@ -19,12 +19,23 @@ namespace Frostnux {
 		return instance;
 	}
 
-	static constexpr float kRowH = 24.0f;
 	static constexpr float kPadX = 12.0f;
 	static constexpr float kMinW = 160.0f;
 	static constexpr float kSepH = 6.0f;
 
 	namespace {
+
+		float RowHeight()
+		{
+			const float fontH = TextRenderer::Get().GetTextHeight();
+			return std::max(20.0f, fontH) + 10.0f;
+		}
+
+		float RowTextY(float rowY)
+		{
+			const float fontH = std::max(20.0f, TextRenderer::Get().GetTextHeight());
+			return rowY + (RowHeight() - fontH) * 0.5f;
+		}
 
 		void MeasureMenu(const std::vector<PopupMenu::Item>& items, float& outW, float& outH)
 		{
@@ -38,7 +49,7 @@ namespace Frostnux {
 				float rowW = tw + sw + kPadX * 3 + 40.0f;
 				if (!it.submenu.empty()) rowW += 16.0f;
 				if (rowW > w) w = rowW;
-				h += kRowH;
+				h += RowHeight();
 			}
 			outW = w;
 			outH = h;
@@ -129,8 +140,8 @@ namespace Frostnux {
 			{
 				const auto& it = m_Items[i];
 				if (it.separator) { y += kSepH; continue; }
-				if (my >= y && my < y + kRowH) { idx = i; break; }
-				y += kRowH;
+				if (my >= y && my < y + RowHeight()) { idx = i; break; }
+				y += RowHeight();
 			}
 
 			if (idx != m_Hovered)
@@ -148,7 +159,7 @@ namespace Frostnux {
 					for (int i = 0; i < idx; ++i)
 					{
 						if (m_Items[i].separator) itemY += kSepH;
-						else itemY += kRowH;
+						else itemY += RowHeight();
 					}
 					m_Submenu->Open(m_X + m_W - 4.0f, itemY, m_Items[idx].submenu);
 					m_SubmenuOwner = idx;
@@ -239,6 +250,16 @@ namespace Frostnux {
 		Color textDim = isDark ? Color{ 0.55f, 0.55f, 0.60f, 1.0f } : Color{ 0.45f, 0.45f, 0.45f, 1.0f };
 		Color textDisabled = isDark ? Color{ 0.45f, 0.45f, 0.45f, 1.0f } : Color{ 0.65f, 0.65f, 0.65f, 1.0f };
 
+		if (ThemeManager::IsContrastTheme())
+		{
+			bgColor = Color{ 0.020f, 0.020f, 0.020f, 0.98f };
+			borderColor = Color{ 0.550f, 0.550f, 0.600f, 1.0f };
+			hoverColor = Color{ 0.106f, 0.310f, 0.780f, 1.0f };
+			textNormal = Color{ 1.000f, 1.000f, 1.000f, 1.0f };
+			textDim = Color{ 0.800f, 0.800f, 0.820f, 1.0f };
+			textDisabled = Color{ 0.550f, 0.550f, 0.550f, 1.0f };
+		}
+
 		Renderer2D::DrawRoundedQuad(m_X - 1, m_Y - 1, m_W + 2, m_H + 2, 12.0f, borderColor.r, borderColor.g, borderColor.b, borderColor.a);
 		Renderer2D::DrawRoundedQuad(m_X, m_Y, m_W, m_H, 12.0f, bgColor.r, bgColor.g, bgColor.b, bgColor.a);
 
@@ -256,27 +277,27 @@ namespace Frostnux {
 
 			if (i == m_Hovered && it.enabled && !it.isHeader)
 			{
-				Renderer2D::DrawRoundedQuad(m_X + 2, y, m_W - 4, kRowH, 12.0f, hoverColor.r, hoverColor.g, hoverColor.b, hoverColor.a);
+				Renderer2D::DrawRoundedQuad(m_X + 2, y, m_W - 4, RowHeight(), 12.0f, hoverColor.r, hoverColor.g, hoverColor.b, hoverColor.a);
 			}
 
 			Color c = textNormal;
 			if (it.isHeader) c = textDim;
 			else if (!it.enabled) c = textDisabled;
 
-			TextRenderer::Get().DrawTextUTF8(it.label, m_X + kPadX, y + 4.0f, c.r, c.g, c.b, c.a);
+			TextRenderer::Get().DrawTextUTF8(it.label, m_X + kPadX, RowTextY(y), c.r, c.g, c.b, c.a);
 
 			if (!it.shortcut.empty())
 			{
 				const float sw = TextRenderer::Get().GetTextWidth(it.shortcut);
-				TextRenderer::Get().DrawTextUTF8(it.shortcut, m_X + m_W - sw - kPadX - (it.submenu.empty() ? 0.0f : 14.0f), y + 4.0f, textDim.r, textDim.g, textDim.b, textDim.a);
+				TextRenderer::Get().DrawTextUTF8(it.shortcut, m_X + m_W - sw - kPadX - (it.submenu.empty() ? 0.0f : 14.0f), RowTextY(y), textDim.r, textDim.g, textDim.b, textDim.a);
 			}
 
 			if (!it.submenu.empty())
 			{
-				Renderer2D::DrawTriangle(m_X + m_W - 12, y + kRowH * 0.5f - 4.0f, m_X + m_W - 12, y + kRowH * 0.5f + 4.0f, m_X + m_W - 6, y + kRowH * 0.5f, textDim.r, textDim.g, textDim.b, 1.0f);
+				Renderer2D::DrawTriangle(m_X + m_W - 12, y + RowHeight() * 0.5f - 4.0f, m_X + m_W - 12, y + RowHeight() * 0.5f + 4.0f, m_X + m_W - 6, y + RowHeight() * 0.5f, textDim.r, textDim.g, textDim.b, 1.0f);
 			}
 
-			y += kRowH;
+			y += RowHeight();
 		}
 
 		if (m_Submenu && m_Submenu->IsOpen())

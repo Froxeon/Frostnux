@@ -255,8 +255,9 @@ namespace Frostnux {
 		uiWindow::DrawContent();
 
 		bool isDark = ThemeManager::IsDarkTheme();
+		const bool hc = ThemeManager::IsContrastTheme();
 
-		Renderer2D::DrawRoundedQuad(m_RectX + 1, m_RectY + 30, m_RectWidth - 2, m_RectHeight - 31, 12.0f, isDark ? 0.1f : 0.95f, isDark ? 0.1f : 0.95f, isDark ? 0.1f : 0.95f, 1.0f);
+		Renderer2D::DrawRoundedQuad(m_RectX + 1, m_RectY + 30, m_RectWidth - 2, m_RectHeight - 31, 12.0f, hc ? 0.020f : (isDark ? 0.1f : 0.95f), hc ? 0.020f : (isDark ? 0.1f : 0.95f), hc ? 0.020f : (isDark ? 0.1f : 0.95f), 1.0f);
 
 		float contentX = m_RectX + 5;
 		float contentY = m_RectY + 30;
@@ -291,8 +292,8 @@ namespace Frostnux {
 		float startY = contentY - m_ScrollY;
 		float startX = contentX - m_ScrollX;
 
-		Color textColor = isDark ? Color{ 0.8f, 0.8f, 0.8f, 1.0f } : Color{ 0.2f, 0.2f, 0.2f, 1.0f };
-		Color selColor = isDark ? Color{ 0.2f, 0.4f, 0.6f, 0.5f } : Color{ 0.6f, 0.8f, 1.0f, 0.5f };
+		Color textColor = hc ? Color{ 1.0f, 1.0f, 1.0f, 1.0f } : (isDark ? Color{ 0.8f, 0.8f, 0.8f, 1.0f } : Color{ 0.2f, 0.2f, 0.2f, 1.0f });
+		Color selColor = hc ? Color{ 0.106f, 0.310f, 0.780f, 0.85f } : (isDark ? Color{ 0.2f, 0.4f, 0.6f, 0.5f } : Color{ 0.6f, 0.8f, 1.0f, 0.5f });
 
 		OutPos selStart = std::min(m_SelAnchor, m_SelActive);
 		OutPos selEnd = std::max(m_SelAnchor, m_SelActive);

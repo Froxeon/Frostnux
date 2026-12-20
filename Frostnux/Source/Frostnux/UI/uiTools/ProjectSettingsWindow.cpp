@@ -59,6 +59,7 @@ namespace Frostnux {
 		float navW = 150.0f;
 		bool isDark = ThemeManager::IsDarkTheme();
 		Color navBg = isDark ? Color{ 0.12f, 0.12f, 0.14f, 1.0f } : Color{ 0.90f, 0.90f, 0.92f, 1.0f };
+		if (ThemeManager::IsContrastTheme()) navBg = Color{ 0.020f, 0.020f, 0.024f, 1.0f };
 		Renderer2D::DrawRoundedQuad(startX, startY, navW, totalH, 12.0f, navBg.r, navBg.g, navBg.b, navBg.a);
 
 		std::string tabs[] = { j.value("General", "General"), j.value("Compiler", "Compiler"), j.value("Linker", "Linker")};
@@ -232,6 +233,7 @@ namespace Frostnux {
 		for (size_t i = 0; i < list.size(); ++i)
 		{
 			Color bg = isDark ? Color{ 0.15f, 0.15f, 0.17f, 1.0f } : Color{ 0.92f, 0.92f, 0.94f, 1.0f };
+			if (ThemeManager::IsContrastTheme()) bg = Color{ 0.040f, 0.040f, 0.045f, 1.0f };
 			Renderer2D::DrawRoundedQuad(x, rowY, w - 40, 28, 12.0f, bg.r, bg.g, bg.b, bg.a);
 
 			TextRenderer::Get().DrawTextUTF8(list[i], x + 10, rowY + 5, 0.9f, 0.9f, 0.9f, 1);

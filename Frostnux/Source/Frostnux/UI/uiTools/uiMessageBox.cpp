@@ -116,7 +116,7 @@ namespace Frostnux {
 			std::string confirmText = j.value("Confirm", "Confirm");
 			float textW = TextRenderer::Get().GetTextWidth(confirmText);
 			float textX = confirmX + (btnW - textW) * 0.5f;
-			TextRenderer::Get().DrawTextUTF8(confirmText, textX, btnY + 10, 1.0f, 1.0f, 1.0f, 1.0f);
+			TextRenderer::Get().DrawTextUTF8(confirmText, textX, btnY + (btnH - TextRenderer::Get().GetTextHeight()) * 0.5f, 1.0f, 1.0f, 1.0f, 1.0f);
 		}
 
 		if (hasDiscard)
@@ -127,7 +127,7 @@ namespace Frostnux {
 				std::string discardText = j.value("Discard", "Don't Save");
 				float textW = TextRenderer::Get().GetTextWidth(discardText);
 				float textX = discardX + (btnW - textW) * 0.5f;
-				TextRenderer::Get().DrawTextUTF8(discardText, textX, btnY + 10, 1.0f, 1.0f, 1.0f, 1.0f);
+				TextRenderer::Get().DrawTextUTF8(discardText, textX, btnY + (btnH - TextRenderer::Get().GetTextHeight()) * 0.5f, 1.0f, 1.0f, 1.0f, 1.0f);
 			}
 		}
 
@@ -137,7 +137,7 @@ namespace Frostnux {
 			std::string cancelText = j.value("Cancel", "Cancel");
 			float textW = TextRenderer::Get().GetTextWidth(cancelText);
 			float textX = cancelX + (btnW - textW) * 0.5f;
-			TextRenderer::Get().DrawTextUTF8(cancelText, textX, btnY + 10, 1.0f, 1.0f, 1.0f, 1.0f);
+			TextRenderer::Get().DrawTextUTF8(cancelText, textX, btnY + (btnH - TextRenderer::Get().GetTextHeight()) * 0.5f, 1.0f, 1.0f, 1.0f, 1.0f);
 		}
 	}
 

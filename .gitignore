@@ -4,6 +4,7 @@
 Binaries/
 Binaries-Intermediates/
 Sandbox/config/
+Sandbox/logs
 
 # Files
 *.vcxproj

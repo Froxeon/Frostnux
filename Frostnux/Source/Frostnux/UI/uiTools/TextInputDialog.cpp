@@ -14,6 +14,21 @@
 
 namespace Frostnux {
 
+	void TextInputDialog::ComputeLayout()
+	{
+		auto& tr = TextRenderer::Get();
+		const float fontH = std::max(20.0f, tr.GetTextHeight());
+		m_W = std::max(400.0f, std::max(tr.GetTextWidth(m_Title), tr.GetTextWidth(m_Tip)) + 44.0f);
+		m_TitleY = 18.0f;
+		m_InputY = m_TitleY + fontH + 16.0f;
+		m_InputH = fontH + 12.0f;
+		m_TipY = m_InputY + m_InputH + 16.0f;
+		m_H = m_TipY + fontH + 18.0f;
+
+		auto& app = Application::Get();
+		m_X = (app.GetWindow().GetWidth() - m_W) / 2.0f;
+		m_Y = (app.GetWindow().GetHeight() - m_H) / 2.0f;
+	}
 	TextInputDialog& TextInputDialog::Get()
 	{
 		static TextInputDialog instance;
@@ -28,9 +43,8 @@ namespace Frostnux {
 		m_OnConfirm = std::move(onConfirm);
 		m_IsOpen = true;
 
-		auto& app = Application::Get();
-		m_X = (app.GetWindow().GetWidth() - m_W) / 2.0f;
-		m_Y = (app.GetWindow().GetHeight() - m_H) / 2.0f;
+		m_Tip = LanguageManager::GetText().value("Input Tip", "Press Enter to confirm, Esc to cancel.");
+		ComputeLayout();
 	}
 
 	void TextInputDialog::Close()
@@ -117,6 +131,9 @@ namespace Frostnux {
 
 		const nlohmann::json& j = LanguageManager::GetText();
 
+		m_Tip = j.value("Input Tip", "Press Enter to confirm, Esc to cancel.");
+		ComputeLayout();
+
 		bool isDark = ThemeManager::IsDarkTheme();
 		Color bg = isDark ? Color{ 0.16f, 0.16f, 0.18f, 1.0f } : Color{ 0.95f, 0.95f, 0.97f, 1.0f };
 		Color border = isDark ? Color{ 0.35f, 0.35f, 0.40f, 1.0f } : Color{ 0.70f, 0.70f, 0.75f, 1.0f };
@@ -124,23 +141,34 @@ namespace Frostnux {
 		Color textCol = isDark ? Color{ 0.90f, 0.90f, 0.90f, 1.0f } : Color{ 0.10f, 0.10f, 0.10f, 1.0f };
 		Color textDim = isDark ? Color{ 0.50f, 0.50f, 0.50f, 1.0f } : Color{ 0.40f, 0.40f, 0.40f, 1.0f };
 
+		if (ThemeManager::IsContrastTheme())
+		{
+			bg = Color{ 0.020f, 0.020f, 0.020f, 1.0f };
+			border = Color{ 0.550f, 0.550f, 0.600f, 1.0f };
+			inputBg = Color{ 0.080f, 0.080f, 0.090f, 1.0f };
+			textCol = Color{ 1.000f, 1.000f, 1.000f, 1.0f };
+			textDim = Color{ 0.800f, 0.800f, 0.820f, 1.0f };
+		}
+
 		Renderer2D::DrawRoundedQuad(m_X - 2, m_Y - 2, m_W + 4, m_H + 4, 12.0f, border.r, border.g, border.b, border.a);
 		Renderer2D::DrawRoundedQuad(m_X, m_Y, m_W, m_H, 12.0f, bg.r, bg.g, bg.b, bg.a);
 
-		TextRenderer::Get().DrawTextUTF8(m_Title, m_X + 20, m_Y + 20, textCol.r, textCol.g, textCol.b, textCol.a);
+		TextRenderer::Get().DrawTextUTF8(m_Title, m_X + 20, m_Y + m_TitleY, textCol.r, textCol.g, textCol.b, textCol.a);
 
-		float inputY = m_Y + 60;
-		Renderer2D::DrawRoundedQuad(m_X + 20, inputY, m_W - 40, 30.0f, 12.0f, inputBg.r, inputBg.g, inputBg.b, inputBg.a);
+		const float fontH = std::max(20.0f, TextRenderer::Get().GetTextHeight());
+		float inputY = m_Y + m_InputY;
+		const float inputTextY = inputY + (m_InputH - fontH) * 0.5f;
+		Renderer2D::DrawRoundedQuad(m_X + 20, inputY, m_W - 40, m_InputH, 12.0f, inputBg.r, inputBg.g, inputBg.b, inputBg.a);
 
-		TextRenderer::Get().DrawTextUTF8(m_Text, m_X + 25, inputY + 8, textCol.r, textCol.g, textCol.b, textCol.a);
+		TextRenderer::Get().DrawTextUTF8(m_Text, m_X + 25, inputTextY, textCol.r, textCol.g, textCol.b, textCol.a);
 
 		float caretX = m_X + 25 + TextRenderer::Get().GetTextWidth(m_Text.substr(0, m_Caret));
 		if (std::fmod(glfwGetTime(), 1.0) < 0.5)
 		{
-			Renderer2D::DrawRoundedQuad(caretX, inputY + 6.0f, 2.0f, 20.0f, 12.0f, textCol.r, textCol.g, textCol.b, textCol.a);
+			Renderer2D::DrawRoundedQuad(caretX, inputTextY, 2.0f, fontH, 12.0f, textCol.r, textCol.g, textCol.b, textCol.a);
 		}
 
-		TextRenderer::Get().DrawTextUTF8(j.value("Input Tip", "Press Enter to confirm, Esc to cancel."), m_X + 20, m_Y + 110, textDim.r, textDim.g, textDim.b, textDim.a);
+		TextRenderer::Get().DrawTextUTF8(m_Tip, m_X + 20, m_Y + m_TipY, textDim.r, textDim.g, textDim.b, textDim.a);
 	}
 
 }

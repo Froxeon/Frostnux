@@ -12,9 +12,9 @@
 
 namespace Frostnux {
 
-	static constexpr float kBtnH = 26.0f;
+	static float BtnH() { return std::max(26.0f, TextRenderer::Get().GetTextHeight() + 8.0f); }
 	static constexpr float kBtnPad = 6.0f;
-	static constexpr float kRowH = 20.0f;
+	static float RowH() { return std::max(20.0f, TextRenderer::Get().GetTextHeight() + 6.0f); }
 
 	DebugPanel::DebugPanel(const std::string& name, IDebugger* dbg)
 		: uiWindow(name), m_Debugger(dbg)
@@ -56,7 +56,8 @@ namespace Frostnux {
 
 		bool isDark = ThemeManager::IsDarkTheme();
 		Color bg = isDark ? Color{ 0.13f,0.13f,0.15f,1 } : Color{ 0.92f,0.92f,0.94f,1 };
-		Renderer2D::DrawRoundedQuad(x, y, w, kBtnH + 8, 3.0f, bg.r, bg.g, bg.b, bg.a);
+		if (ThemeManager::IsContrastTheme()) bg = Color{ 0.030f,0.030f,0.034f,1 };
+		Renderer2D::DrawRoundedQuad(x, y, w, BtnH() + 8, 3.0f, bg.r, bg.g, bg.b, bg.a);
 
 		std::string Continue = j.value("Continue", "Continue");
 		std::string StepOver = j.value("Step Over", "Step Over");
@@ -70,13 +71,13 @@ namespace Frostnux {
 		{
 			std::string lb = labels[i];
 			float bw = TextRenderer::Get().GetTextWidth(lb) + 20.0f;
-			m_Buttons.push_back({ bx, y + 4, bw, kBtnH, lb, i });
+			m_Buttons.push_back({ bx, y + 4, bw, BtnH(), lb, i });
 			bx += bw + kBtnPad;
 		}
 
 		float btnW = 80.0f;
 		float btnX = x + w - btnW - 10.0f;
-		m_Buttons.push_back({ btnX, y + 4, btnW, kBtnH, "+ Watch", 5 });
+		m_Buttons.push_back({ btnX, y + 4, btnW, BtnH(), "+ Watch", 5 });
 
 		double mx, my;
 		glfwGetCursorPos(static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow()), &mx, &my);
@@ -89,7 +90,7 @@ namespace Frostnux {
 
 			Color c = (b.id == 4) ? (hover ? Color{ 0.85f, 0.2f, 0.2f, 1 } : Color{ 0.55f, 0.2f, 0.2f, 1 }) : (hover ? Color{ 0.22f, 0.36f, 0.55f, 1 } : Color{ 0.20f, 0.20f, 0.24f, 1 });
 			Renderer2D::DrawRoundedQuad(b.x, b.y, b.w, b.h, 3.0f, c.r, c.g, c.b, c.a);
-			TextRenderer::Get().DrawTextUTF8(b.label, b.x + 10, b.y + 5, 1, 1, 1, 1);
+			TextRenderer::Get().DrawTextUTF8(b.label, b.x + 10, b.y + (b.h - TextRenderer::Get().GetTextHeight()) * 0.5f, 1, 1, 1, 1);
 		}
 	}
 
@@ -106,21 +107,21 @@ namespace Frostnux {
 		auto stack = m_Debugger->Stack();
 		for (const auto& f : stack)
 		{
-			if (cy + kRowH > y + h) break;
+			if (cy + RowH() > y + h) break;
 
-			m_FrameRects.push_back({ x, cy, w, kRowH, f });
+			m_FrameRects.push_back({ x, cy, w, RowH(), f });
 
 			if (f.level == m_SelectedLevel)
-				Renderer2D::DrawRoundedQuad(x, cy - 2.0f, w, kRowH, 2.0f, 0.20f, 0.32f, 0.50f, 1.0f);
+				Renderer2D::DrawRoundedQuad(x, cy - 2.0f, w, RowH(), 2.0f, 0.20f, 0.32f, 0.50f, 1.0f);
 
 			std::string text = "#" + std::to_string(f.level) + " " + f.func;
-			TextRenderer::Get().DrawTextUTF8(text, x, cy, 0.9f, 0.9f, 0.9f, 1);
+			TextRenderer::Get().DrawTextUTF8(text, x, cy + (RowH() - TextRenderer::Get().GetTextHeight()) * 0.5f, 0.9f, 0.9f, 0.9f, 1);
 
 			std::string loc = f.file + ":" + std::to_string(f.line);
 			if (loc.length() > 25) loc = "..." + loc.substr(loc.length() - 22);
-			TextRenderer::Get().DrawTextUTF8(loc, x + 160, cy, 0.55f, 0.55f, 0.55f, 1);
+			TextRenderer::Get().DrawTextUTF8(loc, x + 160, cy + (RowH() - TextRenderer::Get().GetTextHeight()) * 0.5f, 0.55f, 0.55f, 0.55f, 1);
 
-			cy += kRowH;
+			cy += RowH();
 		}
 	}
 
@@ -141,7 +142,7 @@ namespace Frostnux {
 			{
 				for (const auto& v : list)
 				{
-					if (cy + kRowH > y + h) return;
+					if (cy + RowH() > y + h) return;
 
 					const std::string path = parent.empty() ? v.name : parent + "." + v.name;
 
@@ -153,17 +154,17 @@ namespace Frostnux {
 					row.x = x;
 					row.y = cy;
 					row.w = w;
-					row.h = kRowH;
+					row.h = RowH();
 
 					std::string text;
 					if (v.hasChildren)
 						text = row.expanded ? "\xE2\x96\xBE " : "\xE2\x96\xB8 ";
 					text += v.name + " = " + v.value;
 
-					TextRenderer::Get().DrawTextUTF8(text, x + depth * 12.0f, cy, 0.85f, 0.9f, 0.85f, 1);
+					TextRenderer::Get().DrawTextUTF8(text, x + depth * 12.0f, cy + (RowH() - TextRenderer::Get().GetTextHeight()) * 0.5f, 0.85f, 0.9f, 0.85f, 1);
 
 					m_VarRows.push_back(row);
-					cy += kRowH;
+					cy += RowH();
 
 					if (!row.expanded) continue;
 
@@ -191,12 +192,13 @@ namespace Frostnux {
 
 		DrawToolbar(x, y + topOffset, w);
 
-		float stateY = y + topOffset + kBtnH + 8.0f;
+		float stateY = y + topOffset + BtnH() + 8.0f;
 		float stateH = 24.0f;
 		if (m_Debugger)
 		{
 			bool isDark = ThemeManager::IsDarkTheme();
 			Color bg = isDark ? Color{ 0.10f, 0.10f, 0.12f, 1.0f } : Color{ 0.85f, 0.85f, 0.87f, 1.0f };
+			if (ThemeManager::IsContrastTheme()) bg = Color{ 0.024f, 0.024f, 0.028f, 1.0f };
 			Renderer2D::DrawRoundedQuad(x, stateY, w, stateH, 12.0f, bg.r, bg.g, bg.b, bg.a);
 
 			DebugState s = m_Debugger->State();

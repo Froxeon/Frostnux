@@ -116,10 +116,12 @@ namespace Frostnux {
 
 		if (ThemeManager::IsDarkTheme())
 		{
-			TextRenderer::Get().DrawTextUTF8(item.key, x, y + 4, 0.7f, 0.7f, 0.8f, 1.0f);
-			TextRenderer::Get().DrawTextUTF8(item.value, valueX, y + 4, 0.9f, 0.9f, 0.9f, 1.0f);
+			const bool contrast = ThemeManager::IsContrastTheme();
 
-			Renderer2D::DrawLine(x, y + m_ItemHeight - 1, x + width, y + m_ItemHeight - 1, 1.0f, 0.3f, 0.3f, 0.35f, 1.0f);
+			TextRenderer::Get().DrawTextUTF8(item.key, x, y + 4, contrast ? 0.850f : 0.7f, contrast ? 0.850f : 0.7f, contrast ? 0.880f : 0.8f, 1.0f);
+			TextRenderer::Get().DrawTextUTF8(item.value, valueX, y + 4, contrast ? 1.000f : 0.9f, contrast ? 1.000f : 0.9f, contrast ? 1.000f : 0.9f, 1.0f);
+
+			Renderer2D::DrawLine(x, y + m_ItemHeight - 1, x + width, y + m_ItemHeight - 1, 1.0f, contrast ? 0.500f : 0.3f, contrast ? 0.500f : 0.3f, contrast ? 0.550f : 0.35f, 1.0f);
 		}
 		else
 		{

@@ -30,6 +30,7 @@ project "Sandbox"
    filter "system:windows"
 	   systemversion "latest"
 	   defines { "WINDOWS", "FX_PLATFORM_WINDOWS" }
+	   files { "Sandbox.rc" }
 
    filter { "system:windows", "configurations:Release" }
 	   kind "WindowedApp"

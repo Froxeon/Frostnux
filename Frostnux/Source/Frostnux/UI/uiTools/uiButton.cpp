@@ -61,7 +61,7 @@ namespace Frostnux {
 
 		if (m_Hovered)
 		{
-			float delta = ThemeManager::IsDarkTheme() ? 0.05f : -0.05f;
+			float delta = ThemeManager::IsContrastTheme() ? 0.12f : (ThemeManager::IsDarkTheme() ? 0.05f : -0.05f);
 			r = std::clamp(r + delta, 0.0f, 1.0f);
 			g = std::clamp(g + delta, 0.0f, 1.0f);
 			b = std::clamp(b + delta, 0.0f, 1.0f);

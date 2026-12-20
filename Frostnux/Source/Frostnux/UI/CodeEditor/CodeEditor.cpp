@@ -889,34 +889,63 @@ namespace Frostnux {
 	{
 		bool isDark = ThemeManager::IsDarkTheme();
 
-		if (ThemeManager::IsDarkTheme())
+		if (ThemeManager::GetCurrentTheme() == Theme::Contrast)
+		{
+			// ================= Contrast =================
+			m_Theme.bg = { 0.000f, 0.000f, 0.000f, 1.0f };
+			m_Theme.text = { 1.000f, 1.000f, 1.000f, 1.0f };
+
+			m_Theme.control = { 1.000f, 0.475f, 0.780f, 1.0f };
+			m_Theme.keyword = { 1.000f, 0.820f, 0.400f, 1.0f };
+			m_Theme.type = { 0.486f, 0.910f, 0.816f, 1.0f };
+			m_Theme.function = { 0.812f, 0.914f, 1.000f, 1.0f };
+			m_Theme.number = { 1.000f, 0.690f, 0.000f, 1.0f };
+			m_Theme.string = { 0.718f, 0.941f, 0.478f, 1.0f };
+			m_Theme.comment = { 0.722f, 0.761f, 0.800f, 1.0f };
+			m_Theme.preproc = { 0.788f, 0.651f, 1.000f, 1.0f };
+			m_Theme.macro = { 1.000f, 0.620f, 0.847f, 1.0f };
+
+			m_Theme.cursor = { 1.000f, 0.882f, 0.000f, 1.0f };
+			m_Theme.selection = { 0.106f, 0.310f, 0.780f, 0.92f };
+			m_Theme.currentLine = { 1.000f, 1.000f, 1.000f, 0.10f };
+
+			m_Theme.gutterBg = { 0.000f, 0.000f, 0.000f, 1.0f };
+			m_Theme.gutterText = { 0.784f, 0.824f, 0.863f, 1.0f };
+
+			m_Theme.tabBg = { 0.039f, 0.039f, 0.039f, 1.0f };
+			m_Theme.tabActive = { 0.118f, 0.118f, 0.118f, 1.0f };
+
+			m_Theme.scrollTrack = { 0.000f, 0.000f, 0.000f, 1.0f };
+			m_Theme.scrollThumb = { 0.478f, 0.529f, 0.588f, 1.0f };
+		}
+		else if (ThemeManager::IsDarkTheme())
 		{
 			// ================= Dark =================
-			m_Theme.bg = { 0.055f, 0.070f, 0.105f, 1.0f };
-			m_Theme.text = { 0.850f, 0.900f, 0.960f, 1.0f };
+			m_Theme.bg = { 0.086f, 0.094f, 0.114f, 1.0f };
+			m_Theme.text = { 0.878f, 0.898f, 0.933f, 1.0f };
 
-			m_Theme.control = { 0.950f, 0.400f, 0.680f, 1.0f };
-			m_Theme.keyword = { 0.380f, 0.700f, 1.000f, 1.0f };
-			m_Theme.type = { 0.380f, 0.700f, 1.000f, 1.0f };
-			m_Theme.function = { 0.780f, 0.880f, 1.000f, 1.0f };
-			m_Theme.number = { 0.980f, 0.720f, 0.420f, 1.0f };
-			m_Theme.string = { 0.580f, 0.950f, 0.620f, 1.0f };
-			m_Theme.comment = { 0.380f, 0.480f, 0.460f, 1.0f };
-			m_Theme.preproc = { 0.720f, 0.580f, 0.950f, 1.0f };
-			m_Theme.macro = { 0.980f, 0.620f, 0.850f, 1.0f };
+			m_Theme.control = { 0.945f, 0.478f, 0.706f, 1.0f };
+			m_Theme.keyword = { 0.451f, 0.729f, 0.988f, 1.0f };
+			m_Theme.type = { 0.404f, 0.784f, 0.769f, 1.0f };
+			m_Theme.function = { 0.784f, 0.867f, 0.965f, 1.0f };
+			m_Theme.number = { 0.976f, 0.749f, 0.475f, 1.0f };
+			m_Theme.string = { 0.647f, 0.898f, 0.639f, 1.0f };
+			m_Theme.comment = { 0.545f, 0.596f, 0.565f, 1.0f };
+			m_Theme.preproc = { 0.752f, 0.643f, 0.965f, 1.0f };
+			m_Theme.macro = { 0.965f, 0.678f, 0.867f, 1.0f };
 
-			m_Theme.cursor = { 0.000f, 0.900f, 1.000f, 1.0f };
-			m_Theme.selection = { 0.180f, 0.380f, 0.580f, 0.65f };
-			m_Theme.currentLine = { 0.000f, 0.650f, 0.900f, 0.055f };
+			m_Theme.cursor = { 0.290f, 0.937f, 0.988f, 1.0f };
+			m_Theme.selection = { 0.224f, 0.404f, 0.600f, 0.55f };
+			m_Theme.currentLine = { 0.290f, 0.780f, 1.000f, 0.07f };
 
-			m_Theme.gutterBg = { 0.042f, 0.052f, 0.080f, 1.0f };
-			m_Theme.gutterText = { 0.320f, 0.400f, 0.540f, 1.0f };
+			m_Theme.gutterBg = { 0.067f, 0.075f, 0.094f, 1.0f };
+			m_Theme.gutterText = { 0.529f, 0.573f, 0.647f, 1.0f };
 
-			m_Theme.tabBg = { 0.070f, 0.085f, 0.125f, 1.0f };
-			m_Theme.tabActive = { 0.110f, 0.140f, 0.200f, 1.0f };
+			m_Theme.tabBg = { 0.094f, 0.102f, 0.122f, 1.0f };
+			m_Theme.tabActive = { 0.129f, 0.145f, 0.173f, 1.0f };
 
-			m_Theme.scrollTrack = { 0.055f, 0.070f, 0.105f, 1.0f };
-			m_Theme.scrollThumb = { 0.240f, 0.340f, 0.480f, 1.0f };
+			m_Theme.scrollTrack = { 0.086f, 0.094f, 0.114f, 1.0f };
+			m_Theme.scrollThumb = { 0.290f, 0.333f, 0.408f, 1.0f };
 		}
 		else
 		{

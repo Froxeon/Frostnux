@@ -38,6 +38,7 @@ namespace Frostnux::Semantic
 	{
 	public:
 		void AddFile(const std::string& path, std::vector<Language::Definition>&& defs);
+		void AppendFile(const std::string& path, std::vector<Language::Definition>&& defs);
 		void RemoveFile(const std::string& path);
 		void Clear();
 
@@ -61,6 +62,8 @@ namespace Frostnux::Semantic
 		std::unordered_map<std::u32string, std::vector<UsrEntry>>		m_Children;
 		std::unordered_map<std::u32string, UsrEntry>					m_ByQualified;
 		std::unordered_map<std::string, std::vector<std::u32string>>	m_Files;
+
+		void InsertEntries(const std::string& path, std::vector<Language::Definition>& defs);
 		std::size_t														m_Count = 0;
 	};
 

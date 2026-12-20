@@ -512,10 +512,11 @@ namespace Frostnux {
 		if (px + popupW > m_vpX + m_vpW)
 			px = m_vpX + m_vpW - popupW - 2.0f;
 
-		Color bg { 0.15f, 0.15f, 0.17f, 0.97f };
-		Color border { 0.30f, 0.30f, 0.34f, 1.0f };
-		Color selBg { 0.22f, 0.36f, 0.55f, 1.0f };
-		Color detailColor { 0.55f, 0.55f, 0.55f, 1.0f };
+		const bool contrast = ThemeManager::GetCurrentTheme() == Theme::Contrast;
+		Color bg = contrast ? Color { 0.020f, 0.020f, 0.020f, 0.98f } : Color { 0.15f, 0.15f, 0.17f, 0.97f };
+		Color border = contrast ? Color { 0.600f, 0.600f, 0.650f, 1.0f } : Color { 0.30f, 0.30f, 0.34f, 1.0f };
+		Color selBg = contrast ? Color { 0.106f, 0.310f, 0.780f, 1.0f } : Color { 0.22f, 0.36f, 0.55f, 1.0f };
+		Color detailColor = contrast ? Color { 0.780f, 0.780f, 0.800f, 1.0f } : Color { 0.55f, 0.55f, 0.55f, 1.0f };
 
 		m_Renderer->drawRect(px - 1, py - 1, popupW + 2, popupH + 2, border);
 		m_Renderer->drawRect(px, py, popupW, popupH, bg);

@@ -19,9 +19,18 @@ namespace Frostnux::Semantic
 	void UsrIndex::AddFile(const std::string& path, std::vector<Language::Definition>&& defs)
 	{
 		RemoveFile(path);
+		InsertEntries(path, defs);
+	}
 
+	void UsrIndex::AppendFile(const std::string& path, std::vector<Language::Definition>&& defs)
+	{
+		InsertEntries(path, defs);
+	}
+
+	void UsrIndex::InsertEntries(const std::string& path, std::vector<Language::Definition>& defs)
+	{
 		std::vector<std::u32string>& owned = m_Files[path];
-		owned.reserve(defs.size());
+		owned.reserve(owned.size() + defs.size());
 
 		for (auto& d : defs)
 		{

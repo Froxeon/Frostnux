@@ -78,7 +78,11 @@ namespace Frostnux
 
 		float textY = y + (m_Height - TextRenderer::Get().GetTextHeight()) / 2;
 
-		if (ThemeManager::IsDarkTheme())
+		if (ThemeManager::IsContrastTheme())
+		{
+			r = g = b = 1.0f;
+		}
+		else if (ThemeManager::IsDarkTheme())
 		{
 			r = g = b = 0.85f;
 		}

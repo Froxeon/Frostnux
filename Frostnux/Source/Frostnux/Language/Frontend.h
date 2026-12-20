@@ -30,6 +30,12 @@ namespace Frostnux::Language
 		bool			hasBody = false;
 	};
 
+	struct ImportSpec
+	{
+		std::string	module;
+		bool			star = false;
+	};
+
 	struct IndexRequest
 	{
 		std::string				path;
@@ -39,6 +45,7 @@ namespace Frostnux::Language
 		std::vector<std::string>	systemDirs;
 		bool					indexBodies = true;
 		std::vector<std::string>*	includesOut = nullptr;
+		std::vector<ImportSpec>*	importsOut = nullptr;
 	};
 
 	class IFrontend

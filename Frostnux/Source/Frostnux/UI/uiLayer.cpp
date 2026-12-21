@@ -9,6 +9,8 @@
 #include "uiTools/DockSystem.h"
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
+#include <chrono>
+#include <future>
 #include "Frostnux/Managers/SettingsManager.h"
 #include "Frostnux/Core/FileDialog.h"
 #include "uiTools/TextInputDialog.h"
@@ -187,6 +189,17 @@ namespace Frostnux
 			return time.time_since_epoch().count();
 		}
 
+		uint64_t NewestTimestamp(const std::vector<std::filesystem::path>& paths)
+		{
+			uint64_t newest = 0;
+			for (const auto& p : paths)
+			{
+				const uint64_t t = GetFileTimestamp(p);
+				if (t > newest) newest = t;
+			}
+			return newest;
+		}
+
 		uint64_t HashString(const std::string& s)
 		{
 			uint64_t h = 14695981039346656037ull;
@@ -284,6 +297,215 @@ namespace Frostnux
 				const uint64_t t = GetFileTimestamp(d);
 				if (t == 0 || t > objTime) return true;
 			}
+			return false;
+		}
+
+		struct BuildArtifact
+		{
+			std::filesystem::path libPath;
+			std::filesystem::path includeDir;
+		};
+
+		std::filesystem::path ArtifactOutputDir(const Project* proj)
+		{
+			return proj->Directory() / proj->outputDir / proj->activeConfig;
+		}
+
+		std::filesystem::path StaticLibOutput(const Project* proj, const std::filesystem::path& outDir)
+		{
+			return outDir / (std::string(kStaticLibPrefix) + proj->name + kStaticLibExt);
+		}
+
+		std::filesystem::path SharedLibOutput(const Project* proj, const std::filesystem::path& outDir)
+		{
+			return outDir / (std::string(kSharedLibPrefix) + proj->name + kSharedLibExt);
+		}
+
+		std::filesystem::path ExecutableOutput(const Project* proj, const std::filesystem::path& outDir)
+		{
+			return outDir / (proj->name + kExeExt);
+		}
+
+		std::filesystem::path ResolveStartupExe(Solution& sol)
+		{
+			Project* startupProj = sol.GetStartupProject();
+			if (!startupProj || startupProj->kind != ProjectKind::ConsoleApp) return {};
+
+			return ExecutableOutput(startupProj, ArtifactOutputDir(startupProj));
+		}
+
+		std::vector<std::string> ComposeDepArgs(const Project* proj, const std::unordered_map<std::string, BuildArtifact>& artifacts)
+		{
+			std::vector<std::string> depArgs;
+			for (const auto& depName : proj->dependencies)
+			{
+				auto it = artifacts.find(depName);
+				if (it != artifacts.end())
+				{
+					depArgs.push_back("-I" + it->second.includeDir.generic_string());
+					depArgs.push_back(it->second.libPath.generic_string());
+				}
+			}
+			return depArgs;
+		}
+
+		std::vector<std::string> ComposeCfgArgs(const Project* proj)
+		{
+			std::vector<std::string> cfgArgs;
+			const ProjectConfig* cfg = proj->ActiveConfig();
+			if (!cfg) return cfgArgs;
+
+			for (const auto& inc : cfg->includeDirs) cfgArgs.push_back("-I" + (proj->Directory() / inc).generic_string());
+			for (const auto& def : cfg->defines) cfgArgs.push_back("-D" + def);
+			for (const auto& libDir : cfg->libraryDirs) cfgArgs.push_back("-L" + (proj->Directory() / libDir).generic_string());
+			for (const auto& lib : cfg->libraries) cfgArgs.push_back("-l" + lib);
+
+			return cfgArgs;
+		}
+
+		std::vector<std::string> ComposeBaseArgs(const Project* proj, const BuildToolchain& tc)
+		{
+			std::string optFlags = "-O2 -DNDEBUG";
+			const ProjectConfig* cfg = proj->ActiveConfig();
+			if (cfg) optFlags = OptimizationFlags(cfg->optimization);
+
+			std::vector<std::string> baseArgs;
+			baseArgs.push_back(tc.compiler.generic_string());
+			baseArgs.push_back("-std=" + proj->standard);
+			AppendFlags(baseArgs, optFlags);
+			baseArgs.push_back("-Wall");
+			baseArgs.push_back("-fdiagnostics-column-unit=byte");
+			AppendFlags(baseArgs, tc.compilerExtraFlags);
+			return baseArgs;
+		}
+
+		uint64_t ComposeArgSignature(const std::vector<std::string>& baseArgs, const std::vector<std::string>& cfgArgs, const std::vector<std::string>& depArgs)
+		{
+			return HashString(JoinArgs(baseArgs, "|") + "|" + JoinArgs(cfgArgs, "|") + "|" + JoinArgs(depArgs, "|"));
+		}
+
+		BuildToolchain CachedToolchain()
+		{
+			static BuildToolchain cached;
+			static bool resolved = false;
+
+			std::error_code ec;
+			if (resolved && !cached.compiler.empty() && !std::filesystem::exists(cached.compiler, ec))
+				resolved = false;
+
+			if (!resolved)
+			{
+				cached = LocateToolchain();
+				resolved = true;
+			}
+
+			return cached;
+		}
+
+		struct StaleProbeEntry
+		{
+			std::filesystem::path obj;
+			std::filesystem::path dep;
+			std::filesystem::path baseDir;
+		};
+
+		struct StaleProbe
+		{
+			bool							exeMissing = false;
+			bool							signatureMismatch = false;
+			uint64_t						exeTime = 0;
+			std::vector<StaleProbeEntry>	entries;
+			std::vector<std::filesystem::path>	linkInputs;
+		};
+
+		bool BuildStaleProbe(Solution& sol, const std::filesystem::path& exePath, bool hasUnsavedEdits, StaleProbe& probe)
+		{
+			probe = StaleProbe{};
+
+			if (exePath.empty() || !std::filesystem::exists(exePath))
+			{
+				probe.exeMissing = true;
+				return true;
+			}
+
+			probe.exeTime = GetFileTimestamp(exePath);
+			if (probe.exeTime == 0)
+			{
+				probe.exeMissing = true;
+				return true;
+			}
+
+			if (hasUnsavedEdits) return true;
+
+			Project* startupProj = sol.GetStartupProject();
+			if (!startupProj) return false;
+
+			const BuildToolchain tc = CachedToolchain();
+			std::unordered_map<std::string, BuildArtifact> artifacts;
+
+			for (Project* proj : sol.GetBuildOrder(startupProj))
+			{
+				if (!proj) continue;
+
+				proj->ScanSources();
+
+				const auto outDir = ArtifactOutputDir(proj);
+				const auto objDir = outDir / "obj";
+
+				uint64_t stored = 0;
+				{
+					std::ifstream sigIn(objDir / "build.signature", std::ios::binary);
+					if (!(sigIn >> stored)) stored = 0;
+				}
+
+				const auto depArgs = ComposeDepArgs(proj, artifacts);
+				const auto cfgArgs = ComposeCfgArgs(proj);
+				const auto baseArgs = ComposeBaseArgs(proj, tc);
+
+				if (stored != ComposeArgSignature(baseArgs, cfgArgs, depArgs))
+					probe.signatureMismatch = true;
+
+				for (const auto& srcRel : proj->sources)
+				{
+					auto obj = ObjectPathFor(objDir, srcRel);
+					auto dep = obj;
+					dep.replace_extension(".d");
+
+					probe.entries.push_back({ std::move(obj), std::move(dep), proj->Directory() });
+				}
+
+				if (proj->kind == ProjectKind::StaticLib)
+					artifacts[proj->name] = { StaticLibOutput(proj, outDir), proj->Directory() };
+				else if (proj->kind == ProjectKind::DynamicLib)
+					artifacts[proj->name] = { SharedLibOutput(proj, outDir), proj->Directory() };
+
+				auto artifact = artifacts.find(proj->name);
+				if (artifact != artifacts.end())
+					probe.linkInputs.push_back(artifact->second.libPath);
+			}
+
+			return false;
+		}
+
+		bool EvaluateStaleProbe(const StaleProbe& probe)
+		{
+			if (probe.exeMissing || probe.exeTime == 0) return true;
+			if (probe.signatureMismatch) return true;
+
+			for (const auto& input : probe.linkInputs)
+			{
+				const uint64_t inputTime = GetFileTimestamp(input);
+				if (inputTime == 0 || inputTime > probe.exeTime) return true;
+			}
+
+			for (const auto& entry : probe.entries)
+			{
+				if (NeedsCompile(entry.obj, entry.dep, entry.baseDir)) return true;
+
+				const uint64_t objTime = GetFileTimestamp(entry.obj);
+				if (objTime == 0 || objTime > probe.exeTime) return true;
+			}
+
 			return false;
 		}
 
@@ -761,6 +983,7 @@ namespace Frostnux
 	{
 		if (m_IsBuilding.load(std::memory_order_relaxed)) return true;
 		if (m_Pending != PendingAction::None) return true;
+		if (m_CheckTarget != PendingAction::None) return true;
 		if (s_EditorZoomDirty) return true;
 		if (m_BuildPhase.load(std::memory_order_relaxed) != BuildPhase::Idle) return true;
 		if (m_OutputPending.load(std::memory_order_relaxed)) return true;
@@ -804,15 +1027,37 @@ namespace Frostnux
 			}
 		}
 
+		if (m_CheckTarget != PendingAction::None && m_StaleFuture.valid() &&
+			m_StaleFuture.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready)
+		{
+			const bool stale = m_StaleFuture.get();
+			const PendingAction target = m_CheckTarget;
+			const bool exeMissing = m_CheckExeMissing;
+
+			m_CheckTarget = PendingAction::None;
+
+			FinishStaleCheck(stale, exeMissing, target);
+		}
+
 		if (m_Pending != PendingAction::None && !m_IsBuilding)
 		{
 			const PendingAction pending = m_Pending;
 			m_Pending = PendingAction::None;
 
-			if (m_BuildOk.load() && !m_LastBuiltExe.empty() && std::filesystem::exists(m_LastBuiltExe))
+			const std::filesystem::path exePath = ResolveStartupExe(m_Solution);
+			const bool haveExe = !exePath.empty() && std::filesystem::exists(exePath);
+			const bool buildOk = m_BuildOk.load();
+
+			if (buildOk && haveExe)
 			{
 				if (pending == PendingAction::Run) LaunchBuiltExe();
 				else LaunchDebugSession();
+			}
+			else if (buildOk)
+			{
+				QueueOutput(pending == PendingAction::Run
+					? "[Run] Build succeeded but no executable was found."
+					: "[Debug] Build succeeded but no executable was found.");
 			}
 			else
 			{
@@ -1562,12 +1807,7 @@ namespace Frostnux
 		std::atomic<int> currentStep{ 0 };
 		m_BuildProgress.store(0.0f);
 
-		struct Artifact
-		{
-			std::filesystem::path libPath;
-			std::filesystem::path includeDir;
-		};
-		std::unordered_map<std::string, Artifact> artifacts;
+		std::unordered_map<std::string, BuildArtifact> artifacts;
 		artifacts.reserve(buildOrder.size() * 2);
 
 		const BuildToolchain tc = LocateToolchain();
@@ -1575,45 +1815,19 @@ namespace Frostnux
 
 		for (Project* proj : buildOrder)
 		{
-			std::vector<std::string> depArgs;
-			for (const auto& depName : proj->dependencies)
-			{
-				auto it = artifacts.find(depName);
-				if (it != artifacts.end())
-				{
-					depArgs.push_back("-I" + it->second.includeDir.generic_string());
-					depArgs.push_back(it->second.libPath.generic_string());
-				}
-			}
+			std::vector<std::string> depArgs = ComposeDepArgs(proj, artifacts);
 
-			std::vector<std::string> cfgArgs;
-			std::string optFlags = "-O2 -DNDEBUG";
-			const ProjectConfig* cfg = proj->ActiveConfig();
-			if (cfg)
-			{
-				optFlags = OptimizationFlags(cfg->optimization);
-				for (const auto& inc : cfg->includeDirs) cfgArgs.push_back("-I" + (proj->Directory() / inc).generic_string());
-				for (const auto& def : cfg->defines) cfgArgs.push_back("-D" + def);
-				for (const auto& libDir : cfg->libraryDirs) cfgArgs.push_back("-L" + (proj->Directory() / libDir).generic_string());
-				for (const auto& lib : cfg->libraries) cfgArgs.push_back("-l" + lib);
-			}
+			std::vector<std::string> cfgArgs = ComposeCfgArgs(proj);
 
-			std::vector<std::string> baseArgs;
-			baseArgs.push_back(tc.compiler.generic_string());
-			baseArgs.push_back("-std=" + proj->standard);
-			AppendFlags(baseArgs, optFlags);
-			baseArgs.push_back("-Wall");
-			baseArgs.push_back("-fdiagnostics-column-unit=byte");
-			AppendFlags(baseArgs, tc.compilerExtraFlags);
+			std::vector<std::string> baseArgs = ComposeBaseArgs(proj, tc);
 
-			const auto outDir = proj->Directory() / proj->outputDir / proj->activeConfig;
+			const auto outDir = ArtifactOutputDir(proj);
 			const auto objDir = outDir / "obj";
 			std::error_code ec;
 			std::filesystem::create_directories(objDir, ec);
 
-			const std::string signature = JoinArgs(baseArgs, "|") + "|" + JoinArgs(cfgArgs, "|") + "|" + JoinArgs(depArgs, "|");
 			const auto sigPath = objDir / "build.signature";
-			const uint64_t sigHash = HashString(signature);
+			const uint64_t sigHash = ComposeArgSignature(baseArgs, cfgArgs, depArgs);
 
 			bool flagsChanged = true;
 			{
@@ -1745,7 +1959,33 @@ namespace Frostnux
 
 			if (!allOk) break;
 
-			if (compiledCount.load() == 0)
+			std::filesystem::path outPath;
+			bool isDll = false;
+
+			if (proj->kind == ProjectKind::StaticLib)
+				outPath = StaticLibOutput(proj, outDir);
+			else
+			{
+				isDll = (proj->kind == ProjectKind::DynamicLib);
+				outPath = isDll ? SharedLibOutput(proj, outDir) : ExecutableOutput(proj, outDir);
+			}
+
+			const uint64_t newestObj = NewestTimestamp(objs);
+
+			uint64_t newestInput = newestObj;
+			for (const auto& depName : proj->dependencies)
+			{
+				auto it = artifacts.find(depName);
+				if (it == artifacts.end()) continue;
+
+				const uint64_t depTime = GetFileTimestamp(it->second.libPath);
+				if (depTime > newestInput) newestInput = depTime;
+			}
+
+			const uint64_t outTime = GetFileTimestamp(outPath);
+			const bool needsLink = compiledCount.load() > 0 || outTime == 0 || outTime < newestInput;
+
+			if (!needsLink)
 			{
 				QueueOutput("  " + proj->name + " is up-to-date.");
 			}
@@ -1759,34 +1999,30 @@ namespace Frostnux
 
 			if (proj->kind == ProjectKind::StaticLib)
 			{
-				const auto libPath = outDir / (std::string(kStaticLibPrefix) + proj->name + kStaticLibExt);
-				if (compiledCount.load() > 0 || !std::filesystem::exists(libPath))
+				if (needsLink)
 				{
 					QueueOutput("[Build] Archiving " + proj->name + "...");
 
 					std::error_code rmEc;
-					if (std::filesystem::exists(libPath, rmEc))
+					if (std::filesystem::exists(outPath, rmEc))
 					{
-						QueueOutput("[Link] Replacing stale " + libPath.filename().string());
+						QueueOutput("[Link] Replacing stale " + outPath.filename().string());
 					}
-					std::filesystem::remove(libPath, rmEc);
+					std::filesystem::remove(outPath, rmEc);
 
 					std::vector<std::string> arArgs;
 					arArgs.push_back(tc.archiver.generic_string());
 					arArgs.push_back("rcs");
-					arArgs.push_back(libPath.generic_string());
+					arArgs.push_back(outPath.generic_string());
 					for (const auto& o : objs) arArgs.push_back(o.generic_string());
 					exitCode = ProcessRunner::RunSync(arArgs, proj->Directory().string(), [this](const std::string& line) { QueueOutput(line); });
 					if (exitCode != 0) allOk = false;
 				}
-				artifacts[proj->name] = { libPath, proj->Directory() };
+				artifacts[proj->name] = { outPath, proj->Directory() };
 			}
 			else
 			{
-				bool isDll = (proj->kind == ProjectKind::DynamicLib);
-				const auto out = outDir / (isDll ? (std::string(kSharedLibPrefix) + proj->name + kSharedLibExt) : (proj->name + kExeExt));
-
-				if (compiledCount.load() > 0 || !std::filesystem::exists(out))
+				if (needsLink)
 				{
 					QueueOutput("[Build] Linking " + proj->name + "...");
 					std::vector<std::string> linkArgs = baseArgs;
@@ -1794,19 +2030,16 @@ namespace Frostnux
 					if (isDll) linkArgs.push_back("-shared");
 					for (const auto& o : objs) linkArgs.push_back(o.generic_string());
 					linkArgs.push_back("-o");
-					linkArgs.push_back(out.generic_string());
+					linkArgs.push_back(outPath.generic_string());
 					linkArgs.insert(linkArgs.end(), cfgArgs.begin(), cfgArgs.end());
 					linkArgs.insert(linkArgs.end(), depArgs.begin(), depArgs.end());
 
 					exitCode = ProcessRunner::RunSync(linkArgs, proj->Directory().string(), [this](const std::string& line) { QueueOutput(line); });
 					if (exitCode != 0) allOk = false;
-
-					if (allOk)
-					{
-						if (isDll) artifacts[proj->name] = { out, proj->Directory() };
-						else m_LastBuiltExe = out.string();
-					}
 				}
+
+				if (isDll && std::filesystem::exists(outPath))
+					artifacts[proj->name] = { outPath, proj->Directory() };
 			}
 
 			if (!allOk) break;
@@ -1826,47 +2059,78 @@ namespace Frostnux
 		}
 	}
 
-	bool uiLayer::BuildArtifactsStale()
+	void uiLayer::RequestStaleCheck(PendingAction target)
 	{
-		if (m_LastBuiltExe.empty() || !std::filesystem::exists(m_LastBuiltExe))
-			return true;
-
-		if (m_Editor.HasUnsavedChanges())
-			return true;
-
-		Project* startupProj = m_Solution.GetStartupProject();
-		if (!startupProj) return false;
-
-		std::error_code ec;
-		const auto exeTime = std::filesystem::last_write_time(m_LastBuiltExe, ec);
-		if (ec) return false;
-
-		for (Project* proj : m_Solution.GetBuildOrder(startupProj))
+		if (m_CheckTarget != PendingAction::None)
 		{
-			if (!proj) continue;
-
-			proj->ScanSources();
-
-			for (const auto& srcRel : proj->sources)
-			{
-				const auto srcTime = std::filesystem::last_write_time(proj->Directory() / srcRel, ec);
-				if (!ec && srcTime > exeTime) return true;
-			}
+			m_CheckTarget = target;
+			return;
 		}
 
-		return false;
+		StaleProbe probe;
+		const auto exePath = ResolveStartupExe(m_Solution);
+		if (exePath.empty())
+		{
+			if (m_OutputPanel)
+			{
+				m_OutputPanel->AppendLine(target == PendingAction::Run
+					? "[Run] Startup project is not an executable."
+					: "[Debug] Startup project is not an executable.");
+			}
+			return;
+		}
+
+		if (BuildStaleProbe(m_Solution, exePath, m_Editor.HasUnsavedChanges(), probe))
+		{
+			StartPendingBuild(target, probe.exeMissing);
+			return;
+		}
+
+		m_CheckTarget = target;
+		m_CheckExeMissing = probe.exeMissing;
+		m_StaleFuture = std::async(std::launch::async, [probe = std::move(probe)]()
+			{
+				return EvaluateStaleProbe(probe);
+			});
+	}
+
+	void uiLayer::FinishStaleCheck(bool stale, bool exeMissing, PendingAction target)
+	{
+		if (stale)
+		{
+			StartPendingBuild(target, exeMissing);
+			return;
+		}
+
+		if (target == PendingAction::Run) LaunchBuiltExe();
+		else LaunchDebugSession();
+	}
+
+	void uiLayer::StartPendingBuild(PendingAction target, bool exeMissing)
+	{
+		const bool run = (target == PendingAction::Run);
+
+		if (m_OutputPanel)
+		{
+			m_OutputPanel->AppendLine(exeMissing
+				? (run ? "[Run] No executable found, building first..." : "[Debug] No executable found, building first...")
+				: (run ? "[Run] Sources changed, rebuilding first..." : "[Debug] Sources changed, rebuilding first..."));
+		}
+
+		m_Pending = target;
+		if (!BuildSolution()) m_Pending = PendingAction::None;
 	}
 
 	void uiLayer::LaunchBuiltExe()
 	{
-		if (m_LastBuiltExe.empty() || !std::filesystem::exists(m_LastBuiltExe)) return;
+		const std::filesystem::path exePath = ResolveStartupExe(m_Solution);
+		if (exePath.empty() || !std::filesystem::exists(exePath)) return;
 
-		if (m_OutputPanel) m_OutputPanel->AppendLine("[Run] Starting " + m_LastBuiltExe + "...\n");
+		if (m_OutputPanel) m_OutputPanel->AppendLine("[Run] Starting " + exePath.string() + "...\n");
 
-		const std::filesystem::path exePath(m_LastBuiltExe);
 		const std::string runDir = exePath.parent_path().string();
 
-		ProcessRunner::Run({ m_LastBuiltExe }, runDir, [this](const std::string& line)
+		ProcessRunner::Run({ exePath.string() }, runDir, [this](const std::string& line)
 			{
 				QueueOutput(line);
 			},
@@ -1885,18 +2149,7 @@ namespace Frostnux
 			return;
 		}
 
-		if (BuildArtifactsStale())
-		{
-			const bool missing = m_LastBuiltExe.empty() || !std::filesystem::exists(m_LastBuiltExe);
-			if (m_OutputPanel)
-				m_OutputPanel->AppendLine(missing ? "[Run] No executable found, building first..." : "[Run] Sources changed, rebuilding first...");
-
-			m_Pending = PendingAction::Run;
-			if (!BuildSolution()) m_Pending = PendingAction::None;
-			return;
-		}
-
-		LaunchBuiltExe();
+		RequestStaleCheck(PendingAction::Run);
 	}
 
 	void uiLayer::InitShortcutBar()
@@ -2056,12 +2309,13 @@ namespace Frostnux
 
 		if (m_Debugger->State() == DebugState::NotRunning)
 		{
-			if (m_LastBuiltExe.empty() || !std::filesystem::exists(m_LastBuiltExe))
+			const std::filesystem::path exePath = ResolveStartupExe(m_Solution);
+			if (exePath.empty() || !std::filesystem::exists(exePath))
 			{
 				if (m_OutputPanel) m_OutputPanel->AppendLine("[Debug] No executable found.");
 				return;
 			}
-			if (!m_Debugger->Launch(m_LastBuiltExe, ""))
+			if (!m_Debugger->Launch(exePath.string(), ""))
 			{
 				if (m_OutputPanel) m_OutputPanel->AppendLine("[Debug] Failed to launch GDB.");
 				return;
@@ -2077,22 +2331,14 @@ namespace Frostnux
 
 		if (m_Debugger->State() == DebugState::NotRunning)
 		{
-			if (BuildArtifactsStale())
+			if (m_IsBuilding)
 			{
-				if (m_IsBuilding)
-				{
-					if (m_OutputPanel) m_OutputPanel->AppendLine("[Debug] Build in progress, please wait.");
-					return;
-				}
-
-				const bool missing = m_LastBuiltExe.empty() || !std::filesystem::exists(m_LastBuiltExe);
-				if (m_OutputPanel)
-					m_OutputPanel->AppendLine(missing ? "[Debug] No executable found, building first..." : "[Debug] Sources changed, rebuilding first...");
-
-				m_Pending = PendingAction::Debug;
-				if (!BuildSolution()) m_Pending = PendingAction::None;
+				if (m_OutputPanel) m_OutputPanel->AppendLine("[Debug] Build in progress, please wait.");
 				return;
 			}
+
+			RequestStaleCheck(PendingAction::Debug);
+			return;
 		}
 
 		LaunchDebugSession();

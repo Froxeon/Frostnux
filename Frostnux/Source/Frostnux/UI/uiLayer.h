@@ -15,6 +15,7 @@
 #include <vector>
 #include <thread>
 #include <mutex>
+#include <future>
 #include <queue>
 #include <atomic>
 #include <string>
@@ -113,7 +114,6 @@ namespace Frostnux {
 		Solution m_Solution;
 
 		std::string m_CurrentLangCode;
-		std::string m_LastBuiltExe;
 
 		std::thread m_BuildThread;
 		std::mutex m_OutputMutex;
@@ -144,6 +144,10 @@ namespace Frostnux {
 		PendingAction m_Pending = PendingAction::None;
 		std::string m_DiagStatusText;
 
+		std::future<bool>	m_StaleFuture;
+		PendingAction		m_CheckTarget = PendingAction::None;
+		bool				m_CheckExeMissing = false;
+
 		std::unique_ptr<IDebugger> m_Debugger;
 		DebugPanel* m_DebugPanel = nullptr;
 
@@ -167,7 +171,9 @@ namespace Frostnux {
 		void AdjustEditorZoom(float factor);
 		void ResetEditorZoom();
 		void RefreshStatusRight();
-		[[nodiscard]] bool BuildArtifactsStale();
+		void RequestStaleCheck(PendingAction target);
+		void FinishStaleCheck(bool stale, bool exeMissing, PendingAction target);
+		void StartPendingBuild(PendingAction target, bool exeMissing);
 		void LaunchBuiltExe();
 		void LaunchDebugSession();
 		void QueueOutputBlock(const std::vector<std::string>& lines);

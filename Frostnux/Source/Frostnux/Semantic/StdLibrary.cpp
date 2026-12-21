@@ -447,11 +447,546 @@ namespace Frostnux::Semantic
 
 			return out;
 		}
+	struct PyMemberSpec
+		{
+			const char32_t*	name;
+			const char32_t*	type;
+			bool			isFunction;
+		};
+
+		struct PyModuleSpec
+		{
+			const char32_t*			module;
+			const PyMemberSpec*		members;
+			std::size_t				count;
+		};
+
+		struct PyTypeSpec
+		{
+			const char32_t*			module;
+			const char32_t*			name;
+			const PyMemberSpec*		members;
+			std::size_t				count;
+		};
+
+		constexpr PyMemberSpec kPyOs[] =
+		{
+			{ U"getcwd", U"str", true },
+			{ U"chdir", U"None", true },
+			{ U"listdir", U"list", true },
+			{ U"mkdir", U"None", true },
+			{ U"makedirs", U"None", true },
+			{ U"remove", U"None", true },
+			{ U"rmdir", U"None", true },
+			{ U"rename", U"None", true },
+			{ U"replace", U"None", true },
+			{ U"stat", U"stat_result", true },
+			{ U"walk", U"iterator", true },
+			{ U"getenv", U"str", true },
+			{ U"putenv", U"None", true },
+			{ U"system", U"int", true },
+			{ U"urandom", U"bytes", true },
+			{ U"getpid", U"int", true },
+			{ U"cpu_count", U"int", true },
+			{ U"sep", U"str", false },
+			{ U"linesep", U"str", false },
+			{ U"curdir", U"str", false },
+			{ U"pardir", U"str", false },
+			{ U"environ", U"dict", false },
+			{ U"name", U"str", false },
+		};
+
+		constexpr PyMemberSpec kPyOsPath[] =
+		{
+			{ U"join", U"str", true },
+			{ U"exists", U"bool", true },
+			{ U"isfile", U"bool", true },
+			{ U"isdir", U"bool", true },
+			{ U"islink", U"bool", true },
+			{ U"isabs", U"bool", true },
+			{ U"basename", U"str", true },
+			{ U"dirname", U"str", true },
+			{ U"abspath", U"str", true },
+			{ U"splitext", U"tuple", true },
+			{ U"split", U"tuple", true },
+			{ U"normpath", U"str", true },
+			{ U"relpath", U"str", true },
+			{ U"realpath", U"str", true },
+			{ U"expanduser", U"str", true },
+			{ U"commonpath", U"str", true },
+			{ U"getsize", U"int", true },
+			{ U"getmtime", U"float", true },
+		};
+
+		constexpr PyMemberSpec kPySys[] =
+		{
+			{ U"exit", U"None", true },
+			{ U"getdefaultencoding", U"str", true },
+			{ U"getrecursionlimit", U"int", true },
+			{ U"setrecursionlimit", U"None", true },
+			{ U"argv", U"list", false },
+			{ U"path", U"list", false },
+			{ U"version", U"str", false },
+			{ U"version_info", U"tuple", false },
+			{ U"platform", U"str", false },
+			{ U"stdout", U"object", false },
+			{ U"stderr", U"object", false },
+			{ U"stdin", U"object", false },
+			{ U"modules", U"dict", false },
+			{ U"maxsize", U"int", false },
+			{ U"byteorder", U"str", false },
+			{ U"executable", U"str", false },
+			{ U"prefix", U"str", false },
+		};
+
+		constexpr PyMemberSpec kPyMath[] =
+		{
+			{ U"sqrt", U"float", true },
+			{ U"floor", U"int", true },
+			{ U"ceil", U"int", true },
+			{ U"pow", U"float", true },
+			{ U"fabs", U"float", true },
+			{ U"factorial", U"int", true },
+			{ U"gcd", U"int", true },
+			{ U"comb", U"int", true },
+			{ U"perm", U"int", true },
+			{ U"isclose", U"bool", true },
+			{ U"sin", U"float", true },
+			{ U"cos", U"float", true },
+			{ U"tan", U"float", true },
+			{ U"log", U"float", true },
+			{ U"log2", U"float", true },
+			{ U"log10", U"float", true },
+			{ U"exp", U"float", true },
+			{ U"hypot", U"float", true },
+			{ U"fmod", U"float", true },
+			{ U"degrees", U"float", true },
+			{ U"radians", U"float", true },
+			{ U"copysign", U"float", true },
+			{ U"trunc", U"int", true },
+			{ U"pi", U"float", false },
+			{ U"e", U"float", false },
+			{ U"tau", U"float", false },
+			{ U"inf", U"float", false },
+			{ U"nan", U"float", false },
+		};
+
+		constexpr PyMemberSpec kPyJson[] =
+		{
+			{ U"loads", U"object", true },
+			{ U"dumps", U"str", true },
+			{ U"load", U"object", true },
+			{ U"dump", U"None", true },
+		};
+
+		constexpr PyMemberSpec kPyTime[] =
+		{
+			{ U"time", U"float", true },
+			{ U"sleep", U"None", true },
+			{ U"perf_counter", U"float", true },
+			{ U"monotonic", U"float", true },
+			{ U"process_time", U"float", true },
+			{ U"strftime", U"str", true },
+			{ U"strptime", U"struct_time", true },
+			{ U"localtime", U"struct_time", true },
+			{ U"gmtime", U"struct_time", true },
+			{ U"mktime", U"float", true },
+			{ U"ctime", U"str", true },
+		};
+
+		constexpr PyMemberSpec kPyRandom[] =
+		{
+			{ U"random", U"float", true },
+			{ U"randint", U"int", true },
+			{ U"randrange", U"int", true },
+			{ U"getrandbits", U"int", true },
+			{ U"choice", U"object", true },
+			{ U"choices", U"list", true },
+			{ U"shuffle", U"None", true },
+			{ U"sample", U"list", true },
+			{ U"uniform", U"float", true },
+			{ U"seed", U"None", true },
+		};
+
+		constexpr PyMemberSpec kPyRe[] =
+		{
+			{ U"match", U"Match", true },
+			{ U"search", U"Match", true },
+			{ U"fullmatch", U"Match", true },
+			{ U"findall", U"list", true },
+			{ U"finditer", U"iterator", true },
+			{ U"sub", U"str", true },
+			{ U"subn", U"tuple", true },
+			{ U"split", U"list", true },
+			{ U"compile", U"Pattern", true },
+			{ U"escape", U"str", true },
+			{ U"purge", U"None", true },
+			{ U"IGNORECASE", U"int", false },
+			{ U"MULTILINE", U"int", false },
+			{ U"DOTALL", U"int", false },
+			{ U"VERBOSE", U"int", false },
+			{ U"ASCII", U"int", false },
+		};
+
+		constexpr PyMemberSpec kPyCollections[] =
+		{
+			{ U"namedtuple", U"type", true },
+		};
+
+		constexpr PyMemberSpec kPyItertools[] =
+		{
+			{ U"chain", U"iterator", true },
+			{ U"product", U"iterator", true },
+			{ U"permutations", U"iterator", true },
+			{ U"combinations", U"iterator", true },
+			{ U"count", U"iterator", true },
+			{ U"islice", U"iterator", true },
+			{ U"repeat", U"iterator", true },
+			{ U"cycle", U"iterator", true },
+			{ U"groupby", U"iterator", true },
+			{ U"accumulate", U"iterator", true },
+			{ U"tee", U"tuple", true },
+			{ U"zip_longest", U"iterator", true },
+		};
+
+		constexpr PyMemberSpec kPyFunctools[] =
+		{
+			{ U"reduce", U"object", true },
+			{ U"partial", U"partial", true },
+			{ U"lru_cache", U"callable", true },
+			{ U"cache", U"callable", true },
+			{ U"wraps", U"callable", true },
+			{ U"cmp_to_key", U"callable", true },
+			{ U"total_ordering", U"type", true },
+		};
+
+		constexpr PyMemberSpec kPyTyping[] =
+		{
+			{ U"Optional", U"type", true },
+			{ U"List", U"type", true },
+			{ U"Dict", U"type", true },
+			{ U"Set", U"type", true },
+			{ U"Tuple", U"type", true },
+			{ U"Union", U"type", true },
+			{ U"Callable", U"type", true },
+			{ U"Iterable", U"type", true },
+			{ U"Iterator", U"type", true },
+			{ U"Sequence", U"type", true },
+			{ U"Mapping", U"type", true },
+			{ U"TypeVar", U"type", true },
+			{ U"Protocol", U"type", true },
+			{ U"cast", U"object", true },
+			{ U"overload", U"callable", true },
+			{ U"Any", U"type", false },
+			{ U"Final", U"type", false },
+		};
+
+		constexpr PyMemberSpec kPySubprocess[] =
+		{
+			{ U"run", U"CompletedProcess", true },
+			{ U"call", U"int", true },
+			{ U"check_call", U"int", true },
+			{ U"check_output", U"bytes", true },
+			{ U"PIPE", U"int", false },
+			{ U"STDOUT", U"int", false },
+			{ U"DEVNULL", U"int", false },
+		};
+
+		constexpr PyMemberSpec kPyThreading[] =
+		{
+			{ U"current_thread", U"Thread", true },
+			{ U"active_count", U"int", true },
+		};
+
+		constexpr PyMemberSpec kPyIo[] =
+		{
+			{ U"open", U"TextIOWrapper", true },
+		};
+
+		constexpr PyMemberSpec kPyShutil[] =
+		{
+			{ U"copy", U"str", true },
+			{ U"copy2", U"str", true },
+			{ U"copyfile", U"str", true },
+			{ U"copytree", U"str", true },
+			{ U"move", U"str", true },
+			{ U"rmtree", U"None", true },
+			{ U"disk_usage", U"tuple", true },
+			{ U"which", U"str", true },
+		};
+
+		constexpr PyMemberSpec kPyGlob[] =
+		{
+			{ U"glob", U"list", true },
+			{ U"iglob", U"iterator", true },
+			{ U"escape", U"str", true },
+			{ U"has_magic", U"bool", true },
+		};
+
+		constexpr PyMemberSpec kPyCsv[] =
+		{
+			{ U"reader", U"iterator", true },
+			{ U"writer", U"object", true },
+		};
+
+		constexpr PyMemberSpec kPyArgparse[] =
+		{
+			{ U"Namespace", U"type", false },
+			{ U"ArgumentTypeError", U"type", false },
+		};
+
+		constexpr PyMemberSpec kPyLogging[] =
+		{
+			{ U"getLogger", U"Logger", true },
+			{ U"basicConfig", U"None", true },
+			{ U"debug", U"None", true },
+			{ U"info", U"None", true },
+			{ U"warning", U"None", true },
+			{ U"error", U"None", true },
+			{ U"critical", U"None", true },
+			{ U"exception", U"None", true },
+			{ U"DEBUG", U"int", false },
+			{ U"INFO", U"int", false },
+			{ U"WARNING", U"int", false },
+			{ U"ERROR", U"int", false },
+			{ U"CRITICAL", U"int", false },
+		};
+
+		constexpr PyMemberSpec kPyString[] =
+		{
+			{ U"capwords", U"str", true },
+			{ U"ascii_letters", U"str", false },
+			{ U"ascii_lowercase", U"str", false },
+			{ U"ascii_uppercase", U"str", false },
+			{ U"digits", U"str", false },
+			{ U"hexdigits", U"str", false },
+			{ U"punctuation", U"str", false },
+			{ U"whitespace", U"str", false },
+			{ U"printable", U"str", false },
+		};
+
+		constexpr PyMemberSpec kPyHeapq[] =
+		{
+			{ U"heappush", U"None", true },
+			{ U"heappop", U"object", true },
+			{ U"heapify", U"None", true },
+			{ U"heappushpop", U"object", true },
+			{ U"heapreplace", U"object", true },
+			{ U"nlargest", U"list", true },
+			{ U"nsmallest", U"list", true },
+		};
+
+		constexpr PyMemberSpec kPyStatistics[] =
+		{
+			{ U"mean", U"float", true },
+			{ U"fmean", U"float", true },
+			{ U"median", U"float", true },
+			{ U"mode", U"object", true },
+			{ U"stdev", U"float", true },
+			{ U"variance", U"float", true },
+			{ U"pstdev", U"float", true },
+			{ U"pvariance", U"float", true },
+		};
+
+		constexpr PyMemberSpec kPyHashlib[] =
+		{
+			{ U"md5", U"hash", true },
+			{ U"sha1", U"hash", true },
+			{ U"sha256", U"hash", true },
+			{ U"new", U"hash", true },
+		};
+
+		constexpr PyMemberSpec kPyBase64[] =
+		{
+			{ U"b64encode", U"bytes", true },
+			{ U"b64decode", U"bytes", true },
+			{ U"urlsafe_b64encode", U"bytes", true },
+			{ U"urlsafe_b64decode", U"bytes", true },
+		};
+
+		constexpr PyMemberSpec kPyTraceback[] =
+		{
+			{ U"print_exc", U"None", true },
+			{ U"format_exc", U"str", true },
+			{ U"print_stack", U"None", true },
+		};
+
+		constexpr PyMemberSpec kPyPathlibPath[] =
+		{
+			{ U"exists", U"bool", true },
+			{ U"is_file", U"bool", true },
+			{ U"is_dir", U"bool", true },
+			{ U"read_text", U"str", true },
+			{ U"write_text", U"int", true },
+			{ U"read_bytes", U"bytes", true },
+			{ U"write_bytes", U"int", true },
+			{ U"mkdir", U"None", true },
+			{ U"touch", U"None", true },
+			{ U"unlink", U"None", true },
+			{ U"glob", U"iterator", true },
+			{ U"rglob", U"iterator", true },
+			{ U"iterdir", U"iterator", true },
+			{ U"resolve", U"Path", true },
+			{ U"absolute", U"Path", true },
+			{ U"joinpath", U"Path", true },
+			{ U"with_suffix", U"Path", true },
+			{ U"with_name", U"Path", true },
+			{ U"open", U"TextIOWrapper", true },
+			{ U"stat", U"stat_result", true },
+			{ U"rename", U"Path", true },
+			{ U"relative_to", U"Path", true },
+			{ U"as_posix", U"str", true },
+			{ U"name", U"str", false },
+			{ U"stem", U"str", false },
+			{ U"suffix", U"str", false },
+			{ U"parts", U"tuple", false },
+			{ U"parent", U"Path", false },
+		};
+
+		constexpr PyModuleSpec kPyModules[] =
+		{
+			{ U"os", kPyOs, std::size(kPyOs) },
+			{ U"os.path", kPyOsPath, std::size(kPyOsPath) },
+			{ U"sys", kPySys, std::size(kPySys) },
+			{ U"math", kPyMath, std::size(kPyMath) },
+			{ U"json", kPyJson, std::size(kPyJson) },
+			{ U"time", kPyTime, std::size(kPyTime) },
+			{ U"random", kPyRandom, std::size(kPyRandom) },
+			{ U"re", kPyRe, std::size(kPyRe) },
+			{ U"collections", kPyCollections, std::size(kPyCollections) },
+			{ U"itertools", kPyItertools, std::size(kPyItertools) },
+			{ U"functools", kPyFunctools, std::size(kPyFunctools) },
+			{ U"typing", kPyTyping, std::size(kPyTyping) },
+			{ U"subprocess", kPySubprocess, std::size(kPySubprocess) },
+			{ U"threading", kPyThreading, std::size(kPyThreading) },
+			{ U"io", kPyIo, std::size(kPyIo) },
+			{ U"shutil", kPyShutil, std::size(kPyShutil) },
+			{ U"glob", kPyGlob, std::size(kPyGlob) },
+			{ U"csv", kPyCsv, std::size(kPyCsv) },
+			{ U"argparse", kPyArgparse, std::size(kPyArgparse) },
+			{ U"logging", kPyLogging, std::size(kPyLogging) },
+			{ U"string", kPyString, std::size(kPyString) },
+			{ U"heapq", kPyHeapq, std::size(kPyHeapq) },
+			{ U"statistics", kPyStatistics, std::size(kPyStatistics) },
+			{ U"hashlib", kPyHashlib, std::size(kPyHashlib) },
+			{ U"base64", kPyBase64, std::size(kPyBase64) },
+			{ U"traceback", kPyTraceback, std::size(kPyTraceback) },
+		};
+
+		constexpr PyModuleSpec kPyExtraModules[] =
+		{
+			{ U"pathlib", nullptr, 0 },
+		};
+
+		constexpr PyTypeSpec kPyTypes[] =
+		{
+			{ U"pathlib", U"Path", kPyPathlibPath, std::size(kPyPathlibPath) },
+			{ U"pathlib", U"PosixPath", kPyPathlibPath, std::size(kPyPathlibPath) },
+			{ U"pathlib", U"PurePath", kPyPathlibPath, std::size(kPyPathlibPath) },
+		};
+
+		std::u32string EnsurePyModule(std::vector<Language::Definition>& out, std::unordered_map<std::u32string, std::u32string>& cache, std::u32string_view dotted)
+		{
+			const std::u32string key(dotted);
+			const auto found = cache.find(key);
+
+			if (found != cache.end())
+				return found->second;
+
+			std::u32string parentUsr = UsrRoot(LangId::Python);
+			std::u32string_view leaf = dotted;
+			const std::size_t dot = dotted.rfind(U'.');
+
+			if (dot != std::u32string_view::npos)
+			{
+				parentUsr = EnsurePyModule(out, cache, dotted.substr(0, dot));
+				leaf = dotted.substr(dot + 1);
+			}
+
+			Language::Definition m;
+			m.usr = UsrAppend(parentUsr, UsrSigil::Namespace, leaf);
+			m.parentUsr = parentUsr;
+			m.qualifiedName = key;
+			m.typeText = key;
+			m.kind = SymbolKind::Module;
+			m.isScope = true;
+
+			const std::u32string usr = m.usr;
+			out.push_back(std::move(m));
+			cache.emplace(key, usr);
+
+			return usr;
+		}
+
+		void AddPyMembers(std::vector<Language::Definition>& out, const std::u32string& ownerUsr, std::u32string_view ownerQual,
+			SymbolKind functionKind, const PyMemberSpec* members, std::size_t count)
+		{
+			for (std::size_t i = 0; i < count; ++i)
+			{
+				const PyMemberSpec& m = members[i];
+				const char32_t sigil = m.isFunction ? UsrSigil::Function : UsrSigil::Variable;
+
+				Language::Definition d;
+				d.usr = UsrAppend(ownerUsr, sigil, m.name);
+				d.parentUsr = ownerUsr;
+				d.qualifiedName = std::u32string(ownerQual) + U"." + m.name;
+				d.typeText = m.type;
+				d.kind = m.isFunction ? functionKind : SymbolKind::Variable;
+				out.push_back(std::move(d));
+			}
+		}
+
+		std::vector<Language::Definition> BuildPy()
+		{
+			std::vector<Language::Definition> out;
+			std::unordered_map<std::u32string, std::u32string> cache;
+
+			const auto seedModule = [&out, &cache](const PyModuleSpec& spec)
+			{
+				const std::u32string usr = EnsurePyModule(out, cache, spec.module);
+
+				if (spec.members != nullptr && spec.count > 0)
+					AddPyMembers(out, usr, spec.module, SymbolKind::Function, spec.members, spec.count);
+			};
+
+			for (const auto& spec : kPyModules)
+				seedModule(spec);
+
+			for (const auto& spec : kPyExtraModules)
+				seedModule(spec);
+
+			for (const auto& t : kPyTypes)
+			{
+				const std::u32string moduleUsr = EnsurePyModule(out, cache, t.module);
+				const std::u32string qual = std::u32string(t.module) + U"." + t.name;
+
+				Language::Definition d;
+				d.usr = UsrAppend(moduleUsr, UsrSigil::Type, t.name);
+				d.parentUsr = moduleUsr;
+				d.qualifiedName = qual;
+				d.typeText = qual;
+				d.kind = SymbolKind::Type;
+				d.isScope = true;
+
+				const std::u32string typeUsr = d.usr;
+				out.push_back(std::move(d));
+
+				AddPyMembers(out, typeUsr, qual, SymbolKind::Method, t.members, t.count);
+			}
+
+			return out;
+		}
 	}
 
 	const std::vector<Language::Definition>& StdDefinitions()
 	{
 		static const std::vector<Language::Definition> s_Defs = Build();
+		return s_Defs;
+	}
+
+	const std::vector<Language::Definition>& PyStdDefinitions()
+	{
+		static const std::vector<Language::Definition> s_Defs = BuildPy();
 		return s_Defs;
 	}
 }

@@ -253,6 +253,31 @@ namespace Frostnux {
 	{
 		std::vector<Language::Definition> defs = Semantic::StdDefinitions();
 		out.m_Usr.AddFile(u32_to_utf8(Semantic::StdPath), std::move(defs));
+
+		std::vector<Language::Definition> pyDefs;
+
+		for (const auto& d : Semantic::PyStdDefinitions())
+		{
+			const std::size_t dot = d.qualifiedName.find(U'.');
+
+			if (dot == std::u32string::npos)
+			{
+				if (out.m_Usr.FindQualified(d.qualifiedName))
+					continue;
+
+				pyDefs.push_back(d);
+				continue;
+			}
+
+			const std::u32string_view top(d.qualifiedName.data(), dot);
+
+			if (out.m_Usr.FindQualified(top))
+				continue;
+
+			pyDefs.push_back(d);
+		}
+
+		out.m_Usr.AddFile(u32_to_utf8(Semantic::PyStdPath), std::move(pyDefs));
 	}
 
 	void ProjectIndex::WaitScan()
